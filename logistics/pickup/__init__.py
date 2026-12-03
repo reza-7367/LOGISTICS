@@ -1,0 +1,1 @@
+"""Logistics Pickup and Custody domain package."""

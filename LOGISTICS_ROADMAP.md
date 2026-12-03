@@ -1,0 +1,1537 @@
+# Logistics V1 — نقشه راه اجرایی مرجع
+
+> **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
+
+**مخزن:** reza-bagheri66/LOGISTICS — شاخه مرجع main  
+**آخرین checkpoint مهندسی:** LOG-857 (2026-12-03). LOG-855 full-manifest lock protocol و LOG-856 Orders lock-target correction پیاده‌سازی، ادغام و روی revisionهای مشخص qualification شده‌اند. کاتالوگ دیتابیس توسعه PostgreSQL 18.6/PostGIS 3.6.2 و SQL واقعی Orders نیز بررسی شده‌اند.  
+**کار باز:** Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ FK KEY SHARE، unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. OP-18 هنوز unimplemented/unqualified است.  
+**وضعیت Gate:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کارهای gated؛ V1 کامل یا Production-ready نیست.
+
+## آخرین شواهد و سیاست CI
+
+- Full Suite run 47110835411 روی PR head آزموده‌شده 0e2888ac84c38e909139ba6c9f66ab50c7a282c3 با 1,031 تست موفق بود؛ GEO skipped بود. این Run روی merge commit یا HEAD فعلی اجرا نشده است.
+- Workflow-policy run 47132483380 روی c9e7a4e046eb9033433d96555743e09c63e9911f موفق بود؛ Full Suite دوم نبود.
+- آخرین Logistics Validation موفق قابل مشاهده در زمان baseline، Run 47136457522 روی commit قدیمی‌تر 965fbda2cb45771e218c1fb2ba41ac14509c0c3d بود؛ آن را به HEAD 723c917 نسبت نده.
+- LOG-857: Workflowها manual-dispatch only هستند. هیچ تست، CI یا SQL concurrency run بدون تأیید صریح مالک اجرا نمی‌شود. ابتدا کوچک‌ترین scope/labels و دلیل فنی پیشنهاد و تأیید گرفته شود. Full Suite نیازمند تأیید جداگانه است.
+- Baseline HEAD پیش از این پاک‌سازی مستنداتی 723c9178c2cf2f5902d7fb8e1511081edd6a8635 بود و روی آن تستی ادعا نمی‌شود.
+
+---
+
+## 1. قواعد قطعی ادامه کار
+
+1. پیش از هر نوبت، همین Roadmap، آخرین Decision Log و وضعیت CI مرتبط را بررسی کن.
+2. Decision Log مرجع تصمیمات binding مالک است؛ تصمیم تأییدشده را دوباره باز نکن و تصمیم باز را حدس نزن.
+3. **پیشرفت مرحله‌ای است، نه توقف سراسری.** مانع یک قابلیت مستقل یا Gate آینده، کار امن و مستقل را متوقف نمی‌کند. فقط پیش‌نیاز مستقیم ایمنی، صحت قرارداد/داده، تراکنش، runtime یا امنیت همان برش می‌تواند آن برش را متوقف کند.
+4. مرز مالکیت حفظ شود: Orders مالک سفارش و وضعیت تجاری؛ Stores مالک داده و اختیار فروشگاه؛ Accounts مالک هویت؛ Geo مالک قراردادهای مکان؛ Logistics مالک Shipment، Mission، Assignment، Custody و عملیات حمل. Logistics مالک حسابداری فروشگاه یا موجودی نیست.
+5. معماری V1 یک **Modular Monolith در Django app واحد `logistics`** است؛ نام قابلیت‌ها الزاماً به معنی ساخت Django app مستقل نیست.
+6. تکمیل فقط با کد، evidence و معیار پذیرش قابل ردیابی اعلام می‌شود؛ تست موفق به‌تنهایی به معنی تکمیل دامنه نیست.
+7. تست فقط برای فایل‌ها و رفتارهای تغییرکرده اجرا می‌شود؛ هیچ تست/CI بدون تأیید صریح مالک اجرا نمی‌شود. Full Suite نیازمند ضرورت فنی و تأیید جداگانه است.
+8. Workflowها manual-only هستند؛ push/pull_request trigger خودکار اضافه نکن.
+9. Publisher/Worker/Scheduler، systemd، providerهای بیرونی و دسترسی‌های عملیاتی تا عبور از Gate استقرار فعال فرض نمی‌شوند.
+10. هر برش باید خروجی روشن داشته باشد: تغییر، شواهد واقعی، commit، به‌روزرسانی سند و یک گام بعدی مشخص.
+
+## 2. وضعیت فعلی
+
+| حوزه | وضعیت مستند |
+|---|---|
+| Shipment / Mission / Offer / Assignment | هسته عملیاتی پیاده‌سازی شده؛ پذیرش end-to-end و eligibility واقعی هنوز کامل نیست. |
+| Orders / Stores integration | مالکیت دامنه‌ها حفظ شده؛ LOG-856 دو joined-lock target در Orders را اصلاح و regression-tested کرده است. |
+| Recovery / Courier reconciliation | full-manifest scope مربوط به LOG-855 بسته است؛ A0-I و چند ترتیب/serialization gap در LOG-857 باز هستند. |
+| Pickup / Custody / Handoff | مسیرهای پایه و بخش‌هایی از concurrency/database guards وجود دارند؛ OP-18 و qualification کامل Custody lineage باز است. |
+| DeliveryProof / Recipient / OTP | سیاست‌های بخشی تصویب شده‌اند، اما provider و end-to-end implementation/qualification کامل نیست. |
+| Geo / GPS / routing / tracking | پیاده‌سازی و قرارداد end-to-end کامل احراز نشده است. |
+| Returns / Courier Finance / Support / Notifications | بخش‌هایی طراحی شده‌اند؛ تکمیل و launch decisionها باز هستند. |
+| Deployment / Production | staging، workers، systemd، observability، security و pilot qualification اثبات نشده‌اند. |
+
+جزئیات دقیق و شواهد هر قابلیت در LOGISTICS_IMPLEMENTATION_STATUS.md است. این جدول خلاصه است و جایگزین شواهد یا Decision Log نیست.
+
+## 3. نقشه راه Gateها
+
+Gateها ترتیب منطقی پذیرش‌اند، نه قفل سراسری. کار مستقل می‌تواند با فراهم بودن پیش‌نیاز مستقیم خودش موازی پیش برود.
+
+### Gate A — Baseline، کنترل اسناد و Traceability
+
+**هدف:** تصویر دقیق و بدون تناقض از پیاده‌سازی، شواهد و شکاف‌ها.
+
+- [x] تثبیت مخزن/شاخه مرجع: `reza-bagheri66/LOGISTICS / main`.
+- [x] تثبیت محدوده V1 و مرز مالکیت Orders، Stores، Accounts، Geo و Logistics.
+- [x] تعیین Decision Log و Roadmap به‌عنوان مراجع جاری؛ Sessionهای قدیمی صرفاً provenance هستند.
+- [x] اصلاح نگاشت OPها و جلوگیری از نسبت‌دادن اشتباه تست به سناریو (LOG-772).
+- [x] ثبت شواهد LOG-773 برای handoff دو پیک و رگرسیون استقلال هر Shipment در batch (LOG-774).
+- [x] بررسی CI مربوط به LOG-774: GitHub Actions run #75، شناسه `46928994931`، روی commit `a05696b3aae01ff9d1eeb08ed4f6b933b797b3e8` موفق شد؛ Django configuration، migration consistency و Logistics tests موفق بودند.
+- [x] اصلاح crosswalk OP-15..OP-19 در `CANONICAL_PROOF_TRACEABILITY_INDEX.md`؛ ردیف قدیمی که وجود handoff implementation را انکار می‌کرد supersede شد.
+- [x] اجرای focused PostgreSQL CI روی LOG-776 commit `5ec51826d59e8e58e70524639042c7697804dbbc`: Logistics run #77 (`46934231113`) با 101 تست و Orders/Shipment run #151 (`46934231116`) با 144 تست موفق شدند. Run #75 برای revision قبلی بود و به LOG-776 نسبت داده نشده است.
+- [ ] تکمیل crosswalk فقط برای OPها/برش‌هایی که از آخرین ممیزی تغییر کرده‌اند؛ تست‌های قدیمی بدون تغییر مرتبط دوباره اجرا نشوند.
+- [ ] دریافت و بررسی شواهد/تأییدهای بیرونی فقط برای قراردادهایی که واقعاً به مالک دیگر وابسته‌اند؛ نبود پاسخ بیرونی نباید کار مستقل Logistics را متوقف کند.
+
+**معیار خروج:** HEAD و baseline مشخص؛ ادعاهای تکمیل به commit/test/CI محدود و قابل ردیابی؛ OPها با وضعیت واقعی OPEN/PARTIAL/DEFERRED/PASS؛ وابستگی‌های بیرونی نام‌گذاری شده. Gate A تأیید Production یا بسته‌شدن همه OPها نیست.
+
+### Gate B — جریان اصلی سفارش تا تحویل
+
+**آخرین یافتهٔ اجرایی LOG-812:** کنترل shipped→completed در Orders هنوز DeliveryProof/Recipient authorization را enforce نمی‌کند. این مسیر باید در برش بعدی، پس از qualification منبع Identity/OTP و Notification و با proof دقیق Shipment/Custody بسته شود؛ Store handover به‌تنهایی اثبات تحویل نهایی نیست.
+
+**هدف:** مسیر سفارش PinMarket از ایجاد Shipment تا تحویل مستقل هر Shipment به دریافت‌کننده مجاز.
+
+1. Shipment canonical برای هر VendorOrder واجد شرایط، snapshot معتبر، idempotency، replay/conflict و mapping وضعیت Orders.
+2. اتصال readiness، ساعات کاری، زمان آماده‌سازی و Store handover به داده‌های معتبر و revisionهای منبع.
+3. Courier eligibility واقعی و fail-closed: هویت، admission، activation، vehicle، محدودیت‌ها و Store nomination.
+4. Mission/Manifest/Batch planning، dispatch، پذیرش هم‌زمان، تقسیم و reassignment با حفظ lineage و قیود چندفروشگاهی.
+5. Pickup و Custody: arrival، Store handover، Courier receipt، handoff بین پیک‌ها، race/replay/conflict و recovery.
+6. Recipient authority، مهمان/نماینده مجاز، OTP یک‌بارمصرف و Shipment-specific delivery proof.
+7. failed delivery، no-answer/no-show، retry، cancellation cutoff و recovery؛ UNKNOWN نباید به تحویل/عدم تحویل قطعی تبدیل شود.
+
+**معیار خروج:** سناریوهای اصلی تک‌فروشگاهی و چندفروشگاهی، با یک و چند پیک، از authorization تا delivery proof در محیط یکپارچه اثبات شوند؛ وضعیت تجاری در Orders درست و شواهد هر Shipment مستقل باشند.
+
+### Gate C — Geo، External Navigation و Tracking
+
+1. تثبیت قرارداد pickup point و destination snapshot و privacy پیش از افشای داده مکانی.
+2. Geo مالک shared spatial/geographic primitives و facts باقی می‌ماند؛ Logistics از آن‌ها فقط در حدود قرارداد مجاز استفاده می‌کند.
+3. Turn-by-turn navigation به اپ‌های نقشه بیرونی سپرده می‌شود. در Logistics موتور road-routing، route optimizer، route matrix یا road ETA ساخته نمی‌شود.
+4. اگر محصول به GPS/live tracking نیاز دارد، آن را به‌عنوان قابلیت مستقل بررسی کن: source/provider، sequence/idempotency، offline buffer، accuracy، stale/late state، retention/deletion و دسترسی باید جداگانه تعیین شوند.
+5. API/UI رهگیری برای Store، Courier، Buyer و Recipient فقط پس از تثبیت مجوز، purpose و freshness هر داده؛ نمایش چند Shipment/چند Courier با حداقل دسترسی لازم.
+6. آزمون توقف، انحراف، قطع شبکه/GPS و داده دیررس فقط پس از تعیین منبع و سیاست‌های location privacy.
+
+**معیار خروج:** منبع، کیفیت، تازگی و مجوز هر داده مکانی مشخص باشد؛ stale location قطعی نمایش داده نشود؛ turn-by-turn به external map app واگذار شود؛ هیچ road-routing engine داخلی ساخته نشود؛ privacy و retention آزموده شوند.
+
+### Gate D — استثناها، برگشت و عملیات
+
+1. return authorization و زنجیره Custody برگشت تا Store.
+2. Store receipt، discrepancy، inspection و stock disposition acknowledgment با مالکیت Stores/Product؛ بدون mutation مستقیم stock در Logistics.
+3. Operations: role separation، audit، queue visibility، reconciliation انسانی، alerting و runbook.
+4. تصمیم مالک درباره شمول Courier Finance در V1؛ اگر داخل V1 است، ابتدا policyهای earning/ledger/adjustment/withdrawal/payout تعیین شوند.
+5. استفاده از Notification مشترک PinMarket پس از ارائه قرارداد/provider معتبر؛ Logistics فقط event intent را تولید می‌کند. Support درون Logistics قرار دارد اما OP-31 workflow deferred است؛ نه sender موازی بساز و نه Support workflow را بدون فعال‌سازی scope اجرا کن.
+6. تکمیل امنیت، دسترسی، چندمستاجری، secrets، rate limit و retention.
+
+**معیار خروج:** هر exception مسیر مجاز، مالک، وضعیت نهایی، شواهد و روش reconciliation داشته باشد؛ اثر جانبی خارج از مالکیت دامنه ثبت نشود.
+
+### Gate E — استقرار Linux، پذیرش و پایلوت V1
+
+1. تعیین و تصویب مقادیر عملیاتی بر مبنای اندازه‌گیری: lease، batch size، timeoutها، cadence و concurrency.
+2. اعتبارسنجی unitهای systemd با `systemd-analyze verify` روی توزیع Linux هدف.
+3. آزمون staging برای start/stop، SIGTERM، forced termination، lease recovery، overlap، reboot، missed run و rollback.
+4. بررسی امنیت، migration/rollback، performance و ظرفیت متناسب با بار.
+5. اجرای فقط focused tests مرتبط با تغییرها؛ Full Suite صرفاً در صورت ضرورت فنی روشن و پس از تأیید جداگانه مالک. ثبت commit، test scope و Run ID.
+6. pilot محدود با Store/Courier/Recipient واقعی، معیارهای موفقیت، runbook و شرایط توقف/rollback.
+7. اعلام V1 complete فقط پس از عبور معیارهای پذیرش و تعیین تکلیف P0ها و تصمیمات launch-critical.
+
+**معیار خروج:** محیط هدف و عملیات آن آزموده شده، پایلوت معیارهای از پیش تعیین‌شده را گذرانده و blocker بحرانی بی‌تصمیم باقی نمانده باشد. CI موفق به‌تنهایی Production readiness نیست.
+
+## 4. ترتیب اجرایی فعلی — LOG-857
+
+1. ادامه ممیزی read-only و ساخت wait-for graph کامل per-writer در Accounts، Orders، Stores و Logistics.
+2. بستن توصیف دقیق Recovery: A0-U، A0-M، A0-I و ترتیب E2/E3.
+3. بستن توصیف دقیق Courier reconciliation attestation: A0-U/A0-I و قفل‌کردن مجموعه دقیق Inbox event/replay پیش از قفل‌های دامنه.
+4. qualification SQL و phase order برای Handoff joined-lock scopes؛ تعیین ترتیب صریح PK برای Shipment locks در Mission creation.
+5. افزودن اثر implicit FK KEY SHARE، unique-index waits و trigger-acquired locks به graph؛ سپس استخراج ماتریس adversarial دو connection و تست‌های trigger مثبت/منفی.
+6. حفظ مالکیت Accounts/Orders/Stores/Catalog برای سه constraint اعتبارسنجی‌نشده خارج Logistics؛ Logistics به‌تنهایی درباره آن‌ها تصمیم نگیرد.
+7. پس از تکمیل طراحی و عبور از Gateهای مربوط، بسته‌های کوچک implementation تعریف شوند. هیچ‌یک از موارد بالا به‌تنهایی مجوز Physical Design Freeze یا Implementation Authorization نیست.
+
+**ممنوعیت دوباره‌کاری:** catalog capture محلی PostgreSQL 18.6 و SQL qualification مسیرهای Orders CANCELLED/SHIPPED در LOG-856 انجام شده‌اند؛ بدون evidence متناقض تکرار نشوند. LOG-855 full-manifest implementation نیز بسته است.
+
+## 4.1. Work Package Matrix — Cloud handoff
+
+این بسته‌ها واحدهای مستقل برنامه‌ریزی‌اند؛ نام WP مجوز اجرای کد/Schema/تست نیست. وضعیت هر بسته باید با dependency و gateهای آن رعایت شود.
+
+### WP-00 — Repository baseline and documentation control
+**Status: DONE.** Baseline ثبت شد؛ اسناد مرجع و سیاست manual-only CI هماهنگ شدند؛ تاریخچه‌های تکمیل‌شده آرشیو شدند؛ Current Decision Disposition Register، source inventory و LOGISTICS_CLOUD_HANDOFF.md ثبت شده‌اند. Cloud باید از اسناد Canonical فعلی شروع کند و این ممیزی‌ها را تکرار نکند.
+
+### WP-01 — Consolidated per-writer wait-for graph
+**Status: READY NOW / READ-ONLY.**
+- Scope: Accounts, Orders, Stores, Logistics; تمام transaction roots و writers؛ explicit row locks، joined SELECT FOR UPDATE targets، FK KEY SHARE، unique/partial-unique waits، trigger locks، commit-time deferred checks و transaction boundaries.
+- Required outputs: یک graph واحد با هر writer، root/phase order، row set، source owner، implicit waits، cross-domain edges و unresolved conflicts؛ جداکردن source facts از SQL/catalog proof و deadlock reproduction.
+- Known inputs: LOG-855/856 completed evidence؛ Recovery/Courier A0-I؛ E2/E3؛ Handoff joined-lock scopes؛ Mission Shipment PK ordering.
+- Restrictions: هیچ کد، migration، SQL execution، DML، test یا CI. Catalog capture و Orders SQL qualification تکمیل‌شده را تکرار نکن.
+
+### WP-02 — PostgreSQL lock/trigger qualification and adversarial matrix
+**Status: BLOCKED UNTIL WP-01 + EXPLICIT OWNER TEST APPROVAL.**
+- Scope: exact generated SQL/lock targets، FK/unique-index/trigger wait edges، deferred constraint matrix، two-connection T1–T13 adversarial cases و positive/negative trigger behavior.
+- Acceptance: هر سناریو باید writerها، connection order، barrier، expected block/commit/rollback، invariant و evidence output مشخص داشته باشد.
+- No tests/SQL concurrency run until the exact smallest scope and purpose are presented to the owner and explicitly approved. Physical Design Freeze remains NO.
+
+### WP-03 — Recovery and Courier reconciliation A0-I correction
+**Status: BLOCKED BY WP-01 DESIGN AND IMPLEMENTATION GATES.**
+- Scope: Recovery A0-U/A0-M/A0-I; Courier attestation A0-U/A0-I; exact Inbox candidate/event set locking; exact Orders Authorization read-port locking; Recovery E2-before-E3; full-manifest consistency.
+- Acceptance: one deterministic global order; no late non-locking Inbox authority check; source/Authorization/Shipment generation revalidation after locks; focused PostgreSQL regressions after authorization.
+- Preserve LOG-855 full-manifest locking and already-locked closure helper; do not reopen them absent contradictory evidence.
+
+### WP-04 — Handoff and Mission lock-scope correction
+**Status: BLOCKED BY WP-01 / SQL QUALIFICATION.**
+- Scope: Handoff initiation/assertion joined lock targets and phase ordering; explicit ascending-PK Shipment locks in Mission creation; remove implicit lock expansion only after exact SQL proof.
+- Acceptance: source-level phase contract, exact SQL targets, no inversion with Assignment/ManifestRevision/Custody/Transfer; focused regressions only after implementation approval.
+
+### WP-05 — Accounts User / Logistics Membership lifecycle
+**Status: OWNER POLICY APPROVED / IMPLEMENTATION NOT DONE.**
+- Binding policy: LOG-843. User deactivation atomically suspends retained Membership; User reactivation does not restore Logistics authority; separate active platform-superuser action is required.
+- Dependencies: shared A0-M User→Membership lock protocol; Accounts transaction/lifecycle integration; last-effective-Admin protection.
+- Acceptance: atomicity, retained role/history, no auto-reactivation, explicit reactivation authorization, deterministic lock order and two-connection proof. Do not implement before WP-01 resolves the shared lock protocol and required authorization is granted.
+
+### WP-06 — Shipment-scoped final DeliveryProof
+**Status: POLICY APPROVED / EXTERNAL SOURCE AND IMPLEMENTATION BLOCKED.**
+- Binding policy: LOG-784. One purpose-bound challenge per Shipment; guest Recipient; explicit delegate grant; authenticated Courier must be the recognized Custody holder; OTP alone is insufficient.
+- Dependencies: verified-phone/OTP authority, delegate-grant issuer, shared Notification contract/provider, private Recipient source and Orders completion guard.
+- Acceptance: positive/negative/replay/expiry/attempt/delegate/Shipment-scope tests; Orders shipped→completed rejects absent/mismatched DeliveryProof. Never fake OTP or create a placeholder proof model.
+
+### WP-07 — Structured destination preview and privacy-safe Mission projection
+**Status: POLICY APPROVED / SOURCE CONTRACT PENDING.**
+- Binding privacy: LOG-733. City/neighborhood/street/alley only when trusted and pinned; otherwise no preview. Never parse free text, reverse-geocode or expose building/unit/floor/access instructions/recipient PII/exact coordinates before acceptance.
+- Dependencies: LOG-734/735 acceptance, Geo stable hierarchy/provider, Accounts address ownership, Orders versioned immutable preview snapshot, nested Logistics validation.
+- Acceptance: strict allowlist per Shipment and pre/post-acceptance; cross-Courier/multi-Store isolation. Endpoint remains blocked until source contract and snapshot exist.
+
+### WP-08 — Logistics delivery-pricing quote
+**Status: OWNER BOUNDARY CLOSED / QUOTE CONTRACT OPEN.**
+- Target: Logistics calculates a versioned fee quote; PinMarket Checkout/Orders collects and pins the accepted amount.
+- Current gap: orders/views.py still calls stores.delivery.compute_delivery() and stores the result in VendorOrder.delivery_fee.
+- Open design: pricing inputs and their source owner, distance basis, formula, quote identity/version, idempotency, expiry, recalculation, immutable checkout snapshot and compatibility with existing orders.
+- Acceptance: one Logistics quote authority, deterministic/replay-safe quote, no double calculation, Checkout collection only. Do not move or duplicate the current calculator until this contract is reviewed and authorized.
+
+### WP-09 — Fleet, Courier profile and authoritative eligibility
+**Status: SOURCE DEPENDENCY OPEN.**
+- Current eligibility port fails closed and has no configured provider.
+- Required source facts: base identity, PinMarket admission, operational activation/suspension, Store nomination where applicable, vehicle identity/qualification/validity, capacity/availability and blocking restrictions.
+- Acceptance: every predicate source-backed, freshness/versioned, attributable and revalidated at offer/acceptance; an active Accounts user alone is never a Courier.
+
+### WP-10 — Returns and Exchanges
+**Status: LOGISTICS WORKFLOW NOT IMPLEMENTED / OWNER POLICY PARTIAL.**
+- Stores owns return receiving/inspection and Product stock/disposition. Logistics owns reverse transport, pickup, Courier/Custody lineage and handoff.
+- Partial return is not approved by the current contract. Eligibility, exchange/refund, cost bearer, return windows, inspection outcomes and stock acknowledgement require explicit policy/contract.
+- Do not let Logistics mutate Store stock or treat a Store receipt as proof of reverse transport.
+
+### WP-11 — Delivery Tracking and GPS
+**Status: NOT IMPLEMENTED / PRIVACY AND SOURCE CONTRACT OPEN.**
+- Logistics may own Shipment/Assignment-scoped tracking authorization and consume permitted location facts.
+- Geo owns shared spatial primitives. Turn-by-turn navigation uses external map apps; no custom road-routing engine, road ETA or route optimizer.
+- GPS source/provider, accuracy/freshness, retention, access, battery behavior and stale-location policy remain open.
+
+### WP-12 — Courier Earnings
+**Status: LOGICAL PLACEMENT APPROVED / FINANCIAL POLICY OPEN.**
+- Courier Earnings is an internal Logistics capability, separate from the independent Store/wholesaler Accounting app.
+- Compensation basis, commissions, adjustments, disputes, settlement cadence, cash handling, payout ownership and tax/legal rules remain open.
+- No ledger, payout or financial integration should be invented before policy and accounting boundaries are accepted.
+
+### WP-13 — Shared Notifications
+**Status: PINMARKET-WIDE OWNERSHIP CLOSED / PROVIDER NOT CONTRACTED.**
+- PinMarket shared Notification owns channels, provider adapters/credentials, templates, receipts and retries. Logistics owns event intent only.
+- LOG-786 recommends Arianet as first technical pilot candidate and Kavenegar fallback; neither is selected/contracted.
+- No Logistics-local sender or provider SDK. Provider account, legal terms, egress, delivery semantics and real tests require owner approval.
+
+### WP-14 — Support and Operations/SLA
+**Status: SUPPORT PLACEMENT CLOSED / OP-31 DEFERRED; SLA POLICY OPEN.**
+- Support belongs inside Logistics as an internal capability, not a separate Django app. OP-31 implementation remains deferred; do not create an empty package.
+- Operations Membership and bounded Recovery exist. OP-18 manual Custody reconciliation remains unimplemented/unqualified.
+- SLA metrics, targets, clocks, exclusions, escalation, penalties and operational ownership remain open.
+
+### WP-15 — Production deployment and pilot
+**Status: DEFERRED UNTIL CORE ACCEPTANCE.**
+- Linux/Python virtualenv is the working direction; do not introduce Docker as a prerequisite.
+- Workers, scheduler, systemd units, environment/secrets, PostgreSQL/PostGIS production configuration, backups, observability, alerts, staging, pilot, rollback and operational runbooks need separate qualification.
+- Do not install/enable/start production services or claim readiness from CI alone.
+
+### Cloud execution order and gate rules
+
+1. Start with WP-01 only: read-only per-writer lock graph and gap reconciliation.
+2. WP-02 may produce a test specification after WP-01; execution requires exact owner approval.
+3. WP-03/WP-04/WP-05 are gated by the accepted lock graph, Physical Design Freeze where applicable, and explicit Implementation Authorization.
+4. WP-06/WP-07/WP-09/WP-13 wait for named Identity/OTP/Notification/Geo/Courier source artifacts; do not simulate them.
+5. WP-08 may prepare a logical quote contract, but no code migration until inputs and quote semantics are accepted.
+6. WP-10/WP-11/WP-12/WP-14 remain separate future capability packages with explicit owner policy and acceptance criteria.
+7. WP-15 starts only after the relevant V1 operational capabilities and security gates are qualified.
+
+**Global rule:** Cloud may not infer implementation authorization from this matrix. No tests/CI without explicit approval; Full Suite requires separate approval. Keep the scope of each PR to one bounded Work Package and update only the relevant canonical evidence.
+
+
+## 5. پروتکل هر نوبت کاری
+
+**شروع:** Roadmap و آخرین Decision Log را بخوان؛ HEAD واقعی `main` و CI مرتبط را بررسی کن؛ وضعیت گام قبلی را تأیید کن.
+
+**پایان:** وضعیت را با یکی از برچسب‌های `DONE + CI VERIFIED`، `IMPLEMENTED — CI PENDING`، `PARTIAL`، `BLOCKED BY NAMED DEPENDENCY`، `DEFERRED BY OWNER` یا `NOT STARTED` ثبت کن؛ evidence و commit/run دقیق را ذکر کن؛ Decision Log و این Roadmap را فقط به اندازه تغییر واقعی به‌روز کن؛ یک گام بعدی روشن ارائه بده.
+
+## 6. تعریف نهایی تکمیل V1
+
+V1 فقط وقتی کامل است که:
+- جریان سفارش تا تحویل و exception برای تک‌فروشگاهی و چندفروشگاهی اثبات شده باشد.
+- Shipment، Assignment، Custody و Delivery proof برای هر Shipment مستقل، idempotent و قابل audit باشند.
+- recipient authority و OTP/proof امن و قابل اتکا باشند.
+- eligibility پیک و Store nomination از source معتبر بیایند.
+- GPS/live tracking فقط با داده معتبر و مجاز کار کند یا با تصمیم روشن خارج از launch scope باشد؛ turn-by-turn navigation به اپ‌های نقشه بیرونی واگذار شود و road-routing engine داخلی ساخته نشود.
+- returns و stock disposition بین‌دامنه‌ای و بدون نقض مالکیت اجرا شوند.
+- شمول Courier Earnings در V1 و قرارداد/provider اعلان مشترک PinMarket صریح باشد؛ OP-31 Support workflow همچنان deferred است و نباید بی‌مجوز وارد launch scope شود.
+- امنیت، privacy، retention، audit، recovery و عملیات پشتیبانی آزموده شده باشند.
+- Linux/systemd و workerهای لازم در staging اعتبارسنجی شده باشند.
+- focused tests مرتبط موفق باشند؛ Full Suite فقط در صورت ضرورت فنی و با تأیید جداگانه مالک اجرا شود؛ pilot و rollback criteria نیز موفق باشند.
+- هیچ P0 یا تصمیم/وابستگی launch-critical بی‌تعیین‌تکلیف باقی نماند.
+
+**قاعده نهایی:** درصد پیشرفت یا تاریخ پایان بدون تخمین work packageها و شواهد provider/owner اعلام نمی‌شود. هدف این نقشه راه، پیشروی قابل‌اندازه‌گیری و بدون بازگشت‌های بی‌دلیل است؛ نه بازکردن دوباره تصمیم‌های بسته‌شده.
+
+
+## LOG-776 — Assertion idempotency conflict regression (2026-12-02)
+
+- [x] افزودن regression برای استفاده مجدد از یک assertion idempotency key با ورودی متفاوت (RELEASE سپس RECEIPT): درخواست دوم رد می‌شود، assertion اول و وضعیت PENDING بدون تغییر می‌مانند و Custody نزد دارنده قبلی باقی می‌ماند.
+- [x] اثبات retry صحیح RECEIPT با کلید جدید و تکمیل عادی bilateral handoff.
+- [x] بازبینی defensive branch تعارض assertion هم‌نوع؛ این شاخه با قید یکتایی، actor binding و digest deterministic از مسیر supported writes قابل دسترسی نیست. آن را با یک تست مصنوعی یا تغییر بی‌اثر به کد تبدیل نکن.
+- [x] focused PostgreSQL CI برای LOG-776 انجام شد: Run #77 با 101 تست Logistics و Run #151 با 144 تست Orders/Shipment موفق شدند.
+
+**وضعیت LOG-776:** `DONE + CI VERIFIED` (101 Logistics tests + 144 focused Orders/Shipment tests). **وضعیت جاری:** LOG-777 با وضعیت `IMPLEMENTED — CI PENDING`؛ Runs #78 و #152 در حال اجرا هستند. پس از CI، ممیزی باقیمانده OP-15..OP-19 را روی evidence واقعی تمام کن و سپس به نزدیک‌ترین برش مستقل Gate B برگرد؛ OP-18 manual Operations همچنان unimplemented/unqualified است.
+
+
+### LOG-776 — verification completed (2026-12-02)
+
+**DONE + CI VERIFIED.** Exact code/test commit: `5ec51826d59e8e58e70524639042c7697804dbbc`.
+- Logistics Validation run #77 (`46934231113`): **101/101 Logistics tests passed**, Django configuration and migration consistency checks passed, PostgreSQL 18.6/PostGIS.
+- Orders Logistics Focused Validation run #151 (`46934231116`): **144/144 focused integration tests passed**, including Orders/Stores/Shipment integration, PostgreSQL 18.6/PostGIS.
+
+These are the selected focused workflows only; no Full Suite or Production readiness is claimed. LOG-775 and LOG-776 are now CI-verified on this commit. OP-15..OP-19 remains PARTIAL/OPEN because broader stress/soak and Operations reconciliation evidence are outstanding.
+
+
+### LOG-777 — Append-only Custody evidence regression (2026-12-02)
+
+**DONE + CI VERIFIED (focused workflows).** Added a focused test for rejected QuerySet update/delete on Handoff, Assertion and Transfer evidence, plus rejected instance identity mutation on Assertion and Transfer. The test verifies the stored Assertion and final recognized Custody holder remain unchanged after attempted tampering.
+
+Code/test commit: `cb12188005703bef1a2e8a7ea888bcece06ebf8d`. Focused Logistics run #78 and Orders/Shipment run #152 both succeeded on this exact commit. OP-15..OP-19 remains PARTIAL/OPEN; this test adds an integrity proof, not end-to-end closure.
+
+
+## LOG-776 — CI verified (2026-12-02)
+
+- [x] Logistics Validation run `46934231113` روی commit `5ec51826d59e8e58e70524639042c7697804dbbc`: تنظیمات Django، migration consistency و **101 تست Logistics** موفق روی PostgreSQL 18.6/PostGIS.
+- [x] Orders Logistics Focused Validation run `46934231116`: **144 تست یکپارچگی Orders/Stores/Shipment** موفق روی همان commit و PostgreSQL 18.6/PostGIS.
+- [x] وضعیت LOG-776 از `IMPLEMENTED — CI PENDING` به `DONE + CI VERIFIED` ارتقا یافت؛ این دو workflow Full Suite یا Production qualification نیستند.
+- [ ] ادامه ممیزی OP-15..OP-19 با تمرکز بر اثبات append-only بودن Handoff/Assertion/Transfer records.
+
+## LOG-777 — Append-only Custody evidence regression (2026-12-02)
+
+- [x] تست مستقیم رد تغییر و حذف Handoff، Assertion و Transfer از مسیرهای QuerySet.
+- [x] تست رد تغییر identity در Assertion و Transfer از مسیر instance save.
+- [x] بررسی حفظ holder نهایی پس از تلاش برای دست‌کاری سوابق.
+- [x] CI متمرکز برای commit `cb12188005703bef1a2e8a7ea888bcece06ebf8d`؛ Logistics run #78 و Orders/Shipment run #152 هر دو موفق شدند.
+
+**گام بعدی:** ممیزی OP-15..OP-19 را از مرزهای قابل دور زدن در سطح ORM/DB و semantics مسیرهای review ادامه بده؛ فقط شکاف‌های قابل دسترس از مسیرهای supported را به regression تبدیل کن. OP-18 manual Operations path همچنان پیاده‌سازی/تأیید نشده است.
+
+
+### LOG-777 CI tracking (2026-12-02)
+
+- Logistics Validation run #78: `46934618043` — `success`, head `cb12188005703bef1a2e8a7ea888bcece06ebf8d`.
+- Orders Logistics Focused Validation run #152: `46934617910` — `success`, same head commit.
+- No outcome is claimed until both exact-commit runs complete.
+
+
+### LOG-777 — CI verification (2026-12-02)
+
+**DONE + CI VERIFIED.** Exact code/test commit: `cb12188005703bef1a2e8a7ea888bcece06ebf8d`.
+- Logistics Validation run #78 (`46934618043`): success.
+- Orders Logistics Focused Validation run #152 (`46934617910`): success.
+
+Both are focused workflows; this does not establish Full Suite or Production qualification. LOG-777 proves application-level rejection of supported ORM mutation/deletion attempts and preservation of recognized Custody state. OP-15..OP-19 remains PARTIAL/OPEN pending the remaining authority, review, operational and stress evidence.
+
+
+## LOG-778 — Handoff completion transition guard (2026-12-02)
+
+**Implemented — CI pending.** Audit of `CourierCustodyHandoff.save()` found that the model allowed a direct `PENDING → COMPLETED` ORM transition without a corresponding `CourierCustodyTransfer`. The supported handoff service creates the transfer first, so the model now requires an existing transfer and a completion timestamp before accepting `COMPLETED`; a non-completed handoff cannot carry `completed_at`. The regression also verifies Handoff instance identity immutability.
+
+- Model commit: `4037bbea828b2bef5d71e9a4328b7f633b5f852c`.
+- Test commit: `71dca4d650ffba0eeb8a16ab1944ab4efc3e22ed`.
+- Focused CI: pending; verify exact head commit before claiming success.
+- Boundary: this is an application/ORM guard, not a database-owner/raw-SQL immutability guarantee.
+
+**Next:** verify focused CI, then audit whether a Transfer can be created through direct model save without the two matching authenticated assertions. Keep OP-15..OP-19 PARTIAL/OPEN until supported write-path integrity and broader evidence are established.
+
+
+## LOG-779 — Direct Transfer creation requires bilateral proof (2026-12-02)
+
+**Implemented — CI pending.** Audit found that `CourierCustodyTransfer.clean()` checked Shipment/predecessor consistency but did not independently require the two matching authenticated assertions. A caller using `CourierCustodyTransfer.objects.create()` could therefore attempt to bypass the handoff service. The model now validates the immutable handoff identities/lineage and requires exactly the RELEASE and RECEIPT assertions, each attributed to the exact named Courier, before a new Transfer can be saved. A focused regression attempts direct creation with no assertions and with RELEASE only; both must fail without changing the pending handoff or recognized holder.
+
+- Model commit: `3fe82039d0e78803ad49fff69ffe3f92f69ad568`.
+- Test commit: `39a1a3b68af3be770fd69810f1cab1177997b0a9`.
+- Exact-commit focused CI: not yet visible in Actions; do not mark verified until run IDs and conclusions are checked.
+- LOG-778 completion guard remains implemented; its original test commit `71dca4d650ffba0eeb8a16ab1944ab4efc3e22ed` also has no exact-commit workflow run visible.
+
+**Next:** obtain focused CI for the latest test commit, then audit raw SQL/database constraints and review-state transitions. Application-level `full_clean()` is not a privileged database mutation barrier. OP-15..OP-19 remains PARTIAL/OPEN.
+
+
+## LOG-780 — PostgreSQL row-lock scope correction (2026-12-02)
+
+**IMPLEMENTED — GitHub Actions revalidation required.** Logistics Validation run #78 and Orders/Shipment run #152 previously verified LOG-777 only. A later Logistics Validation run #? on head `1d4bb1ba13e78e158dacf8ae150c1c763d1e56eb` failed: 97 tests ran, 6 errors in Courier Custody Handoff tests. PostgreSQL 18 rejected `FOR UPDATE` because `_current_lineage()` locked a Transfer queryset that selected the nullable self-referential `prior_transfer` through LEFT OUTER JOIN.
+
+The service now uses `select_for_update(of=("self",))` for the latest Transfer row, retaining the row lock on the canonical Transfer while avoiding locking the nullable joined predecessor. This is a narrow PostgreSQL lock-target correction; it does not weaken the Shipment row lock or alter the custody lineage.
+
+- Fix commit: `bd6a4256ef62047f80930a357eccf763cceb96b6`.
+- Previous failing Logistics run: #? (`46926009729`), job `143621062351`; 97 tests, 6 errors. The focused Orders/Shipment workflow `46926009884` succeeded on head `1d4bb1ba13e78e158dacf8ae150c1c763d1e56eb`, but did not execute the Courier Custody Handoff module.
+- Exact-commit CI for the fix is not visible yet. GitHub Contents API updates do not provide evidence that Actions ran; do not mark this fix verified until a run on the exact fix commit is inspected.
+- Workflow coverage is being made explicit for `handoff_services.py` and `test_courier_custody_handoff.py` in both focused workflows.
+
+**Next:** run the two focused GitHub Actions workflows on the fix commit; inspect only failed jobs if any. After green exact-commit evidence, continue raw-SQL/database constraint and review-state audit. OP-15..OP-19 remains PARTIAL/OPEN; no Full Suite or Production qualification is claimed.
+
+
+**LOG-780 workflow wiring:** Logistics Validation explicitly includes `logistics/pickup/handoff_services.py` and `logistics/tests/test_courier_custody_handoff.py` (workflow commit `45a624f6963f76a15e7d11d46a8a195322c4a944`). Orders/Shipment Focused Validation now includes the same service and test module (workflow commit `c5af83094cc79379a2a9877d157256cf04eefe0b`). Both workflows retain `workflow_dispatch`. No run has appeared for these workflow/fix commits as of main `c5af83094cc79379a2a9877d157256cf04eefe0b`; exact-commit verification remains pending.
+
+
+## LOG-780 verification update — 2026-12-02
+
+<badge>FOCUSED CI VERIFIED</badge> GitHub Actions run **#155** — [Orders Logistics Focused Validation](https://github.com/reza-bagheri66/LOGISTICS/actions/runs/46935511781) — completed successfully on commit `c5af83094cc79379a2a9877d157256cf04eefe0b`. Its job `143655990040` ran **157 tests** against PostgreSQL 18/PostGIS; result: `Ran 157 tests ... OK`. The commit includes LOG-780 fix commit `bd6a4256ef62047f80930a357eccf763cceb96b6` in its ancestry.
+
+The focused run explicitly executed all 13 tests in `logistics.tests.test_courier_custody_handoff`, including:
+- direct Transfer creation requires both authenticated assertions;
+- append-only mutation/deletion protection;
+- sequential predecessor chain;
+- one-sided assertion cannot transfer custody;
+- concurrent initiation and concurrent RELEASE/RECEIPT completion;
+- receiver assignment and exact Shipment manifest validation.
+
+This verifies LOG-778/779/780 within the focused Orders/Shipment integration slice. It is **not** a full repository suite or a full Logistics app suite. The older Logistics Validation failure on `1d4bb1ba13e78e158dacf8ae150c1c763d1e56eb` remains historical evidence for the pre-fix nullable-join lock failure; it must not be presented as a failure of the corrected code.
+
+The Logistics Validation workflow now also watches its own workflow file (commit `cb389f83907f64be7022c429b4b932ceaae1d73f`) so future workflow changes can trigger it. No run for this workflow-file-only commit is visible yet; broader Logistics Validation remains pending. Continue with database-level/raw-SQL mutation review and REVIEW_REQUIRED semantics after that separate gate is resolved. OP-15..OP-19 remain PARTIAL/OPEN.
+
+
+## LOG-781 — Database-enforced Custody evidence integrity audit (2026-12-02)
+
+**AUDIT FINDING — implementation required before claiming database-level append-only integrity.** Review of `logistics/migrations/0014_courier_custody_handoff.py` and `logistics/pickup/handoff_models.py` confirms that current protections are primarily Django/application-layer:
+- custom QuerySet manager rejects ORM `update/delete/bulk_create/bulk_update`;
+- model `save()/delete()` methods enforce identity immutability and allowed status transitions;
+- `clean()` validates cross-table Transfer lineage and bilateral assertions;
+- database migration currently installs uniqueness, partial uniqueness, and two Transfer CHECK constraints, but no PostgreSQL triggers for immutable evidence or cross-table invariants.
+
+**Gap:** direct SQL / alternate database writers can bypass model methods and the custom manager. In particular, raw UPDATE/DELETE against Assertion/Transfer, handoff status rewrites, or direct Transfer INSERT can bypass Python validation. The existing DB constraints alone do not prove append-only evidence or the bilateral assertion protocol.
+
+**Next implementation scope:** add PostgreSQL database triggers (migration-safe and reversible) for append-only Assertion/Transfer rows, immutable Handoff identity and terminal transitions, and direct Transfer insertion requirements (same Shipment, correct predecessor/sequence, exact source/receiver assignments and principals, and both authenticated RELEASE/RECEIPT assertions). Add PostgreSQL-only raw-SQL regression tests for rejected UPDATE/DELETE and invalid direct INSERT/state transitions. Keep Python validation as defense in depth. Explicitly handle non-PostgreSQL development databases rather than silently claiming equivalent guarantees.
+
+This is an OPEN integrity gate; do not claim database-level append-only or tamper-proof evidence until the trigger migration and raw-SQL tests pass on PostgreSQL CI. Existing LOG-780 focused CI evidence remains valid for the application-layer flow. OP-15..OP-19 remain PARTIAL/OPEN.
+
+
+## LOG-782 — PostgreSQL database guards for Courier Custody handoffs (2026-12-02)
+
+**IMPLEMENTED — CI VERIFIED ON DESCENDANT REVISIONS.** Added migration `0015_courier_custody_database_guards.py`; GitHub Actions subsequently applied it successfully and passed the PostgreSQL regression tests on descendants of the code/test commit:
+- append-only Assertion and Transfer rows (UPDATE/DELETE rejected);
+- immutable Handoff identity and allowed PENDING → REVIEW_REQUIRED/COMPLETED transition;
+- COMPLETED requires an existing Transfer and completion timestamp;
+- Handoff source/root Custody, source/receiver Assignment principal binding, initiator-principal binding, and current predecessor lineage;
+- Assertion insertion only for a PENDING handoff, matching Shipment, role-specific Courier principal and `asserted_by_id`;
+- Transfer insertion only for a PENDING Handoff with exactly one matching RELEASE and RECEIPT assertion, matching Shipment/Assignments/principals, and a valid root or immediate predecessor sequence.
+
+Raw-SQL PostgreSQL regression tests were added for Assertion/Transfer/Handoff UPDATE/DELETE, mismatched actor/principal assertion insertion, Transfer insertion without bilateral evidence, invalid direct completion, and REVIEW_REQUIRED fail-closed behavior.
+
+**Trust boundary:** triggers verify persisted identity relationships; they do not authenticate the database client. A database principal with unrestricted direct INSERT rights could still forge an assertion row using the Courier's user ID. Authentication remains enforced by the trusted application/service boundary. Do not describe this as cryptographic/non-repudiable proof or protection against a privileged database owner. Non-PostgreSQL development databases intentionally skip these PostgreSQL triggers and retain only Django-layer protections.
+
+- Migration commit: `4237cdd3654c421278150876a757e65ef7a072d7`; subsequent migration corrections: `6fcf32b3179df9d4c415a5f07172b4d5a87aa86a`, `8e9d3212b0c21599d42088ba2fcf875b1de8b897`, `98f8db00b72e4fc8ed223eda3ed559db56e355d0`.
+- Raw-SQL tests: `c2575a02077ec76f1fe449dd80adf21c0b82e04a`, `dad4e422eec3ea8ad79934640020525692c3a8d4`, `4eec79c6a0076fad75f53e3401a673720906e0ec`.
+- Logistics workflow now re-includes migration 0015 after its broad migration path exclusion: `e2e268384f2bad4be9894834a2059b748022329d`.
+- Evidence: Logistics Validation run #91 (`46940754293`) on descendant `27e2145650ddb263b24f0d6ab0e6b6e261d8b5f3`, 106 tests passed; Orders Logistics Focused Validation run #163 (`46940761087`) on descendant `35397f6569726728c546f0e673d653035cda4793`, 160 tests passed. Both logs confirm `logistics.0015_courier_custody_database_guards... OK` and all three `test_database_triggers_*` regressions passed. The code/test commit is an ancestor of both run heads. This is descendant-revision CI evidence, not an exact-head run.
+
+**Next gate:** retain the successful CI evidence and continue the broader OP-15..OP-19 proof work. Do not describe this as completion of all Courier Custody handoff proofs: LOG-782 database-guard implementation is CI VERIFIED on descendant revisions, while OP-15..OP-19 remains PARTIAL/OPEN.
+
+
+
+## Repository branch reconciliation — 2026-12-02
+
+Continue all Logistics development from the default branch `main` only. The historical `fix/log-757-recovery-evidence-manifest` branch has been fully reconciled against main: its eight branch-only changed paths were all inspected, no missing implementation or unique LOG identifier was found, and main contains the later code/test hardening and focused LOG-757 acceptance evidence. Do not merge or cherry-pick its 11 old commits. The branch remains untouched as a recovery reference; no destructive ref operation was performed. Full evidence is recorded in `LOGISTICS_DOCUMENT_INDEX.md` §13 and `LOGISTICS_DECISION_LOG.md`.
+
+
+## LOG-783 — Recipient delivery-proof source audit (2026-12-02)
+
+- [x] بررسی Orders _fulfillment_snapshot(): recipient name/phone/address و مختصات اختیاری در snapshot v1 ذخیره و hash می‌شوند.
+- [x] بررسی Accounts User: mobile شناسه ورود است؛ verified-phone evidence/provenance در مدل مشاهده نشد.
+- [x] بررسی Logistics tree/routes: DeliveryProof model/service/API در tree جاری مشاهده نشد.
+- [x] بررسی Orders status guard: shipped → completed فاقد شرط DeliveryProof گیرنده‌محور است.
+- [x] تفکیک final proof از Pickup/Store handover و حفظ Courier/Custody lineage. **Scope correction:** طبق LOG-599، Store-managed delivery در V1 نیست؛ mode split مطرح‌شده در ممیزی اولیه LOG-783 برای V1 superseded شد.
+- [ ] بستن policy OTP purpose و guest/representative authority.
+- [ ] شناسایی/تأیید source مالک Identity/OTP و Notification.
+- [ ] تعریف evidence نهایی mode-aware و پیاده‌سازی Shipment-scoped DeliveryProof.
+- [ ] اتصال guard تکمیل VendorOrder در Orders و اجرای focused PostgreSQL CI.
+
+**نتیجه:** SOURCE AUDIT COMPLETE / IMPLEMENTATION OPEN. این مرحله read-only بود؛ کد، migration، تست یا CI جدیدی ایجاد/اجرا نشد. آخرین code slice همچنان LOG-782 است.
+
+
+## LOG-784 — Recipient authority and delivery-proof policy (2026-12-02)
+
+- [x] تأیید مالک: final-delivery OTP/credential یک‌بارمصرف و مقید به Shipment و purpose مستقل.
+- [x] اگر رهگیری مهمان OTP لازم داشت، challenge و مصرف آن purpose جدا دارد؛ OTP تحویل برای tracking و برعکس قابل‌استفاده نیست.
+- [x] Guest Recipient بدون اجبار به حساب کامل پشتیبانی می‌شود، با حداقل دسترسی همان Shipment.
+- [x] Orderer، payer، buyer و Recipient نقش‌های مستقل‌اند؛ شماره تلفن/OTP به‌تنهایی نمایندگی ایجاد نمی‌کند.
+- [x] Delegate فقط با grant صریح، قابل‌انتساب و قابل‌اثبات با scope/lifecycle محدود مجاز است.
+- [x] اصلاح مرز delivery mode با LOG-599 / Architecture §124: V1 فقط PinMarket-managed Courier operation؛ Store-managed و third-party carrier mode پیش‌فرض V1 نیستند. Store handover proof با final delivery proof یکی نیست.
+- [x] Final DeliveryProof باید Courier احراز‌شده را با CurrentCustody holder همان Shipment تطبیق دهد و recipient/delegate reference، زمان و مکان handoff را ثبت کند.
+- [ ] شناسایی و تأیید owner/source واقعی Identity/OTP و verified-phone semantics.
+- [ ] شناسایی و تأیید Notification owner/provider و receipt/retry semantics.
+- [ ] بستن grant issuer/consent/revocation، OTP expiry/retry/rate-limit/fallback و privacy/retention با threat model.
+- [ ] طراحی physical model/API فقط پس از gate مربوط؛ پیاده‌سازی DeliveryProof و Orders completion guard.
+- [ ] اجرای OP-20..OP-24 و OP-35 proof matrix و focused PostgreSQL CI.
+
+**Disposition:** logical policy approved; source/provider, physical design, implementation and CI remain OPEN. No code/test/migration/CI change in this stage.
+
+
+**LOG-783 scope correction (LOG-784):** The earlier source-audit wording that suggested two V1 final-delivery modes (Store-managed and PinMarket-Courier) is superseded by the binding LOG-599 scope decision. V1 final delivery is performed by the PinMarket-managed Courier operation; Store readiness/handover remains a separate Pickup/Custody fact.
+
+
+## LOG-785 — Identity / OTP / Notification source qualification
+
+- [x] بازبینی source فعلی Accounts: User.mobile شناسه ورود رمزعبوری است؛ اعتبارسنجی شماره، مالکیت شماره را اثبات نمی‌کند.
+- [x] بازبینی UserAddress.phone_number: داده تماس گیرنده است، نه verified identity.
+- [x] بازبینی Accounts views/urls/managers/tests: جریان OTP یا verified-phone وجود ندارد.
+- [x] بازبینی INSTALLED_APPS، URLs و requirements: Notification app/provider و SMS/OTP dependency ثبت نشده؛ email backend کنسول است.
+- [x] تطبیق با dispatch tracker و archive: D-ID/D-NOT همچنان NOT_PREPARED؛ هیچ درخواست بیرونی ارسال/پاسخ‌گرفته نشده است.
+- [ ] شناسایی مستند owner و مسیر مجاز Identity/OTP.
+- [ ] شناسایی مستند owner و provider سرویس Notification.
+- [ ] دریافت و qualification قراردادهای source و evidence مطابق LOG-518 / Session 02.74.
+- [ ] پس از qualification، تکمیل security contract و سپس physical design/implementation DeliveryProof و Orders completion guard.
+
+**Disposition:** repository source audit complete; external qualification blocked. No new repository-only owner search should be repeated absent new evidence. No code, test, migration or CI changed in LOG-785.
+
+## LOG-786 — Iran SMS provider and shared Notification design
+
+- [x] Owner authority recorded: PinMarket owner owns product decisions for shared Identity and Notification capabilities.
+- [x] Initial SMS market confirmed: Iran.
+- [x] Provider documentation reviewed: Arianet, Kavenegar, Mediana, FarazSMS/IPPanel, Ghasedak and Melipayamak.
+- [x] Provisional technical pilot order: Arianet first; Kavenegar fallback. This is not a binding commercial/provider selection.
+- [x] Provider-neutral internal Notification contract and ownership boundaries drafted.
+- [ ] Owner-controlled Arianet account/identity activation and service line/template approval.
+- [ ] Real delivery tests to MCI, MTN-Irancell and Rightel, including service/blacklist cases.
+- [ ] Verify actual production host egress/API reachability, provider terms, support/SLA, price/refund, retention and security.
+- [ ] Decide final vendor after evidence; then freeze provider adapter contract.
+- [ ] Complete OTP threat model and approve exact challenge controls.
+- [ ] Implement shared Notification source and Logistics DeliveryProof/Orders completion guard only after contract and physical-design gates.
+
+**Disposition:** Arianet is the preferred technical pilot candidate, not selected or contracted. Kavenegar is fallback. No code/test/migration/CI changed in LOG-786.
+
+## LOG-787 — Identity / Delivery Challenge / Notification contract definition (2026-12-03)
+
+- [x] Preserve product/domain ownership: Accounts = account identity and verified-account-phone claims it actually proves; Orders = immutable Recipient snapshot and commercial status; Logistics = Shipment-scoped FINAL_DELIVERY challenge and DeliveryProof; shared Notification = channel transport/provider adapter/receipts/retry.
+- [x] Define provider-neutral logical operations for verified-phone claim lookup, Shipment-scoped challenge issue/verify/consume, template submission, delivery-status lookup and authenticated provider callbacks.
+- [x] Specify the end-to-end trust boundary: provider transport observations never establish Recipient authority, challenge validity, Custody or order completion.
+- [x] Specify a deterministic, in-process, test-only Mock Provider with controlled success/failure/UNKNOWN/duplicate/replay scenarios and no network capability.
+- [x] Specify fail-closed production configuration: Mock is never an automatic outage fallback and never counts as live provider evidence.
+- [ ] Complete OTP/recipient/delegate threat model and decide entropy, expiry, attempts, cooldown, rate limits, invalidation and privacy/retention.
+- [ ] Reconcile shared Notification deployment/package boundary in the integrated PinMarket architecture; do not create it inside Logistics by default.
+- [ ] Obtain owner-controlled provider account/template activation and live operator/egress evidence before choosing a production SMS vendor.
+- [ ] After the relevant contract and physical-design gates, implement the shared Notification capability in its approved product location and the Logistics DeliveryProof / Orders completion guard.
+- [ ] Add contract tests for the real adapter against the Mock contract; execute focused PostgreSQL proof only after physical design is approved.
+
+**Disposition:** logical contracts specified; not a frozen API, not a physical schema, and not implementation authorization. LOG-786 provider ranking remains provisional (Arianet pilot candidate, Kavenegar fallback). No code, migration, test or CI changed/run in LOG-787.
+
+## LOG-788 — FINAL_DELIVERY OTP threat model and security baseline (2026-12-03)
+
+- [x] Identify protected assets, trust boundaries and abuse cases: guessing, replay/concurrency, cross-Shipment/purpose substitution, recipient substitution, stolen Courier session, custody change, SIM swap, SMS bombing, provider ambiguity, forged webhook, data leakage and account enumeration.
+- [x] Specify cryptographic generation, keyed-HMAC-at-rest, constant-time comparison, atomic attempt/consume and secret-store requirements.
+- [x] Specify fail-closed provider outage/UNKNOWN behavior and challenge invalidation triggers.
+- [x] Record a proposed baseline for owner review: 6-digit code; 5-minute expiry; 5 failed attempts/challenge; 60-second resend cooldown using same code/expiry; layered issuance/verification limits.
+- [ ] Obtain explicit owner approval or revision of the proposed numeric baseline before implementation.
+- [ ] Calibrate per-Courier, global provider throughput/spend and IP/destination aggregate limits against real operational volume.
+- [ ] Complete DelegateGrant issuer, consent, revocation, expiry and phone-change authority contract.
+- [ ] Complete Iran-specific privacy/legal review and category-based retention/deletion schedule.
+- [ ] Reconcile integrated PinMarket Identity/Notification deployment boundary.
+- [ ] Only after the above and physical-design approval, implement race-safe challenge/proof and shared Notification contracts with focused abuse/concurrency tests.
+
+**Disposition:** threat model complete at logical level; numeric policy is PROPOSED / NOT OWNER-APPROVED. No code, migration, test or CI changed/run in LOG-788. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO.
+
+## LOG-789 — DelegateGrant lifecycle and third-party delivery authority (2026-12-03)
+
+- [x] Define Recipient-vs-orderer/payer/buyer authority boundary and preserve Orders ownership of Recipient snapshots/amendments.
+- [x] Specify explicit grantor action and delegate acceptance; PENDING_ACCEPTANCE has no delivery authority.
+- [x] Specify Shipment/purpose scope, no re-delegation, recommended one-pending/one-active cardinality and replacement behavior.
+- [x] Specify lifecycle, revocation, expiry, supersession and consumption only with successful DeliveryProof.
+- [x] Define challenge-purpose separation and atomic grant/challenge/proof semantics; CurrentCustody change invalidates challenge, not grant.
+- [ ] Obtain owner approval/revision of grantor eligibility, delegate consent, cardinality, one-level delegation and revocation rights.
+- [ ] Qualify Orders contract for Recipient amendments and any representative authority.
+- [ ] Qualify Accounts/Identity verified-phone provenance and guest Recipient authority capability.
+- [ ] Define invitation and active-grant expiry windows after operational/privacy review.
+- [ ] Qualify shared Notification ownership/deployment and invitation transport; no parallel Logistics sender.
+- [ ] Complete legal/privacy retention review before physical design/implementation gates.
+
+**Disposition:** logical lifecycle proposal documented; not owner-approved, executable API, physical schema or implementation authorization. No code, migration, test or CI changed/run in LOG-789. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO.
+
+## LOG-790 — Recipient Amendment and authority-version conflict design (2026-12-03)
+
+- [x] Separate amendment request from Orders-authorized committed amendment; pending/rejected requests do not revoke current authority.
+- [x] Preserve Orders as sole owner of Recipient snapshot/amendment and Logistics as consumer/enforcer.
+- [x] Define invalidation of prior-version DelegateGrants and issued-but-unused FINAL_DELIVERY OTP challenges after committed amendment.
+- [x] Bind new challenge/proof to current Recipient authority version and exact DelegateGrant when delegated.
+- [x] Define in-flight Courier boundary: recipient authority changes, not Assignment/Custody; use existing exception/reconciliation path.
+- [x] Define logical race winner: amendment-first rejects old proof; proof-first remains immutable; overlap requires cross-domain linearizable/fenced authority check.
+- [x] Define per-Shipment scope and prohibit implicit Parent Order fan-out.
+- [ ] Obtain Orders owner policy for amendment actors, timing/cutoff, consent and permitted fields.
+- [ ] Qualify Orders authoritative amendment/event contract, monotonic version and delivery/replay guarantees.
+- [ ] Define explicit multi-Store amendment fan-out semantics and in-flight Courier operational response.
+- [ ] Qualify new Recipient account/guest authority proof after amendment.
+- [ ] Design and approve cross-domain linearization/recovery only after verified platform baseline.
+- [ ] Complete privacy/legal retention and subsequent physical/API gates.
+
+**Disposition:** logical conflict model documented; not owner-approved Orders policy, frozen cross-domain contract, physical design or implementation authorization. No code, migration, test or CI changed/run in LOG-790. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO.
+
+## LOG-791 — Orders Recipient Amendment source qualification (2026-12-03)
+
+- [x] Inspect current Product/Orders main models, checkout form/view, routes and Accounts User/UserAddress behavior.
+- [x] Confirm recipient fields are created on parent Order from checkout; VendorOrder references the parent.
+- [x] Confirm UserAddress edits are separate from existing Order recipient data.
+- [x] Confirm no supported post-creation Recipient amendment endpoint/policy/versioned event was evidenced in inspected source.
+- [x] Confirm buyer login is required by inspected checkout; nullable Order.user alone does not establish guest checkout.
+- [x] Record source blob SHAs and boundary findings in Decision Log LOG-791 and Integration Contracts §148.
+- [ ] Obtain Orders owner policy: actor authority, eligible states/cutoff, field scope, consent/acceptance and audit.
+- [ ] Obtain per-VendorOrder/Shipment amendment scope and explicit multi-store fan-out semantics.
+- [ ] Obtain authoritative monotonic amendment version/event contract, replay/idempotency and correction/dispute semantics.
+- [ ] Qualify Identity verified-phone provenance and guest/Recipient capability separately.
+- [ ] Only after the above, reconcile LOG-790's logical invalidation/race rules with the accepted source contract; physical design and implementation require separate gates.
+
+**Disposition:** source qualification complete for inspected revision; no current amendment capability evidenced. No Product source changed; no Logistics code, model, endpoint, migration, test, CI or provider integration changed/run. OP-20..OP-24 and OP-35 remain open. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO.
+
+**LOG-791 roadmap pointer:** Source qualification for Orders Recipient Amendment is complete for the inspected Product/Orders main revision. No amendment capability or owner policy was evidenced. The next stage is to prepare a bounded Orders owner decision/contract request (LOG-792), not to implement an assumed endpoint. See LOG-791 checklist below.
+
+
+## LOG-792 — Recipient Amendment owner decision package (2026-12-03)
+
+**PARTIAL — owner input required; no implementation authorized.**
+
+- [x] بازخوانی invariants موجود در LOG-784 و LOG-787..LOG-790 در اسناد Logistics.
+- [x] تفکیک درخواست تغییر از amendment نهایی و committed.
+- [x] ثبت نه تصمیم مالک RA-01..RA-09 در Decision Log.
+- [x] تعریف حداقل نیاز منطقی برای event: scope دقیق Shipment، نسخه قبلی/جدید monotonic، attribution، commit ordering، idempotency و fencing؛ بدون API/schema freeze.
+- [x] دریافت و ثبت تصمیم مالک درباره RA-01 (LOG-793): گیرنده فعلی، خریدار/ثبت‌کننده سفارش و نماینده صریحاً مجاز می‌توانند درخواست را آغاز کنند؛ آغاز درخواست اختیار تأیید یا commit نیست.
+- [x] دریافت و ثبت تصمیم مالک درباره RA-02 (LOG-794): هر چهار فیلد نام، تماس، نشانی و مختصات قابل درخواست تغییرند؛ اعتبارسنجی مستقل، سازگاری نشانی/مختصات و بررسی serviceability الزامی است.
+- [ ] دریافت تصمیم مالک درباره RA-03..RA-09.
+- [ ] پس از تصمیم مالک، تبدیل انتخاب‌ها به contract قابل review؛ سپس بررسی جداگانه physical design و authorization.
+
+**گام بعدی:** RA-01 و RA-02 بسته شدند. گام بعدی دریافت تصمیم RA-03 است: تغییر گیرنده در کدام وضعیت‌های چرخه عمر سفارش و تحویل مجاز باشد؟
+
+
+## LOG-793 — RA-01 owner decision recorded (2026-12-03)
+
+**CLOSED:** current Recipient, buyer/orderer and explicitly authorized representative may initiate a request. Request initiation is not approval/commit; the authoritative order/fulfillment source validates authority and commits any accepted amendment. **OPEN:** RA-02..RA-09. Next owner gate: RA-02 (amendable fields and field-specific rules). No implementation or freeze authorization.
+
+
+## LOG-794 — RA-02 owner decision recorded (2026-12-03)
+
+**CLOSED:** Recipient name, contact/phone, delivery address and destination coordinates are amendable on request, subject to field-specific validation, independent new-contact validation, address/coordinate consistency and destination serviceability review before source commit. **OPEN:** RA-03..RA-09. Next owner gate: RA-03 (lifecycle cutoff and allowed states). No implementation or freeze authorization.
+
+
+## LOG-795 — RA-03 owner decision recorded (2026-12-03)
+
+**CLOSED:** The normal Recipient Amendment window runs from Order creation until verified physical Store-to-Courier package handover for the affected Shipment. Payment, Store acceptance/preparation, Courier assignment or Courier en-route status alone do not close it. Assigned/en-route changes require operational re-qualification against the active Mission/Assignment. After handover, normal amendment is prohibited; only a separately authorized, safety/feasibility-reviewed and audited Operations exception may be considered. After delivery, disputes/record corrections are separate and cannot rewrite delivery evidence. **OPEN:** RA-04..RA-09. Next owner gate: RA-04 (consent requirements when Recipient identity/contact changes). No implementation or freeze authorization.
+
+## LOG-796 — RA-04 owner decision recorded (2026-12-03)
+
+**CLOSED FOR V1 — DEFERRED:** A separate consent/acceptance workflow for a newly named Recipient or changed Recipient contact is not required in V1. Keep the flow minimal; do not add a dedicated approval step, challenge, endpoint or state machine. Existing requester authorization, authoritative source validation/commit, field-specific changed-contact validation and FINAL_DELIVERY controls remain mandatory. This deferral is not evidence of consent; revisit in a later version if operational/privacy/security/legal evidence requires it. **OPEN:** RA-05..RA-09. Next owner gate: RA-05 (scope of amendment across multi-Store Orders and Shipments). No implementation or freeze authorization.
+
+
+## LOG-797 — RA-05 owner decision recorded (2026-12-03)
+
+**CLOSED:** Recipient Amendment scope defaults to only the specifically affected Shipment, including within multi-Store parent Orders. No implicit propagation to sibling Shipments or Stores; the authoritative committed amendment fact must identify exact Shipment scope. Any future multi-Shipment operation requires explicit scope and a separately defined contract.
+
+- [x] Record owner-approved default Shipment scope in Decision Log and canonical Architecture, Data Model and Integration Contracts sections.
+- [x] Align roadmap, implementation status, project structure, document index and both READMEs.
+- [ ] Obtain owner decisions RA-06..RA-09.
+- [ ] After remaining owner decisions, reconcile the complete logical policy into a reviewable source/consumer contract; do not freeze API/schema or authorize implementation without separate gates.
+
+**Disposition:** RA-01..RA-05 closed for V1 (RA-04 deferred); RA-06..RA-09 remain open. No code, schema, migration, endpoint, test, CI or provider integration changed/run. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO. Next owner gate: RA-06.
+
+
+## LOG-798 — RA-06 owner decision recorded (2026-12-03)
+
+**CLOSED FOR V1:** Before Store-to-Courier handover, preserve Mission/Assignment and re-qualify an accepted amendment against the active mission and revised destination; never silently rewrite an in-flight instruction. After handover, normal amendment remains closed. Under a separately authorized Operations exception, stop delivery to the former Recipient/destination; the Courier retains the package and Custody while an authorized Operations decision-maker reviews safety and feasibility. Only that decision-maker may approve continuation to the amended destination, controlled route change or return. No automatic reassignment, Custody transfer, route change or return. Record authority, rationale, review and resulting actions.
+
+- [x] Record RA-06 in Decision Log and canonical Architecture, Data Model and Integration Contracts.
+- [x] Align implementation status, project structure, document index and both READMEs.
+- [ ] Obtain owner decisions RA-07..RA-09.
+- [ ] Reconcile approved decisions into a reviewable source/consumer contract; contract, physical-design and implementation gates remain separate.
+
+**Disposition:** RA-01..RA-06 closed for V1 (RA-04 deferred); RA-07..RA-09 remain open. No code, schema, migration, endpoint, test, CI or provider integration changed/run. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO. Next owner gate: RA-07.
+
+
+## LOG-799 — RA-07 owner decision recorded (2026-12-03)
+
+**CLOSED FOR V1 WITH RETENTION DURATION DEFERRED.** The owner approved attributable, append-only audit history covering requester identity/category and authority evidence; prior/resulting Recipient-authority versions; relevant timestamps; amendment reason; validation/review outcomes; decision result; decision-maker and authority; and Operations disposition/rationale/actions when applicable. Do not rewrite historical handover, Assignment, Custody or DeliveryProof facts. Exclude OTPs, passwords, secret keys, credentials and unnecessary raw personal/contact data from logs. Exact retention duration, deletion schedule and legal basis remain deferred to legal/regulatory and approved platform retention-policy review.
+
+- [x] Record RA-07 audit principles in Decision Log and canonical Architecture, Data Model and Integration Contracts.
+- [x] Align implementation status, project structure, document index and both READMEs.
+- [ ] Obtain owner decisions RA-08..RA-09.
+- [ ] Reconcile approved decisions into a reviewable source/consumer contract; contract, physical-design and implementation gates remain separate.
+
+**Disposition:** RA-01..RA-07 closed for V1 (RA-04 consent workflow deferred; RA-07 retention duration/legal basis deferred); RA-09 remains open. No code, schema, migration, endpoint, test, CI or provider integration changed/run. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO. Next owner gate: RA-08.
+
+
+
+## LOG-800 — RA-08 owner decision recorded (2026-12-03)
+
+**CLOSED FOR V1 — LOGICAL EVENT GUARANTEES APPROVED.** The owner approved all seven guarantees: unique event ID; exact Amendment and Shipment scope; comparable prior/resulting authority versions; publication only after authoritative commit; idempotent replay; authoritative commit ordering independent of message arrival time; and source-of-truth reconciliation of the current committed version/state. Physical realization is deferred to later contract and physical-design work.
+
+- [x] Record RA-08 in Decision Log and canonical Architecture, Data Model and Integration Contracts.
+- [x] Align implementation status, project structure, document index and both READMEs.
+- [ ] Obtain owner decision RA-09.
+- [ ] After RA-09, reconcile the complete approved policy into a reviewable source/consumer contract; keep contract, physical-design and implementation gates separate.
+
+**Disposition:** RA-01..RA-08 closed for V1 (RA-04 consent workflow deferred; RA-07 retention duration/legal basis deferred); RA-09 remains open. No code, schema, migration, endpoint, event implementation, test, CI or provider integration changed/run. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO. Next owner gate: RA-09.
+
+
+
+## LOG-801 — RA-09 owner decision recorded (2026-12-03)
+
+**CLOSED FOR V1.** The owner approved separate additive Correction Records and Dispute Cases for post-delivery handling. Corrections preserve original records and reference the exact Shipment; disputes reference Shipment and DeliveryProof, do not roll back delivery or invalidate proof, and receive a separately recorded authorized Operations outcome (substantiated, rejected or inconclusive/unresolved). Eligible submitters are buyer, current Recipient or explicitly authorized representative; submission is not acceptance. Refunds, compensation, liability allocation and financial remedies are out of scope. Filing windows and retention/legal basis remain deferred.
+
+- [x] Record RA-09 in Decision Log and canonical Architecture, Data Model and Integration Contracts.
+- [x] Align Implementation Status, Project Structure, Document Index and both READMEs.
+- [ ] Reconcile RA-01..RA-09 into a reviewable source/consumer logical policy contract; keep contract, physical-design and implementation gates separate.
+- [ ] Conduct cross-decision consistency review of the complete Recipient Amendment policy before proposing any Contract Freeze.
+
+**Disposition:** RA-01..RA-09 closed for V1 (RA-04 consent workflow deferred; RA-07 retention duration/legal basis and RA-09 filing window/retention/legal basis deferred). No code, schema, migration, endpoint, test, CI or provider integration changed/run. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO. Next work: logical policy reconciliation, not implementation.
+
+
+
+## LOG-802 — Recipient Amendment reconciliation checkpoint (2026-12-03)
+
+**POLICY CROSS-READ COMPLETE / NO DIRECT RA-01..RA-09 CONTRADICTION FOUND / SOURCE-CONSUMER CONTRACT NOT READY FOR FREEZE.** The approved policies form a coherent logical baseline. Four blocking items were identified and recorded in Decision Log LOG-802, Architecture §143, Data Model §141 and Integration Contracts §159:
+
+- [x] Cross-read RA-01..RA-09 against LOG-790 stale-authority/final-delivery invariants.
+- [x] Reconcile requester vs source approval/commit, exact Shipment scope, lifecycle cutoff, custody exception and post-delivery correction/dispute boundaries.
+- [x] Identify current Orders source mismatch: parent-Order recipient attributes and no evidenced post-creation amendment/versioned event.
+- [ ] Define authoritative parent Order ↔ Shipment recipient snapshot/version mapping with Orders owner.
+- [ ] Define amendment-vs-DeliveryProof linearization/fencing and fail-closed behavior.
+- [ ] Define Logistics destination-serviceability qualification freshness/binding before source commit.
+- [ ] Define post-handover Operations disposition binding to authoritative Recipient version and final-delivery controls.
+- [ ] Prepare the complete source/consumer logical contract for owner review after blockers are resolved.
+
+**Disposition:** RA-01..RA-09 remain closed for V1 (RA-04 consent workflow deferred; RA-07 retention/legal basis deferred; RA-09 filing window/retention/legal basis deferred). LOG-802 adds reconciliation findings only, not new owner policy. No code, schema, migration, endpoint, test, CI or provider integration changed/run. Contract Freeze, Physical Design Freeze and Implementation Authorization remain NO-GO. Next stage: resolve the four blockers, then draft the logical source/consumer contract.
+
+
+
+## LOG-803 — proposed resolution for blocker 1 (2026-12-03)
+
+**PROPOSAL DRAFTED / OWNER CONFIRMATION PENDING.** Recommended logical model: Parent Order recipient fields remain the original checkout-time intent/snapshot; the authoritative Orders/fulfillment source establishes independent initial Recipient-authority snapshots/versions for each exact Shipment scope; amendments target and advance only one explicitly identified Shipment by default; Logistics consumes the source version as a projection and never becomes a competing authority. Requests received before an exact Shipment scope exists cannot yet commit/publish as Shipment amendments.
+
+- [x] Re-read LOG-791 source qualification and RA-05/LOG-797 Shipment-scope policy.
+- [x] Draft semantic separation between Parent Order checkout intent and per-Shipment authoritative Recipient authority.
+- [x] Preserve no-implicit-sibling-fan-out and immutable original checkout snapshot.
+- [ ] Obtain owner confirmation of this logical ownership/mapping proposal.
+- [ ] Define stable source scope identity and lifecycle/mapping to Logistics Shipment.
+- [ ] Confirm behavior for requests received before Shipment scope creation.
+- [ ] Reassess blocker 1 in LOG-802; do not close until source capability and contract are evidenced.
+
+No source repository outside LOGISTICS was modified. No API, schema, identifier, event, model, migration or implementation is selected. LOG-802 blockers 2–4 remain open; blocker 1 remains open pending owner confirmation and source capability evidence. All freeze/implementation gates remain NO-GO.
+
+
+## LOG-804 — V1 scope reset: Recipient Amendment (2026-12-03)
+
+**STATUS: OWNER-APPROVED V1 SIMPLIFICATION / COMPLEX AMENDMENT WORKSTREAM DEFERRED / NO NEW IMPLEMENTATION AUTHORIZATION.**
+
+The Recipient Amendment workstream is removed from the V1 critical path. The V1 minimum is: (1) use the checkout Recipient facts owned by Orders; (2) allow only a narrow pre-verified-handover correction if the authoritative Orders source can provide the current instruction; (3) recheck destination feasibility/serviceability when destination changes; (4) close normal changes after verified physical Store-to-Courier handover; and (5) handle any exceptional post-handover case manually through authorized Operations with minimal audit, preserving Courier Custody and immutable handover/delivery evidence. If the authoritative current instruction cannot be established, do not apply the change.
+
+Move the following to post-V1: post-delivery Correction Record and Dispute Case workflows; elaborate per-Shipment Recipient authority snapshots/versioning; dedicated amendment event ordering/fencing/reconciliation; detailed audit schema and retention/legal policy; and the LOG-803 Parent-Order-to-Shipment authority mapping as a V1 prerequisite. RA-01..RA-09 are retained as historical/future design decisions, not V1 implementation commitments. LOG-802's four amendment-contract blockers are removed from the V1 blocking path and may be revisited only if/when the advanced amendment capability is prioritized. Existing final-delivery authorization/proof controls and immutable physical handover/Custody/DeliveryProof invariants remain in force. This decision changes scope only; it does not authorize code, schema, API, event, migration, test or provider work.
+
+**Next step:** resume the next independent V1 architecture item from the current Roadmap; do not continue LOG-803 mapping or LOG-802 amendment blocker closure as a V1 dependency.
+
+
+## LOG-805 — OP-18 V1 scope review proposal (2026-12-03)
+
+**STATUS: PROPOSAL ONLY / OWNER DECISION REQUIRED / NO IMPLEMENTATION AUTHORIZATION.**
+
+The next independent V1 candidate is OP-18 emergency one-sided Custody reconciliation. The existing owner-approved policy requires Operations-only manual reconciliation after independent evidence review, authority, audit and separation of duties. That is a substantial exceptional workflow and requires a second Custody-transfer path beyond the existing bilateral assertion/trigger model.
+
+**Recommended V1 boundary:** do not implement manual Custody override in V1. Keep the current safe behavior: one-sided/conflicting cases remain REVIEW_REQUIRED; the previous recognized Courier remains canonical; Operations may inspect, coordinate and escalate but may not transfer canonical Custody without bilateral authenticated RELEASE and RECEIPT. No timeout/GPS/Assignment/Operations request can finalize transfer. Defer override authority, evidence adjudication, maker-checker, immutable manual-resolution record and alternate transfer lineage to post-V1.
+
+This is a proposal, not an owner decision. The 2026-12-02 OP-18 owner policy remains binding until explicitly changed. If approved, mark manual override DEFERRED beyond V1 while retaining fail-closed escalation. If not approved, define the minimum authority/evidence/separation-of-duties design before any physical implementation. Do not implement either path until the owner decision and separate design gates are satisfied. No code/schema/migration/test/CI changed or run for LOG-805.
+
+**Next gate:** owner decision on whether V1 requires manual Custody override or accepts fail-closed unresolved escalation. Continue other independent V1 work while this is pending.
+
+
+## LOG-806 — OP-14 focused Assignment/Custody regression (2026-12-03)
+
+**STATUS: TEST ADDED / EXECUTION AND CI PENDING / OP-14 PARTIAL.**
+
+Added `test_new_receiving_assignment_does_not_take_custody_or_authorize_its_courier` to `logistics/tests/test_courier_custody_handoff.py`. It establishes Courier A's initial Custody, verifies Courier B has an accepted Shipment-containing Assignment, then proves B cannot initiate a handoff as the current holder, no Handoff/Transfer is created, and A remains the recognized holder. Commit: `cccc3fb2c81cd92d17ee5ff1dadc454c310b721e`.
+
+No test run or CI result is claimed. The audit also reconfirmed that the current tree has no DeliveryProof model/service/API or delivery-specific tests. Consequently OP-14's final-delivery half (rejecting Courier B as non-holder until a valid bilateral handoff) remains unimplemented/unverified and must stay open; it must not be fabricated as a test against a nonexistent feature.
+
+**Next:** when a separately authorized DeliveryProof slice is reached, bind final proof to the recognized CurrentCustody holder for the exact Shipment and add a negative test for a newly assigned but non-custodial Courier. Until then, retain OP-14 as PARTIAL and continue with the next independent, evidence-backed V1 architecture item. No schema, migration, runtime behavior or delivery implementation was changed by LOG-806.
+
+
+## LOG-807 — OP-15..OP-19 REVIEW_REQUIRED fail-closed regression (2026-12-03)
+
+**STATUS: SOURCE AUDIT COMPLETE FOR REVIEW_REQUIRED SERVICE BOUNDARY / TEST ADDED / EXECUTION AND CI PENDING / OP-15..OP-19 PARTIAL.**
+
+Audited `logistics/pickup/handoff_services.py`, `handoff_models.py` and the focused test suite. Supported Courier assertion submission requires PENDING status and exact named actor binding; Transfer creation requires both independent RELEASE and RECEIPT assertions and a matching current predecessor. The existing PostgreSQL raw-SQL regression rejects assertion and Transfer insertion when the handoff is REVIEW_REQUIRED. Added `test_review_required_handoff_rejects_both_assertions_and_preserves_current_holder`: both named Couriers are rejected, no assertions or Transfer are created, and the prior recognized holder remains canonical. Commit: `d16f4fdf40901d3666b357d4dc80d8101b698e5b`.
+
+The defensive conflicting-same-kind assertion branch is not reachable through the supported authenticated write path: actor binding, deterministic digest, unique (handoff, kind) constraint and Shipment/Handoff row locks prevent a second differing assertion from being accepted. No extra repair/import mechanism is introduced. This is not proof of privileged database-owner immutability beyond the PostgreSQL trigger tests already recorded, nor randomized stress/soak evidence.
+
+No test run or CI result is claimed for LOG-807. OP-18 manual Operations reconciliation remains NOT IMPLEMENTED / NOT QUALIFIED under the owner's existing approved policy; LOG-805 remains proposal-only and does not supersede it. Continue OP-15..OP-19 with bounded same-Shipment contention/replay and broader stress evidence, without inventing batch-level concurrency requirements. No schema, migration, runtime behavior or policy changed.
+
+## LOG-808 — same-Shipment concurrent idempotency replay regression (2026-12-03)
+
+**STATUS: SOURCE AUDIT COMPLETE / FOCUSED POSTGRESQL RACE TEST ADDED / EXECUTION AND CI PENDING / OP-15..OP-19 PARTIAL.**
+
+Reviewed `handoff_services.py`, `handoff_models.py` and `test_courier_custody_handoff.py`. The suite already contains PostgreSQL TransactionTestCase coverage for (1) competing handoff initiation on one Shipment, (2) concurrent independent RELEASE and RECEIPT assertions completing exactly one Transfer, (3) ordinary assertion idempotency replay, (4) sequential transfer predecessor lineage, and (5) per-Shipment isolation. These existing tests were retained; no duplicate cases were added.
+
+Added `test_concurrent_same_assertion_idempotency_replay_creates_one_evidence_row`: two independent connections submit the same RELEASE assertion with the same idempotency key concurrently. The expected oracle is one immutable assertion row returned to both callers, exactly one create and one replay, no duplicate assertion, no premature Transfer, and PENDING handoff state. Test commit: `3b461280f6beaf316e4aa9bc6a830e0956756c17`.
+
+The service locks Shipment then Handoff before idempotency lookup and evidence insertion; the database also enforces unique assertion idempotency keys and unique (handoff, kind). Transfer sequence and predecessor uniqueness constrain the immutable chain. This source-level audit plus a newly authored test is not proof of runtime success: no test run or CI result is claimed. Broad randomized stress/soak, lock-timeout/deadlock characterization and OP-18 manual Operations reconciliation remain open. Do not invent cross-Shipment batch concurrency requirements absent a batch transaction/API.
+
+**Next:** run this focused concurrency class against PostgreSQL in the supported project environment when test execution is available; if it passes, capture exact commit/CI evidence. Then continue only with bounded same-Shipment failure/retry or lock-contention evidence that corresponds to a supported API path. OP-15..OP-19 remain PARTIAL/OPEN. No schema, migration, service behavior, owner policy or provider integration changed.
+
+## LOG-809 — repair CI failure in custody concurrency regression (2026-12-03)
+
+**STATUS: TEST FIX COMMITTED / CI RERUN PENDING.**
+
+Inspected both LOG-808 workflow logs. Logistics Validation #94 ran 109 tests and Orders/Shipment Focused Validation #166 ran 163 tests; each reported exactly one test error, the pre-existing LOG-806 test `test_new_receiving_assignment_does_not_take_custody_or_authorize_its_courier`. Root cause: the test invoked `self.assert_holders(...)`, but `CourierCustodyHandoffConcurrencyTests` did not define the helper. The new LOG-808 concurrent idempotency replay test passed in both runs, as did the other reported custody concurrency cases.
+
+Added the missing read-only helper to the concurrency class. It resolves current holder from the latest immutable `CourierCustodyTransfer`, or from root `ShipmentCustody` if no transfer exists. Commit: `42a5df7aad941688b2db0a697bcf1f80768feaf9`. This is test-only; no application code, schema, migrations or owner policy changed. The two failed runs are historical evidence; fresh CI for the fix commit is pending.
+
+The Orders/Shipment job's logged duplicate `event_id` database exception is emitted during an expected uniqueness/replay scenario; the Python test summary showed the same undefined-helper test as its sole reported test error. Do not treat that DB log line as a second failure without new evidence.
+
+**Next:** inspect the two CI runs triggered by `42a5df7`; if green, retain exact run/test counts and proceed to bounded failure/retry tests. OP-15..OP-19 remain PARTIAL/OPEN; OP-18 policy remains unchanged.
+
+
+## LOG-810 — Completed Custody assertion idempotency replay (2026-12-03)
+
+A bounded service/test audit found that an exact retry of the receiving Courier's already-committed RECEIPT assertion was rejected after the matching RELEASE had completed the handoff. The service checked the handoff's PENDING state before looking up the assertion idempotency key, so a legitimate retry could not retrieve its immutable result.
+
+Correction committed:
+- Resolve an exact existing assertion idempotency key after authenticating the active actor and validating the handoff role, but before enforcing PENDING for a *new* assertion.
+- New assertions remain accepted only while the handoff is PENDING; conflicting key reuse remains rejected.
+- Added `test_completed_handoff_allows_exact_replay_of_committed_receipt_assertion`, proving the exact prior assertion and Transfer are returned, with no duplicate evidence or second Transfer.
+- Service commit: `17e627b28d5e262e1e35952ced4b07bb77cd651d`; regression-test commit: `768990e71160632abf5d0ba7744b7bf3abdc0a0d`.
+
+Verification status at documentation update: the prior Orders/Shipment focused workflow #167 passed all 163 tests on the preceding commit, including LOG-806/LOG-808 regressions. The new-code workflows are pending: Logistics Validation #96 (`46983833868`) and Orders Logistics Focused Validation #168 (`46983833793`). No test result is claimed for LOG-810 until those runs complete. The older Logistics Validation #95 (`46982564108`) was still in progress at last poll. No local test, Full Suite, Docker, schema, migration, API, or policy change was made.
+
+Next bounded audit: verify retry behavior after a failed/rolled-back assertion attempt and confirm that conflicting idempotency-key reuse cannot leave partial state. Keep broader lock-timeout/deadlock stress and soak evidence explicitly open; do not infer it from the existing bounded concurrency tests.
+
+
+### LOG-810 CI verification addendum (2026-12-03)
+
+The two CI workflows for the LOG-810 code/test commits completed successfully:
+- Orders Logistics Focused Validation #168, run `46983833793`: **164 tests, OK** (job `143832012424`).
+- Logistics Validation #96, run `46983833868`: **110 tests, OK** (job `143832134026`).
+
+The exact-replay-after-completion regression and the updated Custody handoff focused suites therefore have successful CI evidence on the LOG-810 revision. This is focused CI evidence, not Full Suite, global V1 acceptance or Production readiness. Next work remains the bounded rollback/retry and partial-state audit recorded in LOG-810.
+
+
+## LOG-811 — Custody transfer rollback and exact retry regression (2026-12-03)
+
+**SOURCE AUDIT COMPLETE / REGRESSION ADDED / CI PENDING.**
+
+A bounded transaction audit examined the assertion service's outer atomic boundary. The critical partial-state scenario is a failure after the CourierCustodyTransfer INSERT but before the handoff is persisted as COMPLETED. Added test_transfer_completion_failure_rolls_back_receipt_and_allows_exact_retry in logistics/tests/test_courier_custody_handoff.py.
+
+The regression injects a database failure at the handoff completion save, then verifies that the transaction leaves:
+- the handoff PENDING;
+- the previously committed RELEASE assertion intact;
+- no RECEIPT assertion from the failed transaction;
+- no CourierCustodyTransfer row;
+- the releasing Courier still canonical Custody holder.
+
+It then retries the exact same RECEIPT idempotency key and verifies one committed RECEIPT, one Transfer, COMPLETED status and the receiving Courier as holder. This tests transaction rollback and retryability without changing application service behavior, schema, migration, API or policy.
+
+Test commit: 6043ee8f66e8382219df8f017ef84a43f63c47d3. Focused CI completed successfully: Logistics Validation #98 (111 tests) and Orders Logistics Focused Validation #170 (165 tests), both on the exact LOG-811 commit; see the CI verification addendum. No local test, Full Suite, Docker or production runtime test is claimed. Conflicting idempotency-key reuse remains covered by the existing regression; broader lock-timeout/deadlock stress and soak evidence remain open. OP-14 and OP-15..OP-19 remain PARTIAL/OPEN; this regression does not qualify OP-18 manual Operations reconciliation.
+
+
+## LOG-812 — OP-14 / final-delivery completion guard source audit (2026-12-03)
+
+**SOURCE AUDIT COMPLETE / DELIVERYPROOF IMPLEMENTATION BLOCKED BY IDENTITY-OTP SOURCE QUALIFICATION / NO CODE CHANGE.**
+
+Re-inspected the current Orders and Logistics source after LOG-811. Findings:
+- `VendorOrder.change_status("shipped")` in `orders/models.py` requires an ACTIVE authorization for the exact VendorOrder generation and `_has_confirmed_logistics_custody(...)`, which binds Store handover, PickupAttempt, CourierReceipt and ShipmentCustody.
+- The `shipped → completed` transition has no corresponding Logistics DeliveryProof lookup, no exact Shipment proof binding and no Recipient/delegate authorization check.
+- Existing `orders/tests.py` scenarios explicitly complete a shipped VendorOrder after Store handover/Custody alone (including `test_multi_store_completion_is_isolated_to_completed_vendor_order` and the status lifecycle tests). These tests prove the current gap; they are not valid evidence of final-delivery acceptance under LOG-784.
+- Current tree still has no DeliveryProof model, service, API or delivery-specific test. A valid final proof must be Logistics-owned, exact-Shipment-scoped, attributable to the authenticated physical Courier who is the recognized CurrentCustody holder, and bound to the authorized Recipient or a separately authorized delegate. OTP, GPS, Mission completion, Assignment closure, notification submission or Store handover alone cannot substitute.
+- LOG-785 source qualification found no verified-phone/OTP capability in the inspected Accounts source and no Notification app/provider in this repository. This is repository-scoped evidence only; it does not prove that no external provider exists.
+
+**Disposition:** OP-14 remains PARTIAL/OPEN; OP-20..OP-24 and OP-35 remain OPEN. Do not create a placeholder DeliveryProof or fake OTP/provider. Next safe prerequisite is authoritative Identity/OTP and Notification source/owner/contract qualification, followed by a bounded Shipment-scoped DeliveryProof + Orders completion-guard implementation and focused PostgreSQL tests. No code, schema, migration, API, policy or CI was changed by LOG-812. LOG-811 CI status remains separately tracked; Orders/Shipment #170 passed, Logistics #98 was still running at this audit checkpoint.
+
+
+### LOG-811 CI verification addendum (2026-12-03)
+
+Both focused workflows for commit 6043ee8f66e8382219df8f017ef84a43f63c47d3 completed successfully:
+- Logistics Validation #98, run 46985130884: **111 tests, OK** (job 143836643587). The new rollback-after-Transfer-insert and exact-retry regression passed.
+- Orders Logistics Focused Validation #170, run 46985131011: **165 tests, OK** (job 143836644227). The same regression passed in the integrated focused suite.
+
+Django configuration and migration consistency checks also passed in both workflows. This is focused PostgreSQL CI evidence on the exact LOG-811 commit, not Full Suite, global V1 acceptance or Production readiness. Logged PostgreSQL ERROR lines correspond to deliberate negative trigger/uniqueness assertions; both Python test summaries completed successfully.
+
+
+## LOG-813 — OP-18 Operations reconciliation authority/source audit (2026-12-03)
+
+**SOURCE AUDIT COMPLETE / MANUAL CUSTODY RECONCILIATION NOT IMPLEMENTED / NO CODE CHANGE.**
+
+Reviewed logistics/operations/models.py, logistics/operations/services.py, logistics/tests/test_operations_authorization.py, and the current Custody handoff models/services.
+- Existing Operations roles are LOGISTICS_ADMIN, DISPATCH_OPERATOR, DISPATCH_SUPERVISOR and LOGISTICS_AUDITOR. The permission map exposes dispatch.manage, assignment.close and audit.read only; there is no custody.reconcile permission or dedicated one-sided handoff authority.
+- Existing LogisticsOperationsRecoveryAudit is OneToOne-bound to an Orders fulfillment inbox event and records assignment/mission/shipment/pickup references. It is not a Custody-handoff reconciliation record and cannot safely be repurposed to adjudicate a REVIEW_REQUIRED Courier-to-Courier handoff.
+- Current handoff services deliberately reject new assertions once a handoff is REVIEW_REQUIRED; the previous recognized holder remains canonical. No Operations service changes that state or creates an alternate Custody transfer.
+- Existing role tests prove the current dispatch/assignment/audit permission boundaries only. They do not establish authority, independent evidence admissibility, maker-checker separation or immutable manual Custody-resolution lineage.
+
+**Disposition:** OP-18 remains POLICY APPROVED / IMPLEMENTATION NOT QUALIFIED. LOG-805 remains proposal-only and does not supersede the owner-approved policy. Do not add a generic override, reuse the Orders inbox audit record, or let Logistics Admin/Dispatch Supervisor implicitly acquire Custody authority. Next design slice must define a dedicated permission/authority source, independent supporting-evidence classes, conflict/unknown adjudication, separation-of-duties (including who may request vs approve/execute), immutable resolution lineage linked to the exact Shipment and handoff, and database integrity compatibility before implementation. No code, schema, migration, API, policy or CI changed by LOG-813.
+
+
+## LOG-814 — OP-18 manual Custody reconciliation technical design (2026-12-03)
+
+**RECOMMENDED TECHNICAL DESIGN / NOT YET IMPLEMENTED / NO POLICY SUPERSESSION.**
+
+This design translates the owner-approved OP-18 policy into a bounded implementation proposal. It does not approve new operational powers, change the evidence policy, or authorize code/schema/API/migration work by itself. LOG-805 remains proposal-only and does not supersede the owner-approved OP-18 policy.
+
+### A. Authority and separation of duties
+- Add two narrowly scoped Logistics Operations memberships/permissions: `CUSTODY_CASE_OPERATOR` (open a case and submit evidence) and `CUSTODY_RESOLVER` (independently adjudicate and execute a resolution). Neither role inherits dispatch, assignment-close, or broad administrator powers.
+- The requester/evidence submitter and resolver must be different authenticated active Accounts principals. The resolver must hold the dedicated active resolver membership at decision time. Platform superuser membership administration remains the existing bootstrap path; superuser status alone must not grant case-resolution authority.
+- `LOGISTICS_AUDITOR` remains read-only. Every view/action is attributable to the authenticated principal. No self-approval, no role inferred from display name, and no authority inferred from a Dispatch/Admin label.
+- V1 minimum is two-person control: one case operator and one distinct resolver. A third independent auditor is read-only, not a mandatory third approval hop.
+
+### B. Case and evidence model
+- One `CustodyReconciliationCase` per exact `CourierCustodyHandoff`, unique by handoff; case creation is allowed only for `REVIEW_REQUIRED` handoffs.
+- Evidence is a separate append-only `CustodyReconciliationEvidence` collection bound to the same case, Shipment and handoff. Each item records evidence class, originating source/observer, captured/observed time, submitted time, submitting principal, immutable external reference, content digest, and provenance/verification notes. Evidence content storage/retention must use an approved shared file/evidence owner; until that contract exists, do not invent a Logistics file store or accept an unverified URL as evidence.
+- Proposed admissibility classes: (1) direct physical inspection by a separately authorized and attributable field verifier; (2) independently authenticated witness attestation from a non-involved person with first-hand observation; (3) source-authenticated tamper-evident scan/record only if its issuing system and integrity contract are verified. Courier statements, GPS/location traces, Mission/Assignment status, timestamps, timeout/SLA, Store handover and notifications may be context/corroboration only; none alone proves Courier-to-Courier physical Custody.
+- Minimum evidence threshold proposed for V1: either one verified direct physical inspection by an independent authorized verifier, or two independently sourced first-hand witness/physical records, with no unresolved material contradiction. The requester and resolver cannot be the sole originators of the underlying evidence. If provenance, identity, time, Shipment association or actual physical holder is uncertain, the case remains unresolved.
+- Store evidence and Courier assertions from the original failed handoff remain immutable source facts; Operations does not edit, delete, overwrite or relabel them.
+
+### C. Decision and execution
+- Resolver may decide only: `RETAIN_PREVIOUS_HOLDER`, `TRANSFER_TO_NAMED_RECEIVER`, or `UNRESOLVED`. No arbitrary third-party Courier assignment is allowed through this path.
+- `TRANSFER_TO_NAMED_RECEIVER` requires the exact named receiver still to have an active, eligible Assignment whose sealed manifest contains this Shipment. The current predecessor Custody lineage and handoff identity must still match the case snapshot.
+- `UNRESOLVED` preserves the prior canonical holder, keeps onward Custody-dependent actions blocked and leaves an auditable escalation.
+- Approval is a single atomic command: lock Shipment, case, handoff and current Custody lineage; revalidate authority, distinct actors, evidence manifest/digests, status and predecessor; append the resolution/lineage event; then close the case and mark the handoff `RESOLVED_BY_OPERATIONS`. Any stale lineage, conflict, missing authority or write failure rolls back the entire operation.
+- Resolution record is append-only and contains exact Shipment/handoff, prior and resulting holder, predecessor lineage version, outcome, reason, evidence manifest digest/references, requester, resolver, authority snapshot, decision time and unique idempotency key. No update/delete or silent second resolution.
+
+### D. Required Custody lineage refactor (critical dependency)
+The current canonical lineage is a chain of `CourierCustodyTransfer` rows whose predecessor is another transfer; normal transfer creation requires both independent RELEASE and RECEIPT assertions, and PostgreSQL guards intentionally reject transfers from `REVIEW_REQUIRED`. An Operations resolution must not bypass or weaken those guards.
+
+Therefore, do **not** create a fake RELEASE/RECEIPT pair and do not insert an ordinary `CourierCustodyTransfer` without bilateral evidence. Before enabling manual resolution, introduce a single append-only Shipment-scoped Custody lineage-event chain (genesis remains the initial `ShipmentCustody`; subsequent events are either a bilateral Courier handoff or an approved Operations reconciliation). Both normal transfer detail and Operations resolution detail must reference one event; every event has one exact predecessor, a per-Shipment sequence and unique sequence constraint. Backfill existing transfer history deterministically, then update current-holder lookup and next-handoff predecessor checks to use the unified event chain. The Operations event type must require a linked immutable approved resolution record; ordinary handoff event type must continue requiring bilateral assertions. Preserve historical transfer rows and all existing PostgreSQL guard semantics during migration.
+
+### E. Required acceptance tests and rollout
+- Unauthorized/inactive/missing membership, platform superuser without resolver membership, requester=resolver, resolver self-submission, auditor write attempt and role changes between request and approval all fail closed.
+- Missing, weak, unverified, duplicated, cross-Shipment, altered or materially conflicting evidence cannot resolve the case.
+- Only the two allowed holder outcomes can change canonical Custody; unresolved and third-party-holder scenarios preserve the prior holder.
+- Stale predecessor, concurrent resolution attempts, repeated idempotency key, duplicate case/resolution, and failure between lineage-event insert and handoff/case closure are atomic and replay-safe.
+- Raw-SQL PostgreSQL tests must prove append-only evidence/decision/event rows, exact Shipment/predecessor links, one event per sequence, no ordinary Transfer from REVIEW_REQUIRED, and no Operations event without an approved resolution record. Application authorization remains at the trusted service boundary; database triggers do not authenticate the caller.
+- Rollout remains disabled until the lineage migration, focused PostgreSQL CI, source/retention contract for evidence, and an operational runbook are all accepted. No feature flag or endpoint is presumed to exist today.
+
+**Open design gate before implementation:** confirm the authoritative owner for evidence content storage/retention and the acceptable source types for field-inspection/witness evidence. The proposed threshold above is a recommendation for review, not a claim that an external evidence provider or file service exists. OP-18 remains POLICY APPROVED / IMPLEMENTATION NOT QUALIFIED. OP-15..OP-19 remain PARTIAL/OPEN. No code, schema, migration, API, test or CI changed by LOG-814.
+
+
+### LOG-814 source qualification addendum — shared MediaAssets boundary (2026-12-03)
+
+A follow-up repository tree/source audit found a shared `media_assets` Django app with `MediaAsset`, `MediaDerivative`, `MediaAssetAuditEvent`, private filesystem storage, SHA-256 integrity metadata and append-only asset metadata/audit behavior. This refines, but does not close, the evidence-storage dependency:
+- The current ingestion pipeline is explicitly image-only (JPEG/PNG/WebP), image-normalizing, quarantine/rights-review oriented, and its usage scopes are CATALOG/STORE/BOTH. It is not a generic document, video, witness-statement or operational-evidence service.
+- The current app does not define Custody case/evidence ownership, field-verifier identity, evidence admissibility, operational access/retention/legal hold, or a Logistics-to-MediaAssets usage contract. Its catalog rights approval workflow is not equivalent to adjudicating physical Custody.
+- Therefore, do not attach a Logistics evidence record to a Catalog media usage or treat any existing MediaAsset as automatically admissible Custody evidence. A still-photo reuse/extension may be evaluated later only after its owner approves operational usage, private retrieval/access control, retention and case-bound provenance; non-image evidence requires a separately qualified capability.
+- The repository contains a reusable private image-storage foundation, but no currently qualified general-purpose operational evidence store. No source code, schema, migration, API, test or CI changed in this addendum.
+
+The LOG-814 open gate is now precise: identify the authoritative owner and contract for operational evidence, and decide whether the existing image-only MediaAssets capability is to be extended for a restricted photo subset or whether a separate evidence service is required. The proposed OP-18 workflow remains a design recommendation, not implementation authorization.
+
+## LOG-815 — قرارداد MediaAssets برای عکس‌های Evidence و گام بعدی (2026-12-03)
+
+**انجام‌شده در این مرحله:** تصمیم مالک برای reuse زیرساخت خصوصی MediaAssets ثبت شد؛ مرز مسئولیت، جداسازی از Catalog/Store، اصل فایل/hash، دسترسی auditشده و محدودهٔ تصویری V1 مستند شد.
+
+**گام بعدی پیشنهادی، پیش از کدنویسی OP-18:**
+1. retention، legal hold، backup و deletion lifecycle را به تصمیم روشن تبدیل کن.
+2. evidence classes و آستانهٔ admissibility را با سیاست مصوب OP-18 تطبیق بده؛ پیشنهادهای LOG-814 را بدون تأیید به policy قطعی تبدیل نکن.
+3. قرارداد دقیق service/transaction را طراحی کن: private upload، asset ID، Logistics evidence link، read authorization، audit، idempotency و جبران شکست فایل/DB.
+4. physical schema و migration plan برای مدل مستقل MediaAssets و ارجاع Logistics را تهیه کن؛ سپس owner review انجام شود.
+5. بعد از بسته‌شدن Gateهای بالا، implementation را در batchهای محدود آغاز و تست‌های PostgreSQL focused را در هر مرز حساس اجرا کن.
+
+OP-14/DeliveryProof مستقل باقی می‌ماند و تا تعیین Identity/OTP و Notification provider نباید placeholder یا OTP جعلی ساخته شود. Full Suite و Production readiness از focused CI قبلی نتیجه نمی‌شوند.
+
+
+
+## LOG-817 — OP-18 retention policy approved
+
+مالک سیاست V1 را تصویب کرد: شواهد تا زمان بازبودن پرونده نگهداری می‌شوند؛ پس از بسته‌شدن حداقل ۱۸۰ روز باقی می‌مانند؛ Legal Hold حذف را متوقف می‌کند؛ پس از دوره و در نبود Hold، حذف فقط با مجوز مدیریتی صریح و ثبت دلیل/Audit مجاز است. هیچ purge خودکاری در V1 وجود ندارد. فعال‌سازی/رفع Hold نیز باید actor، زمان و دلیل داشته باشد. این تصمیم Gate سیاست را می‌بندد، نه Gate طراحی فیزیکی یا مجوز پیاده‌سازی را.
+
+
+## LOG-818 — OP-18 physical design draft
+
+طرح فیزیکی محدود در LOG-818 به‌صورت draft ثبت شد: PrivateEvidenceAsset و AccessEvent در MediaAssets؛ Case، Evidence، Resolution و RetentionEvent در Logistics؛ منبع صریح NORMAL_HANDOFF/OPERATIONS_RECONCILIATION برای CustodyTransfer؛ استفاده از نقش‌های فعلی با permissionهای محدود و جداسازی ثبت‌کننده از resolver. این طرح هنوز Physical Design Freeze نیست. گام بعدی، بازبینی سازگاری PostgreSQL guards/migrations، field-verifier authority و شکست‌های storage/DB است. هیچ کد یا CI تغییر نکرده است.
+
+
+
+## LOG-820 — Custody ledger source review completed; physical design remains open
+
+Read-only review of current source and migrations confirms the ordinary handoff chain is guarded by Shipment locks, unique per-Shipment sequence, one exact predecessor, append-only records, bilateral authenticated assertions and PostgreSQL BEFORE triggers. Existing focused tests cover raw SQL, sequential chain, REVIEW_REQUIRED fail-closed behavior and concurrency; no tests were run in this stage.
+
+**Newly identified design requirement:** migration 0015 does not enforce the reverse commit-time relation between Transfer insertion and terminal Handoff state. The service does both writes atomically, but a direct SQL transaction could insert a valid transfer and commit while its Handoff remains PENDING. Add deferred constraint triggers that validate both directions at commit, without weakening existing BEFORE triggers.
+
+**Next design tasks (in order):**
+1. Specify exact source-discriminated same-ledger schema: NORMAL_HANDOFF vs OPERATIONS_RECONCILIATION, exact-one-source CHECK, source-specific uniqueness and preserved per-Shipment sequence/predecessor constraints.
+2. Define distinct Operations-resolved terminal Handoff state and commit-time invariants; COMPLETED remains reserved for bilateral normal handoff.
+3. Specify canonical lineage projection so current-holder, predecessor and assignment-lineage readers consume both event sources consistently.
+4. Specify deterministic migration: all pre-existing Transfer rows become NORMAL_HANDOFF; preserve sequence and predecessor links; no synthetic Operations history; root ShipmentCustody remains genesis.
+5. Add adversarial PostgreSQL test matrix for deferred constraints, raw SQL, source mismatch, stale/forked lineage, KEEP_CURRENT_HOLDER, and concurrent resolution.
+6. Then complete OP-18 permission wiring/separation-of-duties and private evidence upload/read/retention failure semantics. Do not implement until Physical Design Freeze and explicit implementation authorization.
+\n\n
+## LOG-821 — OP-18 same-ledger physical specification drafted
+
+LOG-821 defines the proposed physical shape for Operations reconciliation without creating a parallel Custody chain. Extend CourierCustodyTransfer with source_kind NORMAL_HANDOFF / OPERATIONS_RECONCILIATION and exactly-one source reference (ordinary Handoff XOR immutable Resolution). Keep Shipment sequence, exact predecessor, Courier and Assignment fields common to both sources. Existing rows deterministically backfill as NORMAL_HANDOFF.
+
+Handoff gains a distinct RESOLVED terminal state and resolved_at; COMPLETED remains reserved for normal bilateral RELEASE+RECEIPT. KEEP_CURRENT_HOLDER closes the Case without a Transfer; TRANSFER_TO_NAMED_RECEIVER adds exactly one Operations-sourced Transfer to the exact receiver already named by the disputed Handoff. All current-holder and Assignment-lineage readers consume the unified ledger.
+
+**Critical DB requirement:** retain current BEFORE guards and add DEFERRABLE INITIALLY DEFERRED PostgreSQL constraint triggers in both directions, checking final Transfer↔Handoff/Case/Resolution state at commit. Reject orphan Transfers, terminal Handoffs without matching source, outcome/Transfer-count mismatch, cross-Shipment references and invalid predecessor continuity.
+
+**Next:** (1) qualify exact PostgreSQL trigger SQL and constraint ordering against current schema; (2) qualify Operations membership/permissions and separation-of-duties; (3) finish private evidence upload/read/access-audit/retry/deletion and backup/restore semantics; (4) consolidate a Physical Design Freeze package for review. No code or tests changed/run. Do not implement before explicit Physical Design Freeze and Implementation Authorization.
+
+
+
+## LOG-822 — OP-18 review-entry and evidence capability gaps found
+
+Read-only source review found that REVIEW_REQUIRED has no qualified production entry workflow. The assertion-conflict branch writes REVIEW_REQUIRED and then raises inside an atomic service, so the status write rolls back. Current tests force the status directly. Ordinary model save and the current PostgreSQL guard permit PENDING -> REVIEW_REQUIRED without a Case, reason, authorized Operations actor or audit. This is not acceptable as the V1 operational workflow.
+
+**Required:** a single `open_custody_reconciliation_case` command, active DISPATCH_SUPERVISOR/LOGISTICS_ADMIN plus `custody.case.open`, structured reason code + narrative, Shipment-first locking, and atomic Case creation + Handoff REVIEW_REQUIRED transition. Deferred DB validation must enforce exactly one OPEN Case for every REVIEW_REQUIRED Handoff and exact Case/Handoff/Shipment binding. Direct unpaired status mutation must be rejected.
+
+Current Operations permission map has only dispatch.manage, assignment.close and audit.read. Proposed least-privilege OP-18 mapping: Admin/Supervisor open and record inspection; Admin alone resolves and manages retention; Admin/Auditor read evidence subject to scope; Dispatch Operator gets none. Resolver remains different from opener and all evidence recorders.
+
+MediaAssets review confirms the existing MediaAsset pipeline is incompatible: it normalizes derivatives and rights-review state, and has no case-authorized private evidence streaming, per-read audit, Legal Hold or controlled deletion. Continue with an independent PrivateEvidenceAsset capability inside the same app, byte-preserving and without derivatives/public URLs; Logistics retains Case admissibility ownership.
+
+**Next:** fold Case-entry + deferred state invariant into same-ledger spec; specify private evidence stream/access audit and failure recovery; then final SQL/permission/retention review. No code/tests changed/run; no Physical Design Freeze or implementation authorization.
+
+
+## LOG-823 — OP-18 state-machine contract integrated (documentation-only)
+
+The next design slice defines a closed Handoff / Case / Resolution / Transfer transition matrix:
+- Handoff PENDING → COMPLETED only with bilateral RELEASE + RECEIPT and one normal Transfer.
+- Handoff PENDING → REVIEW_REQUIRED only with atomic authorized Case opening.
+- Handoff REVIEW_REQUIRED → RESOLVED only with one immutable Operations Resolution and Case closure.
+- Case OPEN → CLOSED only with its one Resolution; no independent close/reopen.
+- Resolution is immutable; KEEP_CURRENT_HOLDER emits no Transfer, while TRANSFER_TO_NAMED_RECEIVER emits exactly one Operations-sourced Transfer to the pre-named receiver.
+- Transfer remains the single append-only holder ledger; no parallel Operations holder record.
+
+Commands must be atomic and Shipment-first locked; a common stable lock order and post-lock lineage/assignment revalidation are specified in LOG-823. Deferred PostgreSQL constraints must validate final state across all source rows at commit, including prohibition of orphan Cases/Resolutions/Transfers and outcome/Transfer-count mismatch.
+
+**Remaining design work:** exact PostgreSQL trigger SQL and migration sequence; precise conflict-to-Case initiation signals; Assignment eligibility at resolution; command idempotency/replay; scoped evidence read policy; private storage recovery plus backup/restore; adversarial PostgreSQL test matrix. No implementation is authorized before Physical Design Freeze and explicit Implementation Authorization.
+
+
+## LOG-824 — PostgreSQL deferred-integrity review
+
+Source review of migration 0015 confirms immediate BEFORE triggers enforce append-only records, identity, assertions and predecessor facts, but no deferred commit-time trigger validates the final Handoff↔Transfer relationship. Direct SQL can currently commit a valid Transfer while leaving its Handoff PENDING. The existing PENDING → REVIEW_REQUIRED path also lacks a Case invariant.
+
+**Proposed design:** add DEFERRABLE INITIALLY DEFERRED constraint-trigger coverage to Handoff, Assertion and Transfer tables; extend it to Case and Resolution when those tables are introduced. Every event resolves the affected Handoff and invokes one final-state aggregate validator. The validator checks exact state/cardinality/source pairing by source FK, not Shipment-wide counts. Keep immediate BEFORE guards, CHECK and UNIQUE constraints; deferred triggers supplement rather than replace them.
+
+**Required adversarial proof:** orphan Transfer, terminal Handoff without source, REVIEW_REQUIRED without exactly one OPEN Case, mismatched Case/Shipment, orphan Resolution, invalid outcome/Transfer count, source XOR violation, fork/gap/wrong predecessor, append-only mutation, deferred-trigger recheck after SET CONSTRAINTS IMMEDIATE, and competing raw-SQL writers for one Shipment.
+
+**Concurrency caveat:** Shipment-first locking is an application command contract. A row-level BEFORE UPDATE trigger cannot acquire Shipment first after the target Handoff row is already locked. Direct-writer concurrency needs a separately proven DB privilege/serialization boundary; deferred integrity alone is not a concurrency-control strategy.
+
+**Next:** specify the direct-DML privilege boundary and raw-writer serialization, then draft exact trigger SQL against the final Case/Resolution schema and migration graph. No implementation or tests are authorized yet.
+
+
+## LOG-825 — OP-18 writer trust boundary
+
+Read-only source review found that Logistics authorization is currently enforced in Python, while PostgreSQL custody triggers validate row/lineage facts but do not authenticate the caller or prove the permission check ran. The current settings use environment-configured DB credentials (local fallback `postgres`); no Logistics production role provisioning was identified.
+
+The repository contains a disposable PostgreSQL privilege proof with NOLOGIN owner, separate migrator/runtime/verifier roles, signed SECURITY DEFINER commands and a lock-coordinator experiment. Its own documentation limits it to Catalog proof and explicitly says it is not application integration or production deployment. It is a precedent, not a reusable OP-18 implementation.
+
+**Preferred bounded proposal:** revoke direct DML on OP-18 protected tables from the Django Runtime role; expose only narrow SECURITY DEFINER domain-command functions requiring short-lived signed, canonical, replay-protected envelopes; verify active actor/role/permission and command references; have each function lock Shipment first and perform the complete atomic write set. Keep deferred integrity triggers as defense-in-depth. Do not broaden this into a blanket privilege rewrite for all Django apps.
+
+**Next design tasks:** define exact command/function inventory and envelope schema; signer/verifier key custody and rotation; DB-side permission revalidation; replay/idempotency; read grants; migration/bootstrap/rollback; migration of existing Courier assertion commands; disposable PostgreSQL 18 and two-connection race proof; independent security review. No code/SQL/tests changed. Freeze and implementation remain NO-GO.
+
+
+## LOG-826 — OP-18 signed-command contract
+
+Source review identified an existing Catalog Ed25519 envelope implementation and disposable PostgreSQL 18 / pgsodium proofs for canonical binary signing, public-key lifecycle, replay/idempotency, transaction rollback and concurrent duplicate/nonce handling. Reuse those cryptographic patterns, not the Catalog `PMCATSGN` wire format, Catalog operation registry, Scope fields or key namespace.
+
+**Proposed Logistics contract:** independent `PMLOGSGN` domain prefix; canonical big-endian binary envelope; Ed25519 detached signature over exact envelope bytes; closed operation registry and typed versioned payloads; Accounts USER actor; Shipment aggregate ID; command UUID, random nonce, issued/expiry times and correlation UUID. Candidate validity bounds: five minutes maximum and 30-second future clock skew, checked against database time.
+
+Eight operations are proposed: HANDOFF_INITIATE, HANDOFF_ASSERTION_RECORD, RECONCILIATION_CASE_OPEN, RECONCILIATION_EVIDENCE_ATTACH, PHYSICAL_INSPECTION_RECORD, RECONCILIATION_CASE_RESOLVE, LEGAL_HOLD_CHANGE and EVIDENCE_DELETE_AUTHORIZE. Transfer insertion is never a direct public command: it is produced atomically by bilateral assertions or authorized case resolution.
+
+Django prechecks permissions; PostgreSQL independently rechecks active Accounts identity, current Logistics membership/role, command-specific permission and exact Shipment/Handoff/Assignment/Case relations. No caller-supplied role or permission is trusted. Runtime gets one fixed `consume_signed_command(envelope, signature)` entrypoint; no direct DML on OP-18 tables. Command UUID + exact envelope digest + globally unique nonce provide replay protection and exact-retry outcome return.
+
+The replay-ledger reservation is a technical gate; Shipment remains the first domain row lock, followed by Handoff/Custody, Case/Resolution, Assignment and evidence references. The verifier performs the full command write set in one transaction. Ed25519 private key stays in the trusted application signer process; PostgreSQL stores public keys only. Full application-process compromise remains a trust-root risk. Physical presence is recorded as human attestation, not cryptographic proof.
+
+**Next:** qualify exact field encodings/reason registries and the final actor/permission matrix; then design the Logistics-only verifier/key/replay schema and prove signature, key revocation, retry, rollback and concurrent Shipment/nonce behavior in a disposable PostgreSQL 18 environment. No code/SQL/tests changed. Owner approval, Physical Design Freeze and Implementation Authorization remain outstanding.
+
+## LOG-827 — OP-18 authorization and concurrency qualification (2026-12-03)
+
+**Completed as documentation/source review; no implementation.**
+- Added role/permission matrix and command preconditions/effects to Decision Log LOG-827.
+- Only explicit authorized Case opening may set Handoff REVIEW_REQUIRED; conflicting Courier assertion fails without unpaired status mutation.
+- Evidence attachment identifies exact inspection Evidence; Handoff initiation returns generated Handoff UUID in durable outcome.
+- Specified security lock/replay preamble and common Shipment-first domain lock order, including sorted multi-Shipment locking.
+- Found two Assignment lifecycle defects before signed-command enablement: Mission/Assignment-before-Shipment lock inversion and root ShipmentCustody incorrectly treated as current holder after later Transfer.
+- Private byte storage/deletion remains outside DB locks; Legal Hold/deletion linearization remains open.
+
+### Next bounded stage — LOG-828
+Prepare final OP-18 physical-design review: reconcile Assignment closure/current-holder lineage and lock order; resolve remaining owner-policy questions (receiver eligibility at resolution, Supervisor read scope, Legal Hold vs DELETE_PENDING); finalize Case/Evidence/Resolution/Retention and command-ledger schema; then draft deferred PostgreSQL constraints and Logistics-specific PostgreSQL 18 adversarial proof plan. Do not implement until Physical Design Freeze and explicit Implementation Authorization.
+
+No code, migration, SQL, test or CI changed/ran in LOG-827. Latest existing focused CI remains LOG-811: Logistics Validation #98 (111 tests) and Orders/Shipment #170 (165 tests), exact tested commit 6043ee8f66e8382219df8f017ef84a43f63c47d3. These are not LOG-827 tests or OP-18 proof.
+
+## LOG-828 — Shipment-first Assignment lifecycle correction (2026-12-03)
+
+**Implementation source change committed; both focused CI workflows passed.**
+- Assignment close/request now lock all manifest Shipments sorted by PK before Mission and Assignment.
+- Assignment closure derives current holder from latest immutable Transfer, not the root ShipmentCustody row. Historical root/attempt evidence is ignored for a former holder only when the chain proves transfer out.
+- Dispatch issue/accept, Pickup arrival/receipt/reconciliation and Orders revocation consumer were refactored to Shipment-first ordering.
+- Added a regression for closure after confirmed Courier-to-Courier Transfer.
+- Corrected Logistics Validation workflow path filters so these previously excluded source/test files trigger CI.
+
+### CI results
+- Logistics Validation #99 — run 47003431299 — 112 Logistics tests passed; Django configuration and migration consistency checks passed.
+- Orders Logistics Focused Validation #171 — run 47003431289 — 166 focused Orders/Shipment tests passed.
+- These are the exact test scopes executed, not a claim that the entire repository suite ran.
+
+### Next bounded stage — LOG-829
+1. Audit remaining cross-event locking in Orders revocation recovery, especially sibling Inbox event resolution.
+2. Complete the owner-review contract for Assignment status at Handoff initiation/assertion/Operations resolution.
+3. Finalize Supervisor Evidence read scope without introducing a Case-assignment subsystem.
+4. Resolve the Legal Hold vs irreversible MediaAssets deletion boundary, preserving LOG-817's approved 180-day/no-auto-purge policy.
+5. Complete OP-18 physical schema/constraint and PostgreSQL 18 adversarial proof design. No OP-18 implementation until Physical Design Freeze and explicit Implementation Authorization.
+
+No model/migration/SQL/API or OP-18 code was added in LOG-828. Physical Design Freeze: NO. Implementation Authorization: NO-GO.
+
+## LOG-829 — Orders sibling-event concurrency and OP-18 lifecycle qualification (2026-12-03)
+
+**Source audit/design completed; no code or tests changed.**
+
+Findings:
+- Confirmed a sibling Inbox-event deadlock cycle in recovery: trigger event → Shipment/Mission/Assignment → sibling Inbox event. Two overlapping recoveries can each own a different Inbox event and wait on the other's shared Mission/Assignment.
+- Confirmed handoff completion does not recheck receiver Assignment status/sealed manifest after initiation; current _complete_if_reconciled() can append a Transfer to a receiver that became ineligible.
+- Found predecessor mismatch can leave Handoff REVIEW_REQUIRED without a Case, conflicting with the future atomic Case-open invariant.
+- No dedicated integration/recovery tests found; workflow excludes logistics/integrations/** except the explicit consumer.py inclusion. Recovery code is not covered by LOG-828's focused CI evidence.
+- LOG-817's retention policy is owner-approved; the exact deletion-claim/Legal Hold race cutoff is not.
+
+Required next:
+1. Implement preflight + sorted full Inbox-event lock set, then sorted full Shipment set, then Mission/Assignment/Pickup/evidence locks; revalidate after locks.
+2. Add PostgreSQL two-connection deadlock/regression tests and include recovery source/test paths in CI filters.
+3. Recheck receiver Assignment status, Accounts activity and exact sealed-manifest membership at RECEIPT and Operations transfer; preserve source CLOSING semantics.
+4. Ensure no durable REVIEW_REQUIRED Handoff without exactly one matching Case.
+5. Obtain owner decision on whether committed deletion claim is the cutoff for a later Legal Hold; only then freeze retention state machine.
+
+Supervisor Evidence read recommendation: Admin/Auditor all Cases (Auditor read-only); Supervisor only opener/recorder; Operator denied. No Case-assignment subsystem.
+Physical Design Freeze: NO. Implementation Authorization: NO-GO.
+
+## LOG-830 — Implementation correction in progress (2026-12-03)
+
+Completed:
+1. Implemented Inbox-set-first recovery locking with deterministic PK order and fixed sibling lock set.
+2. Implemented handoff receiver revalidation and source CLOSING semantics.
+3. Removed the low-level predecessor-mismatch path that could leave REVIEW_REQUIRED without Case.
+4. Added focused handoff regressions.
+5. Updated Logistics Validation path filters to trigger on recovery.py.
+
+Remaining:
+- Add a real PostgreSQL two-connection overlapping-recovery regression.
+- Run/observe CI for the current HEAD and inspect failures.
+- Reconcile findings before declaring OP-18 physical design ready.
+
+Next: LOG-831. Physical Design Freeze: NO. Implementation Authorization: NO-GO.
+
+## LOG-831 — PostgreSQL concurrency regression added (2026-12-03)
+
+Completed:
+1. Centralized deterministic Inbox lock-set acquisition.
+2. Added two-thread/two-connection PostgreSQL regression with intentionally opposite requested order.
+3. Verified by source inspection that the test exercises the actual recovery lock helper.
+
+Qualification remaining:
+- Observe GitHub CI for HEAD 90d08b5556312c897a8ecac517500fc697cc1c0c.
+- Resolve the Legal Hold/deletion-claim cutoff owner decision.
+
+Next: CI qualification and OP-18 freeze review. Physical Design Freeze: NO. Implementation Authorization: NO-GO.
+
+
+## LOG-832 — Recovery/Handoff lock-order audit and CI qualification gate (2026-12-03)
+
+**Source audit completed; no new code/schema/migration change in this slice.**
+
+### Lock-order audit result
+
+Reviewed the current implementation paths for:
+- `logistics/integrations/recovery.py`
+- `logistics/integrations/consumer.py`
+- `logistics/missions/assignment_services.py`
+- `logistics/pickup/handoff_services.py`
+
+The qualified common domain order remains **Shipment → Mission → Assignment → Pickup/evidence**, with deterministic ascending PK ordering for multi-row sets. The recovery path intentionally adds a complete deterministic **Inbox-event set lock before the domain aggregate** because sibling Inbox rows are part of its cross-event serialization boundary. The audit did not identify a new cross-path lock inversion in the reviewed code.
+
+The recovery helper now locks the complete candidate Inbox set in ascending PK order; the subsequent Shipment/Mission/Assignment/Pickup/evidence acquisition follows the established order. Late sibling events are deliberately left for a subsequent recovery pass rather than being locked after the domain lock set.
+
+Handoff paths lock Shipment before Assignment state used for completion. Assignment lifecycle paths lock the complete sealed-manifest Shipment set before Mission/Assignment. Re-entry into the same Shipment lock inside an already-held transaction is intentional and does not create a cross-transaction inversion.
+
+### CI qualification
+
+GitHub Actions was queried for the exact current documentation HEAD:
+`1f675d38cd53580a31daebbba256ec327a47a898`.
+
+No push workflow run was observable for that exact commit at this review point. Therefore **CI PASS is not claimed**. The PostgreSQL two-connection regression added in LOG-831 remains an unverified CI gate until GitHub executes/reports it.
+
+### Remaining OP-18 gate
+
+The Legal Hold versus committed deletion-claim cutoff remains an owner-policy decision and is **not implemented**. Physical Design Freeze therefore remains **NO**, and Implementation Authorization remains **NO-GO**.
+
+### Next bounded action
+
+Wait for/observe CI on the exact tested code HEAD. If CI is green, perform the final OP-18 physical-design package review covering deferred PostgreSQL constraints, command trust boundary, permission/separation-of-duties, evidence access/retention and adversarial concurrency proof. No implementation beyond already-authorized bounded corrections is implied by this audit.
+
+
+## LOG-833 — CI trigger qualification and final lock-order gate (2026-12-03)
+
+The lock-order audit from LOG-832 remains clean. No new application code or database schema change was required.
+
+### CI trigger qualification
+
+The current `main` history after the tested code HEAD `90d08b5556312c897a8ecac517500fc697cc1c0c` consists of documentation commits plus the CI workflow-path correction in LOG-833. The previous root-document commits did not trigger the Logistics validation workflow because the workflow path filter did not include the root architecture/status documents.
+
+LOG-833 corrected that workflow path filter so changes to the nine root release-gate documents trigger the same PostgreSQL-backed Logistics validation workflow.
+
+**CI PASS is still not claimed at this exact documentation update point.** GitHub Actions must execute the newly triggered run and report its result before the PostgreSQL concurrency gate is considered qualified.
+
+### Design conclusion
+
+The Recovery/Handoff lock-order audit has no newly identified inversion. The remaining work is therefore verification/qualification rather than another speculative concurrency redesign.
+
+Physical Design Freeze remains **NO** until:
+1. the PostgreSQL validation workflow reports green for the current release-gate state; and
+2. the unresolved Legal Hold/deletion-claim policy receives the owner's final decision.
+
+Implementation Authorization remains **NO-GO** until that freeze gate is explicitly closed.
+
+
+## LOG-834 — Recovery/Handoff CI remediation (2026-12-03)
+
+Completed bounded code/test remediation for the six errors reported by CI run #116:
+- Corrected Recovery's public Shipment reference to internal Shipment PK lookup before manifest Assignment discovery (five affected Recovery tests).
+- Replaced direct receiver Assignment status mutation in the Handoff regression with the approved closure service and an authorized Dispatch Supervisor actor (one affected test).
+
+Next gate: run the PostgreSQL-backed Logistics Validation workflow against the repaired HEAD and verify all tests, including the two-connection recovery lock-order regression. Do not mark this gate complete until GitHub reports a green run.
+
+## Latest owner decision and CI — 2026-12-03
+
+OP-18 Legal Hold/deletion-claim cutoff is now **OWNER-APPROVED**: committed `DELETE_CLAIMED` is the V1 point of no return; a Hold committed before it blocks deletion, while a new Hold after it is rejected and audited. The claim is permitted only after retention, no-Hold/no-reference and explicit managerial-authorization checks. External byte deletion is outside DB locks, idempotent/retryable, and confirmed separately by `FILE_DELETED`. LOG-817's 180-day minimum, open-Case retention, managerial authorization and no-auto-purge policy remain unchanged. This decision does not grant implementation authorization.
+
+Logistics Validation #128 passed on HEAD `8feb5e43793e959d1630808cd651727e163e1f57`: 115 tests (49.789s), Django configuration and migration consistency checks, PostgreSQL 18.6 + PostGIS. Run `47011303151`, job `143929574152`. Logistics-only validation; no Full Suite/Production claim. OP-18 Physical Design Freeze remains **NO** pending final physical-design proof; Implementation Authorization remains **NO-GO**.
+
+
+## OP-18 LOG-835 source-audit status (2026-12-03)
+
+Read-only audit confirms OP-18 remains design-only: no Case/Evidence/Resolution/Hold/PrivateEvidenceAsset, no custody.* permissions, no Logistics command key/replay ledger, and no Runtime DML isolation. Migration 0015 contains immediate BEFORE guards only, not deferred commit-time source/state symmetry. Existing Handoff ORM paths do not yet conform to the proposed common lock order: initiation locks Shipment → Handoff idempotency → Custody lineage → Assignment; assertion locks Shipment → Handoff → Assertion row → Assignment/Transfer; neither explicitly locks Mission. This is a conformance gap/potential inversion surface, not a reproduced deadlock.
+
+The approved DELETE_CLAIMED cutoff stands. The shared lock/recheck protocol must cover Case, all in-scope Evidence, and private-asset metadata across Hold, attach/detach, closure, authorization, claim and acknowledgement. External deletion remains idempotent and outside DB locks; FILE_DELETED requires positive confirmation. Access policy remains a proposal pending owner approval: Admin all, Auditor read-only all, Supervisor opener/recorder only, Operator denied; failed read-audit append fails closed.
+
+Freeze blockers: unified lock protocol and Assignment closure integration; deferred PostgreSQL final-state constraints; owner approval of Evidence read scope; Logistics key/replay/DB-role lifecycle; private evidence worker/outbox/backup recovery; Logistics-specific PostgreSQL 18 adversarial proof. No implementation or tests were run. Physical Design Freeze **NO**; Implementation Authorization **NO-GO**.
+
+
+## OP-18 owner decision — Evidence access policy (2026-12-03)
+
+**OWNER APPROVED.** The owner approved the following least-privilege V1 policy:
+- `LOGISTICS_ADMIN`: may read all OP-18 Case Evidence; mutations remain limited to explicit command permissions.
+- `LOGISTICS_AUDITOR`: read-only access to all Evidence and associated audit records.
+- `DISPATCH_SUPERVISOR`: may read Evidence only for Cases they opened or for which they recorded immutable Evidence/inspection; no separate Case-assignment subsystem is introduced in V1.
+- `DISPATCH_OPERATOR`: no OP-18 Evidence read or write access.
+
+Every Evidence access attempt must be access-audited. If the audit append fails, access fails closed before any bytes are returned. This is an owner-approved policy decision, not an implemented capability or a Freeze/Implementation authorization.
+
+
+## CI #130 result (2026-12-03)
+
+Workflow run #130: [Logistics app checks](https://github.com/reza-bagheri66/LOGISTICS/actions/runs/47012259398), run ID `47012259398`, job ID `143932851688`, commit `bdc0f9cb34f21931ff6a2393a42150d2b423b016`. Result: **completed / success**. Python 3.14.10; PostgreSQL 18.6 with PostGIS 3.6; Django configuration check PASS; migration consistency check PASS; Logistics test suite **115 tests, OK, 36.789s**. The suite includes the existing competing-handoff, concurrent RELEASE/RECEIPT, idempotent assertion replay, and PostgreSQL two-connection recovery lock-order tests. CI emitted expected database error log entries from negative-path guard tests; the test suite passed. This is the existing Logistics app validation workflow, not OP-18 feature qualification, not a full-platform suite, and not Production/Pilot qualification. No OP-18 code was introduced by this documentation-only change.
+
+## LOG-837 — Custody/Assignment lock-graph source audit (2026-12-03)
+
+**Scope:** read-only audit of the current `main` source at `1fb265d60ee6cb1b30c61ee6beabe495ebc925e5`; no application code, migration, SQL, API, or tests were changed or executed in this stage.
+
+**Confirmed existing paths:** Pickup and Assignment closure/request paths use ascending Shipment PKs, then Mission, then Assignment. Dispatch offer issue/accept uses Shipment(s) then Mission then Offer/Assignment. The Store handover writer has its own order (Order → VendorOrder → Store → Fulfillment Authorization → Readiness/Nomination → StorePackageHandover); the Logistics receipt path reaches the Store handover only after Shipment → Mission → Assignment → PickupAttempt. The inspected Store writer does not lock Logistics Shipment/Mission/Assignment rows, so no reverse edge was found in that pair of paths.
+
+**Custody-path divergences:** Handoff initiation locks Shipment, then idempotency/Handoff and Custody lineage, and only later the receiving Assignment; it does not explicitly lock the involved Mission rows. Assertion recording locks Shipment and Handoff before its replay/assertion rows; its completion helper then locks source/receiver Assignments and the latest Transfer. In addition, `ShipmentCustody.select_for_update().select_related("assignment")` and Handoff `select_for_update()` queries joined to Assignment/Custody can implicitly lock joined rows unless lock targets are scoped. Thus the effective lock set/order is broader and less explicit than the source line order suggests. This is a lock-order conformance gap, not a reproduced deadlock.
+
+**Recommended common domain order (design proposal, not yet implementation authorization):** (1) for privileged Operations commands only, lock and re-check the authenticated Accounts User and its Logistics Operations Membership before domain locks; (2) lock all involved Shipment rows in ascending PK order; (3) all involved Mission rows in ascending PK order; (4) all involved Assignment rows in ascending PK order; (5) PickupAttempt/Receipt and any Store-side handover row required by that command, in the existing scoped order; (6) Custody root and existing Transfer lineage rows in deterministic order; (7) Handoff rows; (8) assertion and OP-18 Case/Resolution/Retention rows; (9) private-evidence asset metadata rows. For initial Pickup, create the root Custody only after its PickupAttempt, Store handover and CourierReceipt prerequisites have been locked/validated; for a Courier-to-Courier Handoff, lock the existing Custody/Transfer lineage before the Handoff and its Assertions. Re-read eligibility and lineage predicates after acquiring the complete relevant lock set. Keep external storage/network I/O outside domain locks.
+
+Use `select_for_update(of=("self",))` whenever joined objects are only being loaded and are not deliberately part of the lock set. This applies not only to the Custody-root and Handoff queries identified above, but also to Assignment queries joined to ManifestRevision. Explicitly lock any joined Mission/Assignment/Custody rows at their designated phase rather than relying on ORM join-lock side effects. Inserts also invoke PostgreSQL FK checks (KEY SHARE on referenced parent rows); the design must account for these implicit FK locks and keep parent rows acquired in the same canonical order before child inserts.
+
+**Authorization race:** `has_permission()` currently reads Membership without `FOR UPDATE`, and Assignment closure checks that permission after domain locks have already been acquired. Membership grant/update serializes active-admin rows and target Membership rows, but does not acquire Logistics domain locks. A privileged OP-18 command therefore needs a fresh, locked User/Membership authorization check before Shipment locks; otherwise a concurrent membership deactivation/demotion may race with command authorization. The Accounts User active flag is also not locked by the current permission helper. No Logistics signing-key registry or key-revocation ledger exists in the audited source; that remains a separate OP-18 design item.
+
+**Status:** source graph reviewed; common ordering is a recommended target, not an approved physical design. Physical Design Freeze remains **NO** and Implementation Authorization remains **NO-GO**. Next design work: map every OP-18 command and all normal Custody writers onto this order, resolve any remaining cross-module lock edges, then specify the deferred PostgreSQL invariant matrix. No new CI result is claimed for this documentation update.
+
+
+## LOG-839 — Architecture gate update (2026-12-03)
+
+Cross-module source audit completed at `5ba22d4ce4fcae0c6a845d0e97a877379c8b0952`; see LOG-839 in `LOGISTICS_ARCHITECTURE.md`. Existing CI run [47014225540](https://github.com/reza-bagheri66/LOGISTICS/actions/runs/47014225540) passed 115 Logistics tests, but this is not OP-18 qualification. Remaining design blockers: canonical Accounts User/Membership authorization serialization; explicit Orders joined-Custody lock scope; normal Handoff/Assertion writer conformance to LOG-838; full FK/implicit PostgreSQL lock graph; deferred commit-time Transfer↔terminal-Handoff symmetry. No deadlock reproduced. Physical Design Freeze **NO**; Implementation Authorization **NO-GO**. No code/migration/API/test work in this stage.
+
+
+## LOG-840 — Deferred integrity design gate (2026-12-03)
+
+The OP-18 final-state and deferred-trigger crosswalk is consolidated in LOG-840 of `LOGISTICS_ARCHITECTURE.md`. Remaining gates are: source-qualify exact PostgreSQL trigger implementation and migration order; complete canonical User/Membership and joined-row lock-scope design; define the narrow signed-command/Runtime-DML boundary; then run positive/negative and two-connection PostgreSQL 18 adversarial qualification after explicit implementation authorization. This is not a schema freeze or implementation authorization. Physical Design Freeze **NO**; Implementation Authorization **NO-GO**.
+
+
+## LOG-841 — Architecture gate update (2026-12-03)
+
+LOG-841 reconciles the authorization and database writer boundary. Before freeze: define Accounts User/Membership lifecycle and effective-admin behavior; correct recovery to lock the complete manifest Shipment set before Mission/Assignment and authorize before domain locks; normalize evidence lock order; align Handoff/Assignment writers to A0/A0-I/B/C1/C2/D/E/F/G/H/I; enumerate the exact signed command registry and protected table write sets; specify Logistics Runtime/owner/migrator/verifier grants and key/replay lifecycle; then qualify PostgreSQL 18 privilege denial and two-connection concurrency. The current CI passing 115 tests does not satisfy these gates. Physical Design Freeze **NO**; Implementation Authorization **NO-GO**.
+
+
+## LOG-842 — Signed-command write-set and Accounts lifecycle stage (2026-12-03)
+
+**Completed:** source-grounded mapping of all eight LOG-826/827 commands to intended domain write sets; separation of writes from read-lock/revalidation sets; identification of non-OP-18 Mission/Offer/Assignment writers that require protected capabilities; and reconciliation of Accounts User/Membership lifecycle.
+
+**Exact baseline:** `88f4945da5d4f26081aa081502e3c6a1088b9f95`. Logistics Validation #137 (run 47017247978) passed 115 Logistics tests, Django configuration and migration consistency on PostgreSQL 18.6/PostGIS. This does not qualify OP-18 or least-privilege Runtime.
+
+### Decisions not made
+
+- Account deactivation/reactivation and whether Membership is suspended or only effectively disabled by User.is_active: OWNER-OPEN. Preferred recommendation is suspend Membership, retain the role row, and require explicit Membership reactivation after Accounts reactivation.
+- Physical append-only representation of Evidence-to-private-asset attachment.
+- Unified Custody lineage event representation for NORMAL_HANDOFF and OPERATIONS_RECONCILIATION; current CourierCustodyTransfer is insufficient for the latter.
+- Denied-command audit policy and exact non-OP-18 protected writer capabilities.
+
+### Next bounded package
+
+1. Obtain owner disposition on account/Membership reactivation semantics; if deferred, keep policy open and do not implement it.
+2. Close Evidence attachment and unified lineage logical design without mutable Evidence or fake RELEASE/RECEIPT assertions.
+3. Enumerate Mission/MissionOffer/Assignment writer capabilities outside the eight OP-18 operations and reconcile each to A0/A0-I/B/C1/C2/D/E/F/G/H/I.
+4. Finalize exact payload schemas, typed outcomes, key lifecycle, replay retention and denied-attempt audit.
+5. Review deferred PostgreSQL final-state constraints and Runtime/owner/migrator/verifier grants as one coherent physical-design package.
+6. Only after explicit owner decisions and explicit authorization, prepare Logistics-specific PostgreSQL 18 privilege-denial and two-connection adversarial qualification.
+
+No code, SQL, migration, API, grants or tests are authorized by LOG-842. Physical Design Freeze **NO**; Implementation Authorization **NO-GO**.
+
+
+## LOG-843 — Owner policy closure: Accounts / Logistics Membership lifecycle (2026-12-03)
+
+**OWNER-APPROVED:** Accounts deactivation atomically suspends the retained Logistics Membership; Accounts reactivation restores login only; a platform superuser must separately reactivate the retained Membership after the account is active. The row and role/history are retained. Effective Logistics Admin/authority requires both Accounts User and Membership active.
+
+**Closed:** product-policy decision.
+
+**Still required:** implement through the shared A0-M User→Membership lock protocol only after implementation authorization; prove atomicity and concurrent deactivation/reactivation/grant/revoke/last-admin races; update tests and verify PostgreSQL behavior. No code/schema/SQL/migration/grants are authorized by this decision. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-844 — Protected Mission / Offer / Assignment writer audit (2026-12-03)
+
+**Completed:** first-pass source inventory of six non-OP-18 custody-sensitive capabilities and identification of concrete lock-order gaps:
+- Mission planning lacks explicit sorted Shipment lock order.
+- Offer acceptance locks competing Offers after Assignment insert (C2/D inversion).
+- Courier closure uses stale in-memory User state before A0 lock.
+- Operations closure checks permission after domain locks.
+- Orders recovery locks Membership after domain locks and can acquire sibling manifest Shipments late through nested closure helper.
+
+**Not established:** a live deadlock or race reproduction. These are source-level ordering defects; two-connection qualification remains outstanding.
+
+**Next package:** complete Pickup/Handoff/Orders Inbox writer audit; map all FK-induced PostgreSQL locks; define complete prelocked-scope helper contracts; reconcile all capabilities to A0/A0-M/A0-I/B/C1/C2/D/E/F/G/H/I. Account Membership policy is now owner-approved in LOG-843, but implementation and race qualification are still not authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-845 — Lock-graph audit progress (2026-12-03)
+
+**Completed:** first-pass Pickup/Handoff/Orders Inbox/Outbox/Recovery/Store evidence source audit. See LOG-845 in `LOGISTICS_ARCHITECTURE.md`.
+
+**Next bounded work packages:**
+1. Build one writer-by-writer graph for OP-18, Mission/Offer/Assignment, Pickup, Handoff, Inbox consumer/receiver, recovery and Store evidence.
+2. Normalize A0 User freshness and A0-M User→Membership authorization; put recovery A0-M before A0-I.
+3. Define A0-I complete Inbox candidate + exact Orders Authorization acquisition, followed by complete sorted Shipment manifest set B.
+4. Fix target phase contracts for Handoff: B → C1 → C2 (where relevant) → D → E → F → G → H; remove joined-row implicit locking and late Assignment acquisition.
+5. Specify one deterministic E subphase for PickupAttempt, Store handover/non-handover, Courier attestation, Receipt and Custody.
+6. Complete PostgreSQL FK constraint-catalog map and model every implicit KEY SHARE edge; then define helper prelocked-scope interfaces and concurrency proof cases.
+
+Do not begin implementation, SQL, migrations, APIs or grants. Physical Design Freeze remains NO and Implementation Authorization remains NO-GO.
+
+
+## LOG-846 — Unified lock graph and helper contracts (2026-12-03)
+
+**Completed:** consolidated target graph and writer crosswalk across OP-18, Mission/Offer/Assignment, Pickup/Handoff, Orders Inbox/Recovery and Stores evidence. See LOG-846 in `LOGISTICS_ARCHITECTURE.md`.
+
+**Next work package (read-only):**
+1. Enumerate every concrete FK constraint from Logistics and referenced Accounts/Orders/Stores models; capture child/parent, nullable/deferrable, on-delete/update, and affected write entrypoints.
+2. Map every INSERT/UPDATE to its FK parent phase, including implicit PostgreSQL KEY SHARE edges and parent UPDATE/DELETE conflicts.
+3. Convert the graph into per-transaction wait-for diagrams for normal Pickup receipt, Handoff assertion completion, Offer acceptance, Inbox revocation consume, Operations recovery and OP-18 resolution.
+4. Mark each current source edge PASS / GAP / UNKNOWN; do not label UNKNOWN as compliant.
+5. Derive exact two-connection PostgreSQL 18 adversarial test scenarios, but do not implement/run them until implementation/test authorization is granted.
+
+No code, SQL, migrations, API, grants or tests are authorized by this roadmap update. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+## LOG-847 — Model/migration FK crosswalk and lock graph correction (2026-12-03)
+
+**Completed:** model-declared FK inventory and relevant migration crosswalk for Mission/Manifest/Offer/Assignment, Pickup/Custody, Handoff/Transfer, Membership/RecoveryAudit, Orders Authorization/Outbox and Stores package evidence. See LOG-847 in LOGISTICS_ARCHITECTURE.md.
+
+**Correction:** split Custody lineage into F0 (existing predecessor rows) and H2 (new Transfer append after Handoff G and Assertion/Case/Resolution H1). Add J for audit/outcome append. Refined order: A0-K → A0-U → A0-M → A0-R → A0-I → B → C1 → C2 → D → E1 → E2 → E3 → F0 → G → H1 → H2 → I → J.
+
+**Next work package:**
+1. Complete migration-to-model reconciliation for every relevant FK and unique/partial constraint, including deferred constraints/triggers.
+2. Build per-writer FK parent and unique-index wait edges, including scalar-reference boundaries.
+3. Produce transaction wait-for diagrams for Pickup receipt, Handoff assertion/Transfer append, Mission Offer acceptance, Inbox revocation consumption, Operations Recovery and OP-18 Case resolution.
+4. Mark every edge PASS/GAP/UNKNOWN; do not imply live PostgreSQL catalog verification until an authorized database is available.
+5. Prepare, but do not run, adversarial two-connection PostgreSQL 18 test specifications until implementation/test authorization.
+
+No implementation, SQL, migrations, API, grants or tests are authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+## LOG-848 — Per-writer wait-for graph and source conformance (2026-12-03)
+
+**Completed:** source-level wait-for diagrams and PASS/PARTIAL/GAP/UNKNOWN classification for Mission planning, Offer issue/accept, Courier closure, Operations closure, Pickup arrival/receipt/attestation, Handoff initiate/assertion, Inbox consumer, Recovery, Stores evidence and conceptual OP-18.
+
+**New parent phase:** C1R ManifestRevision between C1 Mission and C2 Offer. Refined order: A0-K → A0-U → A0-M → A0-R → A0-I → B → C1 → C1R → C2 → D → E1 → E2 → E3 → F0 → G → H1 → H2 → I → J.
+
+**Next bounded package:**
+1. Resolve C1R locking and sealed-manifest concurrency contract.
+2. Define Handoff root transaction lock acquisition with separate B/C1/C1R/D/F0/G/H1/H2 scopes and no joined lock leakage.
+3. Move Pickup receipt replay lock to E3 after Store evidence E2.
+4. Normalize Recovery authorization, complete manifest B and E1/E2/E3 sets, remove nested lock expansion.
+5. Decide exact Authorization and Inbox locking for consumer/attestation.
+6. Prepare two-connection PostgreSQL 18 test scenarios only; do not run or implement without authorization.
+
+No implementation/SQL/migration/API/grant/test authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+## LOG-849 — ManifestRevision and custody-trigger qualification (2026-12-03)
+
+**Completed:** reviewed Mission manifest source and migration 0015 PostgreSQL trigger lock edges.
+
+**Open design blockers:** deterministic Shipment B in Mission planning; explicit C1R lock/revalidation; DB-enforced manifest immutability or strict Runtime DML denial; Handoff UPDATE B→G serialization; trigger/application wait-for proof.
+
+**Next package:** design the C1/C1R/D prelocked helper contract and Handoff transaction-root acquisition sequence; map all migration triggers and constraints into per-writer wait-for graphs; then prepare direct-DML/application concurrency test cases without running them until authorized.
+
+No implementation, SQL, migration, API, grant or test authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+## LOG-850 — Transaction-root and PrelockedScope design (2026-12-03)
+
+**Completed:** conceptual transaction-root and immutable PrelockedScope contract, including Handoff and Recovery sequences.
+
+**Next bounded work:**
+1. Resolve physical enforcement for sealed Manifest immutability and Handoff UPDATE B→G: database trigger plus Runtime DML denial is recommended defense in depth, but remains unapproved.
+2. Turn the Handoff sequence into exact per-query lock targets and helper preconditions; eliminate joined lock leakage.
+3. Normalize Recovery to one transaction root and remove nested public closure service invocation.
+4. Specify exact A0-I Authorization lock for consumer and Courier attestation event lock.
+5. Finish migration/model/trigger/unique-index map and produce the full wait-for graph.
+6. Prepare concurrency tests; do not implement/run before explicit authorization.
+
+No implementation, SQL, migration, API, grants or tests authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-851 — Handoff/Recovery source-conformance audit (2026-12-03)
+
+**Completed:** read-only audit of current Handoff initiation/assertion and Orders revocation Recovery against LOG-850's transaction-root/PrelockedScope contract. Exact findings and target lock sequences are in LOG-851 of `LOGISTICS_ARCHITECTURE.md`.
+
+**Confirmed gaps:** Handoff takes G before F0/D, omits A0-U/C1/C1R and leaks joined locks; assertion completion takes D/F0 after H1; Recovery acquires A0-M late, locks only the triggering Shipment, takes E3 before E2, re-locks E1 during evidence projection and calls a nested public closure root that can reacquire B/C1/D. The candidate Inbox set is correctly locked as a complete pre-discovered set before domain locks, but exact Authorization locking remains unresolved.
+
+**Next bounded sequence:**
+1. Qualify exact A0-I Authorization row locking and Courier attestation event/replay serialization from all relevant source writers.
+2. Complete the model/migration/trigger/unique-index catalog crosswalk, including implicit FK KEY SHARE and trigger-acquired locks.
+3. Produce the consolidated per-writer wait-for graph and PostgreSQL 18 two-connection adversarial test specification.
+4. Present remaining physical enforcement choices for owner review. No code/SQL/migration/API/grants/tests before explicit Physical Design Freeze and Implementation Authorization.
+
+No code, model, migration, SQL, API, grants, tests or workflow changed/run. CI #168 passed on the exact parent HEAD only. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+## LOG-852 — A0-I and cross-module writer qualification (2026-12-03)
+
+**Completed:** read-only audit of Orders' trusted Authorization read port, Inbox consumer, Recovery, Courier reconciliation attestation, Orders status writers and Store handover writers.
+
+**Resolved:** the normal Inbox consumer already locks Inbox event → exact Authorization row through the Orders-owned read port. This closes the A0-I Authorization question for that path only.
+
+**Open defects/risks:** Recovery omits the exact Authorization lock; Courier attestation performs a non-locking Inbox .exists() after B/C1/D/E1 and lacks A0-U/A0-I; Orders shipped-status proof may lock D/E1/E3/F0 through an unscoped Custody join before Store evidence E2; Orders cancellation may lock Authorization/VendorOrder implicitly through a Store handover join at E2.
+
+**Next bounded sequence:**
+1. Capture and qualify generated SQL/lock targets for the Orders shipped and cancelled status paths; determine whether self-only or non-locking immutable evidence reads preserve required business serialization.
+2. Build the consolidated per-writer cross-module wait-for graph, including external Order→VendorOrder→Store→Authorization prefixes and implicit FK KEY SHARE edges.
+3. Finalize PostgreSQL 18 two-connection adversarial scenarios for Handoff, Recovery, Courier attestation, Orders status transitions and Store evidence races.
+4. Present physical enforcement choices for owner review; do not change source/SQL/migrations/grants/tests before explicit Physical Design Freeze and Implementation Authorization.
+
+No code, model, migration, SQL, API, grants, tests or workflow changed/run. CI #169 passed on exact parent HEAD only. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-853 — Cross-domain lock qualification completed (2026-12-03)
+
+**Completed read-only work:** Orders/Stores/Logistics writer sequences have been added to the unified lock graph, including Store evidence roots, Orders status proof joins, Courier receipt/attestation and Recovery. Source-level lock-target risks and eight PostgreSQL 18 two-connection scenarios are recorded in LOGISTICS_ARCHITECTURE.md.
+
+**Next bounded work package (still read-only):**
+1. Capture generated SQL for Orders shipped/cancelled proof queries on PostgreSQL 18 and record exact FOR UPDATE targets; do not infer them from nominal QuerySet model names.
+2. Complete the FK/unique/trigger catalog crosswalk, including FK KEY SHARE, partial/conditional uniqueness and trigger-acquired locks.
+3. Close Recovery A0-I by specifying exact Authorization lookup/lock through the Orders read port; define complete Inbox event set and Courier attestation A0-I set.
+4. Normalize Recovery's complete manifest B set, E1/E2/E3 ordering and transaction-root ownership; remove nested public closure-root invocation in the future design.
+5. Run no tests until explicit authorization; prepare the T1–T8 two-connection PostgreSQL 18 scenarios as specifications only.
+6. Present only the remaining bounded physical-design choices for owner review; do not select or implement them unilaterally.
+
+No implementation, SQL, migration, API, grant or test is authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-854 — Next read-only gate (2026-12-03)
+
+Completed migration-source FK/unique/trigger crosswalk. Next: capture PostgreSQL 18 pg_constraint, pg_trigger, pg_proc and index metadata; verify FK actions, deferrability and validation; capture Orders status proof SQL and FOR UPDATE OF targets; extend T1–T8 with FK KEY SHARE, unique-index and trigger waits. No concurrency tests or implementation before explicit authorization. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-855 — PostgreSQL 18 catalog capture specification (2026-12-03)
+
+Prepared the read-only capture package in LOGISTICS_ARCHITECTURE.md: server identity, pg_constraint/FK actions, index/partial predicates, user-defined and internal pg_trigger rows, trigger functions, and actual Django-generated Orders status proof SQL. It is intentionally unexecuted. The next evidence gate requires a PostgreSQL 18 connection to the intended database; catalog results must be reconciled before any physical-design choice. No DML, tests or implementation are authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-856 — Canonical documentation reconciliation (2026-12-03)
+
+**Completed:** the initial root-document reconciliation was followed by the full LOG-856 evidence capture and PR #3 implementation. Local PostgreSQL 18.6/PostGIS 3.6.2 migrations and catalog were inspected; exact Orders SQL and query plans were captured; PR #3 narrowed the CANCELLED and SHIPPED row-lock targets and added regression tests. PR #3 merged at `a06db640aafdefed5098d81ff8c3cb77e8a6dc02`.
+
+**Current evidence boundary:** Full Suite run `47110835411` passed on tested PR head `0e2888ac84c38e909139ba6c9f66ab50c7a282c3` (1,031 tests; GEO skipped). Workflow-policy run `47132483380` passed on `c9e7a4e046eb9033433d96555743e09c63e9911f`. The live catalog, applied local migrations and exact Orders SQL capture are complete for the inspected development database. Recovery/Courier A0-I, the complete per-writer wait-for graph, adversarial two-connection qualification and trigger-behavior tests remain open. Three unvalidated constraints remain in Accounts/Stores/Catalog; none were found in Logistics.
+
+**Next bounded work:** close the Recovery/Courier A0-I serialization gaps in the consolidated wait-for graph, map all explicit and implicit writer lock edges (including FK and trigger effects), then derive the minimal adversarial two-connection matrix. Do not repeat the completed catalog capture or Orders SQL compilation absent contradictory evidence.
+
+No owner policy decision or Physical Design Freeze is made by this evidence update. OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work. See `LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md`.
+
+
+## LOG-855 addendum — generated lock SQL checkpoint (2026-12-03)
+
+A local read-only Django SQL-compilation pass against PostgreSQL 18.6 settings completed on `pinmarket_logistics_local_dev` (`search_path=public`, PostGIS 3.6.2). The isolated database has no project tables and no project migrations were run. Reconstructed QuerySets compiled successfully inside a read-only transaction; no locking SELECT was executed.
+
+**New evidence:** (1) the CANCELLED Handover-existence SQL joins StorePackageHandover to FulfillmentAuthorization and uses unqualified `FOR UPDATE`, so its lock footprint is not Handover-only; (2) the SHIPPED Custody SQL joins PickupAttempt, CourierReceipt and MissionAssignment and also uses unqualified `FOR UPDATE`, so those joined rows are part of the potential lock footprint. The Order→VendorOrder root order, Authorization→Shipment sequence, and self-only exact Handover proof SQL were also observed. These are SQL-shape/lock-scope findings, not proof of runtime waits or deadlocks, and the QuerySets still need exact call-site capture.
+
+**Next bounded work:** compile/capture the exact source-call-site QuerySets and inspect Recovery plus Courier reconciliation lock SQL (Authorization A0-I, manifest/assignment, attestation and revocation). Then reconcile the unified wait-for graph and T1–T8 specifications. No migrations, DML, concurrency tests, grants, schema or application changes are authorized. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+---
+
+## LOG-855 addendum — Recovery/Courier lock-order checkpoint (2026-12-03)
+
+Read-only SQL compilation completed for Consumer, Recovery, and Courier query shapes on the isolated PostgreSQL 18 local database. Project tables are absent, so this is SQL-shape evidence, not runtime lock/deadlock proof.
+
+Source cross-check identified a high-priority Recovery lock-order inversion: Recovery locks Inbox -> only target Shipment -> Mission -> Assignment -> Operations membership, then later may call `close_assignment_before_pickup`, whose shared helper locks the complete manifest Shipment set (ascending PK) before Mission/Assignment. The evidence-manifest builder also locks PickupAttempts joined to Shipment across the manifest. This reverses the common Shipment(s) -> Mission -> Assignment order used by Courier/Assignment operations and creates a credible deadlock cycle when a sibling Shipment is concurrently held by Courier while Courier waits for Mission.
+
+Required next step: refactor Recovery to lock the complete sealed-manifest Shipment set in ascending PK order after the complete Inbox lock set and before Mission/Assignment, for every outcome branch; reuse the shared assignment-scope lock protocol. Then recompile exact source SQL and plan a controlled populated-PostgreSQL concurrency test. No code change is authorized by this checkpoint.
+
+Correction: the SQL pack's synthetic Handover JOIN was produced by adding `select_related("fulfillment_authorization")`; actual Recovery source does not use that join. The actual Handover query locks only StorePackageHandover directly; authorization access is a separate lazy read.
+
+- Recovery/Courier lock-order audit: OPEN.
+- Physical Design Freeze: NO.
+- Implementation Authorization: NO-GO.
+
+
+---
+
+## LOG-855 — Shared Assignment lock-scope remediation design (2026-12-03)
+
+The remediation design is defined, but not implemented:
+
+- Preserve Inbox event-set lock first (ascending PK).
+- Reuse one shared Assignment aggregate lock primitive for Recovery and normal Assignment/Courier paths.
+- After Inbox, lock the complete sealed-manifest Shipment set in ascending PK order, validate exact membership, then lock Mission and Assignment and revalidate identities/state.
+- Lock Operations Membership only after the aggregate scope; then PickupAttempts and physical evidence in deterministic order.
+- Recovery must not lock only the triggering Shipment and then Mission/Assignment. It must use the shared full-manifest scope in every branch, including bilateral handover/custody.
+- Provide a private already-locked-scope worker for `close_assignment_before_pickup` so Recovery does not reacquire the aggregate after later locks.
+- Keep the actual Handover query free of the synthetic Authorization JOIN. The evidence-builder PickupAttempt/Shipment JOIN is acceptable only after the complete Shipment set is already locked.
+
+Required validation: branch coverage for all Recovery outcomes, revalidation/fail-closed tests, SQL-shape checks, and a populated PostgreSQL concurrency test against a Courier operation on a sibling Shipment.
+
+Status: design recorded; no code/migration change; lock-order audit OPEN; Physical Design Freeze NO; Implementation Authorization NO-GO.
+
+
+---
+
+## LOG-855 — Implementation package prepared (2026-12-03)
+
+Detailed change boundaries and acceptance tests are now specified in `معماری/لجستیک/آرشیو/2026-12-02-documentation-consolidation/LOG-855_IMPLEMENTATION_PACKAGE.md`. Source reinspection confirmed Courier currently locks only target Shipment(s), while closure locks the full manifest; Recovery also locks only the triggering Shipment before Mission/Assignment. The actual Recovery Handover query joins Authorization under unqualified `FOR UPDATE`, so its lock target must be constrained explicitly. These corrections are included in the package.
+
+Next: implement shared full-manifest scope across closure, Recovery and Courier; add already-locked closure worker; then run focused branch, revalidation, SQL-shape and populated PostgreSQL concurrency tests. No code change in this checkpoint. Physical Design Freeze NO; Implementation Authorization NO-GO.
+
+
+---
+
+## LOG-855 — Implementation merged and required CI qualified (2026-12-03)
+
+**Disposition: IMPLEMENTED / MERGED / REQUIRED CI PASS.** PR #2 was marked ready after qualification and squash-merged to `main` as `4ba8e6d70ddf82ed2da8d62cb561ec23f0f4ca09`. The implementation head was `6e9e2c28c8cf5ff0cb2a1b17406bd20716a7aaf8`.
+
+- Targeted PostgreSQL 18 lock workflow #5 / run `47088494248`: PASS, 38/38.
+- Repository validation run `47088494281`: Full Suite DM-093 PASS.
+- Django system check PASS; migration consistency PASS; no migration/schema change.
+- Populated Recovery-vs-Courier sibling-Shipment concurrency proof PASS.
+- GEO job was skipped by workflow conditions and is not counted as a GEO pass.
+- `main` was verified at the squash merge commit above.
+
+**Closed work:** LOG-855 shared full-sealed-manifest Shipment-first lock scope across Assignment closure, Recovery and Courier arrival/receipt/reconciliation; Recovery Inbox-set-first ordering across outcome branches; already-locked closure worker; explicit base-row lock targets for joined evidence queries; SQL-shape and populated PostgreSQL concurrency coverage. Do not reopen or repeat this implementation review without new contradictory evidence.
+
+**Next work remains the LOG-856 live-evidence gate, not another LOG-855 lock-scope audit:** the LOG-855 Recovery/Assignment/Courier implementation package is closed; the separate catalog-query evidence item historically tracked under LOG-855 is still open. Obtain authorized read-only access to the relevant populated PostgreSQL 18 database; capture live catalog evidence and exact generated Orders status SQL; finish Recovery/Courier attestation A0-I and exact Orders joined-lock target analysis; then reconcile the per-writer wait-for graph. The CI #190 result on its parent commit is historical evidence and does not substitute for live catalog capture.
+
+**Global gates unchanged:** V1 is not complete or production-ready. Physical Design Freeze = NO; Implementation Authorization = NO-GO for work that remains behind those gates. Continue implementation only for independently authorized slices whose direct safety and correctness prerequisites are satisfied.
+
+
+---
+
+## LOG-856 — Orders source call-sites identified; live SQL capture still pending (2026-12-03)
+
+The actual Orders status writers are now located and inspected on main: VendorOrder.change_status() in orders/models.py and the authorization issue/revoke functions in orders/services.py. The CANCELLED Handover-existence query traverses FulfillmentAuthorization under unqualified select_for_update(); the SHIPPED Custody proof query joins PickupAttempt, CourierReceipt and MissionAssignment under unqualified select_for_update(). These are source-level lock-footprint findings, not generated-SQL or runtime-lock proof.
+
+**Next:** use the existing LOG-855 catalog query pack and compile those exact call-site QuerySets against the authorized PostgreSQL 18 target in a read-only transaction. Capture server/database/role/search_path, catalog constraints/indexes/triggers/functions and emitted SQL/lock targets. Then reconcile the per-writer wait-for graph and T1–T8. No Orders code change is authorized by this source-only checkpoint.
+
+
+---
+
+## LOG-856 — Current evidence completed; wait-for graph remains next (2026-12-03)
+
+**Completed since the earlier pending-SQL checkpoint:** local PostgreSQL 18.6/PostGIS 3.6.2 migrations and catalog inspection; actual Orders status SQL compilation and plan inspection; explicit lock-target correction in Orders; regression tests; PR #3 merge at `a06db640aafdefed5098d81ff8c3cb77e8a6dc02`. Full Suite run `47110835411` passed on tested PR head `0e2888ac84c38e909139ba6c9f66ab50c7a282c3` (1,031 tests; GEO skipped). Workflow-policy validation `47132483380` passed on `c9e7a4e046eb9033433d96555743e09c63e9911f`.
+
+Do not repeat LOG-855 full-manifest remediation, live local catalog capture, or Orders SQL compilation/lock-target review absent contradictory evidence. Next: consolidate per-writer wait-for graph including FK KEY SHARE, unique-index and trigger waits; close Recovery/Courier A0-I serialization; derive adversarial two-connection tests; test trigger behavior. Three non-Logistics unvalidated constraints remain with Accounts/Stores/Catalog owners. OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work. Full evidence: `LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md`.
+
+
+## LOG-857 — CI cost control and current lock-graph work (2026-12-03)
+
+- CI is manual-only: no automatic push or pull_request test runs. The owner must explicitly authorize each run; the assistant first proposes the smallest named test scope. Full Suite remains deferred until the small-correction batch is complete and separately authorized.
+- Three redundant automatic workflows were removed; .github/workflows/geo-tests.yml is the central guarded manual dispatcher. All remaining workflow files are workflow_dispatch-only, including branch-specific catalog/measurement and proof workflows.
+- Continue the read-only per-writer wait-for graph from LOG-856/LOG-857. Prioritize Recovery A0-U/A0-M/A0-I, Courier attestation A0-U/A0-I, Recovery E2/E3 order, Handoff joined lock SQL/phase order, Mission creation PK ordering, FK KEY SHARE and unique-index waits, and the 13-scenario adversarial matrix.
+- Do not repeat the completed local PostgreSQL catalog capture or Orders CANCELLED/SHIPPED SQL qualification. Do not run CI, SQL concurrency tests or Full Suite without explicit owner approval.
+- No implementation or physical-design authorization is granted by this roadmap entry. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work.

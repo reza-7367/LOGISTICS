@@ -1,0 +1,14 @@
+# EXAMPLE TEMPLATE ONLY — replace every policy marker before validation.
+# Do not install this file unchanged.
+[Unit]
+Description=Schedule the PinMarket Orders Outbox one-shot dispatcher
+
+[Timer]
+Unit=pinmarket-orders-outbox-worker.service
+OnCalendar=REPLACE_WITH_APPROVED_SYSTEMD_CALENDAR_EXPRESSION
+OnBootSec=REPLACE_WITH_APPROVED_BOOT_DELAY
+Persistent=REPLACE_WITH_APPROVED_TRUE_OR_FALSE
+AccuracySec=REPLACE_WITH_APPROVED_TIMER_ACCURACY
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,29 @@
+# EXAMPLE TEMPLATE ONLY — replace every deployment-specific path/account.
+# Do not install this file unchanged.
+[Unit]
+Description=PinMarket Orders Outbox one-shot dispatcher
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=REPLACE_WITH_DEDICATED_SERVICE_USER
+Group=REPLACE_WITH_DEDICATED_SERVICE_GROUP
+WorkingDirectory=REPLACE_WITH_ABSOLUTE_PROJECT_ROOT
+EnvironmentFile=/etc/pinmarket/logistics-outbox-worker.env
+ExecStart=REPLACE_WITH_ABSOLUTE_VENV_PYTHON manage.py dispatch_orders_outbox --batch-size=${OUTBOX_BATCH_SIZE} --lease-seconds=${OUTBOX_LEASE_SECONDS} --max-attempts=${OUTBOX_MAX_ATTEMPTS} --retry-delay-seconds=${OUTBOX_RETRY_DELAY_SECONDS}
+
+# Set from measured per-event and whole-batch execution envelopes.
+TimeoutStartSec=REPLACE_WITH_APPROVED_BATCH_RUNTIME_BUDGET
+TimeoutStopSec=REPLACE_WITH_APPROVED_SINGLE_EVENT_STOP_BUDGET
+
+# Baseline hardening; validate compatibility with the deployed Django app.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=REPLACE_WITH_ONLY_REQUIRED_WRITABLE_PATHS
+UMask=0077
+
+# Intentionally no Restart=always/on-failure: retries belong to Outbox policy
+# and the external timer, not an immediate process restart loop.

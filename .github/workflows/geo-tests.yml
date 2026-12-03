@@ -1,0 +1,128 @@
+name: repository-validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Run only the explicitly selected validation scope"
+        required: true
+        default: targeted
+        type: choice
+        options:
+          - targeted
+          - logistics
+          - orders-stores
+          - geo-tests
+          - full-suite
+      test_labels:
+        description: "Required for targeted: Django test labels separated by spaces"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# CI is intentionally manual-only. No push or pull_request event may consume
+# Actions minutes without an explicit human decision.
+concurrency:
+  group: repository-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validation:
+    name: Manual validation (${{ inputs.target }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pinmarket_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_NAME: pinmarket_ci
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Verify PostGIS
+        run: |
+          set -euo pipefail
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d pinmarket_ci -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+          PV="$(PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d pinmarket_ci -tAc "SELECT postgis_lib_version()")"
+          echo "PostGIS $PV"
+          case "$PV" in 3.6.*) ;; *) echo "::error::Unexpected PostGIS version: $PV"; exit 1;; esac
+      - name: Django system check
+        run: python manage.py check
+      - name: Migration consistency check
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run selected test scope
+        env:
+          TARGET: ${{ inputs.target }}
+          TEST_LABELS: ${{ inputs.test_labels }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            targeted)
+              if [[ -z "${TEST_LABELS// /}" ]]; then
+                echo "::error::targeted requires explicit test_labels; refusing to run a broader suite."
+                exit 2
+              fi
+              read -r -a labels <<< "$TEST_LABELS"
+              python manage.py test "${labels[@]}" --verbosity 2
+              ;;
+            logistics)
+              python manage.py test logistics.tests --verbosity 2
+              ;;
+            orders-stores)
+              python manage.py test \
+                orders.tests_migrations.AuthorizationReferenceMigrationTests \
+                orders.tests.FulfillmentAuthorizationTests \
+                orders.tests.OutboxClaimConcurrencyTests \
+                logistics.tests.test_shipments \
+                logistics.tests.test_dispatch \
+                logistics.tests.test_missions \
+                logistics.tests.test_pickup \
+                logistics.tests.test_courier_custody_handoff \
+                logistics.tests.test_assignment_closure \
+                stores.tests.StorePackageHandoverServiceTests \
+                --verbosity 2
+              ;;
+            geo-tests)
+              python manage.py test --tag geo --verbosity 2
+              ;;
+            full-suite)
+              python manage.py test --verbosity 2
+              ;;
+            *)
+              echo "::error::Unknown validation target: $TARGET"
+              exit 2
+              ;;
+          esac
