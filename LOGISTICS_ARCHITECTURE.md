@@ -1,4 +1,4 @@
-> **LOG-860 reconciliation — 2026-12-05:** WP-02-A E0 confirmed three scoped PostgreSQL 18.6 foreign keys as DEFERRABLE INITIALLY DEFERRED, VALIDATED and ENFORCED; E1 added read-only source/transaction-boundary findings for Checkout, Payment and Cart persistence. No wait-for cycle or deadlock is proven. See LOG-860 at the end. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
+> **LOG-861 reconciliation — 2026-12-05:** E1 now includes paid cancellation callers and Store/Product writer prefixes. The inspected paths show Store→Product paired locks and no demonstrated wait-for cycle; Checkout replacement is unpaid-only and Product.store_id FK remains outside E0. This is source-level evidence, not runtime concurrency proof. See LOG-861 at the end. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
 >
 > **CURRENT STATE — 2026-12-03 / LOG-857:** LOG-855 full-manifest Shipment-first locking and LOG-856 Orders CANCELLED/SHIPPED lock-target hardening are implemented, merged and qualified on their exact tested revisions. Local PostgreSQL 18.6/PostGIS 3.6.2 catalog and exact Orders SQL evidence are complete for the inspected development database. LOG-857 is a read-only source reconciliation: Recovery A0-U/A0-M/A0-I, Courier attestation A0-U/A0-I, Recovery E2/E3, ManifestRevision C1R, Handoff joined-lock SQL/phase order, Mission Shipment PK ordering, FK KEY SHARE/unique-index/trigger waits and adversarial T1–T13 remain to be closed. No tests, SQL capture, DML or workflow execution were performed for LOG-857. CI is manual-only and owner-controlled. Physical Design Freeze = NO; Implementation Authorization = NO-GO. See LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md and the LOG-857 section below.
 > **LOG-822 architecture governance:** REVIEW_REQUIRED currently has no qualified authorized entry command; one conflict branch rolls back its own status write, while direct model status updates can create an unpaired review state. Require atomic Case + status command and deferred pairing constraint. Existing MediaAsset workflow is catalog-only; separate private evidence streaming/access-audit capability is required. No implementation authorization.
@@ -3506,5 +3506,48 @@ This is not a full repository catalog. It does not inspect every FK, unique inde
 - No Deadlock has been reproduced or proven. E1 performed source review only: no tests, SQL, Django commands, database changes, migrations, or workflow runs.
 
 **Next bounded read-only work:** (1) inventory every caller of paid VendorOrder cancellation/restock and transaction nesting; (2) enumerate Store/Product writers with explicit row locks and their lock prefixes; (3) merge the three E0 FK edges into the per-writer graph, marking deferred checks separately from proven runtime locks; (4) prepare only the minimal two-connection scenario specifications. Execution remains separately gated by explicit owner approval.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work.
+
+
+## LOG-861 — Paid cancellation and Store/Product writer lock graph (2026-12-05)
+
+### Cancellation callers
+
+The inspected runtime call sites distinguish three operations:
+
+- `orders/views.py::vendor_order_status` calls `change_status` for one VendorOrder; this is the paid cancellation/restock entry point.
+- Checkout replacement calls `change_status` only for prior VendorOrders filtered by `order__paid=False` and `status='pending'`.
+- `orders/services.py::cancel_unpaid_order` locks the parent Order and returns without cancellation if paid; for unpaid Orders it locks all VendorOrders in PK order and loops over cancellation. It is used in the payment-failure cleanup.
+- Therefore the inspected code has no multi-VendorOrder paid Checkout cancellation transaction. Paid restock is a single-VendorOrder operation in the inspected user-facing path.
+
+### Store/Product writers and lock prefixes
+
+| Writer | Store lock | Product lock/write | Prefix / notes |
+|---|---|---|---|
+| Payment `finalize_payment` | explicit, PK order | explicit, PK order; decrement | Order → VendorOrders → Store → Product |
+| Fulfillment snapshot during authorization | already locked | explicit, PK order | Order → VendorOrder → Store → nomination → Product |
+| Paid VendorOrder cancellation | none after Order/VO | explicit, PK order; increment | Order → VendorOrder → Product |
+| Product edit | no explicit Store row lock | ModelForm UPDATE of Product | Membership lookup is read-only; Product row is implicitly write-locked by UPDATE |
+| Product creation | inserts Product referencing Store | Product INSERT | Store FK behavior not captured in E0 |
+| Store operational edit | explicit Store lock | no Product write | Store-only |
+| Cart persistence | no explicit Store lock | no explicit Product lock; CartItem insert | deferred CartItem→Product FK confirmed by E0 |
+| Checkout | no explicit Store/Product row locks | OrderItem insert | deferred VendorOrder→Store and OrderItem→Product FKs confirmed by E0 |
+| Store return receipt/inspection | Store/receipt evidence locks | no stock mutation | Explicit service contract says no stock mutation |
+
+### Wait-for analysis
+
+- The paired explicit Store/Product lock order in the inspected paths is Store → Product. No Product → Store explicit lock prefix was found.
+- Paid cancellation and Product edit may serialize on Product, but neither inspected path takes a subsequent Store row lock. This is contention, not a demonstrated cycle.
+- Cart persistence can wait at deferred Product FK validation while another transaction holds a conflicting Product row lock. The inspected Cart path does not request a resource that Payment needs in return, so this edge alone is not a cycle.
+- Checkout inserts VendorOrder before OrderItems; its E0-confirmed deferred FK relations are encountered in source order Store then Product. This is consistent with Payment's Store→Product prefix at the source level, but does not substitute for observing PostgreSQL trigger/lock scheduling.
+- Product creation also references Store. The `stores_product.store_id → stores_store.id` constraint was not among E0's three captured FKs; no deferrability or runtime lock claim is made for it.
+- **P2:** no Store↔Product cycle is supported by the inspected writer prefixes; retain only as an open hypothesis until complete runtime caller inventory and omitted FK catalog evidence are closed.
+- **P2b:** reject the specific multi-order paid Checkout cancellation premise. The observed paid-restock entry point is one VendorOrder at a time, Product PK order; no cycle is proven.
+- **P5:** possible deferred FK wait from CartItem to Product, but no reverse dependency is identified; not a demonstrated deadlock.
+
+### Evidence limits and next step
+
+This is source-level lock-prefix analysis, not a runtime wait-for graph. The inventory is limited to inspected runtime paths; remaining admin/integration callers must be checked before global closure. Next: specify a bounded catalog capture for Store/Product-related FKs omitted from E0 (especially Product.store_id), complete any remaining Product/Store writer caller inventory, then update the consolidated graph. No concurrency test or SQL execution is authorized by this entry.
 
 **Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work.
