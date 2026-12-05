@@ -3600,3 +3600,48 @@ For each constraint, capture source/target relation and ordered columns, constra
 4. Only then decide whether any two-connection scenario has both dependency directions supported by evidence.
 
 No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **Physical Design Freeze = NO; Implementation Authorization = NO-GO** for gated code/schema work.
+
+
+## LOG-863 — Store/Product writer inventory closure and extended FK catalog scope (2026-12-06)
+
+### Runtime writer inventory (SRC, static search at bb7ef3c)
+
+The Store/Product runtime writer inventory is complete **at source level within this search surface**: tracked Python files excluding tests, migrations and `.github`, searched for ORM writes, signals, management commands, admin classes and raw SQL that reach `stores.Store` or `stores.Product`. It adds to LOG-861/LOG-862:
+
+| Writer | Source path | Transaction / lock observations | Store/Product effect |
+|---|---|---|---|
+| Ownership transfer | `stores.services.transfer_store_ownership`, called from `stores.views` | `transaction.atomic`; Store `FOR UPDATE` → target User `FOR UPDATE` → StoreMembership rows `FOR UPDATE`; Vendor `get_or_create` | UPDATE `Store.vendor` |
+| Referential delete actions | model `on_delete` declarations, reachable through ORM/admin deletes | performed by Django's delete collector; no custom lock protocol | deleting a StoreCategory can UPDATE `Store.primary_category`; deleting a Category can UPDATE `Product.category`; deleting a Store cascades to Product and VendorOrder unless a PROTECT relation blocks it; deleting a Product cascades to CartItem and OrderItem |
+
+No signal receiver, no management command writing Store/Product and no raw SQL writing `stores_store`/`stores_product` was found. This is a pattern-based static search: it does not exclude dynamically dispatched writes, shell or direct database access, and it does not prove production reachability. The ownership-transfer Store → User prefix has not been reconciled against every Accounts writer (OPEN).
+
+### Four kinds of dependency edge
+
+| Kind | Where it comes from | When it applies | Evidence needed to claim it at runtime |
+|---|---|---|---|
+| Explicit row lock | `select_for_update()` in source | at the locking statement | generated SQL and observed wait |
+| Implicit write lock | row UPDATE/DELETE (ORM, admin, delete collector) | at the writing statement | observed lock/wait; mode depends on the columns changed |
+| Immediate FK check | non-deferred constraint | at the end of the referencing statement | catalog flags plus observed wait |
+| Deferred FK check | `DEFERRABLE INITIALLY DEFERRED` constraint | at commit (or `SET CONSTRAINTS`) | catalog flags plus observed wait |
+
+Catalog flags establish only when a referential check may run. They do not show that a referential lock was waited on, or that a cycle exists.
+
+### Extended FK catalog scope (implemented, NOT EXECUTED)
+
+The manual E0 report now selects every FK whose referencing or referenced relation is `public.stores_store` or `public.stores_product`, with ordered column lists paired through `unnest(conkey, confkey) WITH ORDINALITY`, and records database identity, server version, target relation existence and the `django_migrations` list. No constraint count is assumed.
+
+**Coverage boundary:** the pinned 18-migration closure contains only `stores.0001` from Stores. Its schema is not the repository head:
+
+- by static reading, the closure should contain `stores_store.owner_id`, `stores_product.store_id`, `stores_product.category_id` and the three Orders/Cart edges (SRC, not catalog evidence);
+- `stores_store.owner_id` exists only in this historical schema; `stores.0008` removes it;
+- FKs introduced later cannot appear: `Store.vendor`, `Store.primary_category`, the `Store.categories` join table, and the Store references from membership, weekly hours, edit request, courier nomination, package handover, readiness, return receipt and non-handover attestation.
+
+The LOG-862 minimum list therefore cannot be fully verified under this closure (`stores_store.vendor_id` and `primary_category_id` are absent). Extending the closure needs a separate decision (OPEN).
+
+### Workflow baseline guard
+
+The former guard required exactly three changed files since the baseline and became stale after documentation merges. It now requires the baseline to be an ancestor of HEAD and fails on any difference in application directories, `manage.py`, `requirements.txt`, any `*.py` file or any `migrations/` path outside `.github`. Documentation changes do not trip it. The workflow remains `workflow_dispatch` only.
+
+### Disposition
+
+No new deadlock has been proven or reproduced. The expanded E0 evidence does not exist yet; E0 is not complete for this extended scope. **Physical Design Freeze = NO. Implementation Authorization = NO-GO.**

@@ -1679,3 +1679,28 @@ For each constraint, capture source/target relation and ordered columns, constra
 4. Only then decide whether any two-connection scenario has both dependency directions supported by evidence.
 
 No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **Physical Design Freeze = NO; Implementation Authorization = NO-GO** for gated code/schema work.
+
+
+## LOG-863 — WP-02-A E0 FK catalog extension (2026-12-06)
+
+### Done
+
+- Store/Product runtime writer inventory completed at source level (static search; limits in Architecture LOG-863).
+- Explicit row locks, implicit write locks, FK checks and deferred commit-time checks separated in the analysis model.
+- E0 report extended to all inbound and outbound FKs of `stores_store` and `stores_product` within the pinned 18-migration closure.
+- Stale three-file workflow guard replaced by an application-source and migration drift guard.
+
+### Not done
+
+- The expanded E0 has not run; its evidence does not exist and E0 is not complete for this scope.
+- FKs created after `stores.0001` are outside the closure.
+- No new deadlock has been proven; no two-connection scenario is authorized.
+
+### Next bounded steps
+
+1. Architect decision: accept the closure-limited scope, or approve a wider pinned closure for the later Stores FKs.
+2. Separate authorization for one manual E0 run.
+3. Independent verification of the generated artifact before any completion claim.
+4. Only then merge the verified edges into the per-writer wait-for graph.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO**.

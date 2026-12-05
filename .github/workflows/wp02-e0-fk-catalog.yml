@@ -1,6 +1,6 @@
 name: wp02-e0-fk-catalog
 
-# LOG-859 / WP-02-A E0. Manual only: no push or pull_request trigger.
+# LOG-859 / LOG-863 / WP-02-A E0. Manual only: no push or pull_request trigger.
 on:
   workflow_dispatch:
 
@@ -53,15 +53,33 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify that only the E0 files differ from the baseline
+      - name: Verify no application or migration drift from the pinned baseline
         shell: bash
         run: |
           set -euo pipefail
-          actual="$(git diff --name-only "$E0_BASELINE" HEAD | LC_ALL=C sort)"
-          expected="$(printf '%s\n' .github/scripts/wp02_e0_fk_report.sh .github/scripts/wp02_e0_migrate.py .github/workflows/wp02-e0-fk-catalog.yml)"
           echo "commit=$(git rev-parse HEAD) baseline=$E0_BASELINE"
-          echo "$actual"
-          test "$actual" = "$expected"
+          git merge-base --is-ancestor "$E0_BASELINE" HEAD \
+            || { echo "::error::Baseline is missing or is not an ancestor of HEAD"; exit 1; }
+          app_paths=(
+            FreshMarket accounts cart catalog common geo logistics
+            measurement media_assets orders stores manage.py requirements.txt
+          )
+          # A misspelled path would silently match nothing, so each must exist.
+          for path in "${app_paths[@]}"; do
+            git cat-file -e "$E0_BASELINE:$path" \
+              || { echo "::error::Guarded path is absent at the baseline: $path"; exit 1; }
+          done
+          # The two globs also catch Python or migration files in a new location.
+          # .github holds the E0 tooling itself, which postdates the baseline.
+          drift="$(git diff --no-renames --name-status "$E0_BASELINE" HEAD -- \
+            "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            ':(exclude).github')"
+          if [[ -n "$drift" ]]; then
+            echo "$drift"
+            echo "::error::Application source or migrations drifted from the pinned E0 baseline"
+            exit 1
+          fi
+          echo "No application or migration drift."
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -80,7 +98,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$E0_OUTPUT_DIR"
           python .github/scripts/wp02_e0_migrate.py 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
-      - name: Report the three foreign keys
+      - name: Report all foreign keys of stores_store and stores_product
         run: bash .github/scripts/wp02_e0_fk_report.sh report
       - name: Upload E0 evidence
         if: always()

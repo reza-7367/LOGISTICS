@@ -1589,3 +1589,18 @@ For each constraint, capture source/target relation and ordered columns, constra
 4. Only then decide whether any two-connection scenario has both dependency directions supported by evidence.
 
 No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **Physical Design Freeze = NO; Implementation Authorization = NO-GO** for gated code/schema work.
+
+
+## LOG-863 — E0 FK catalog extension implemented, execution pending (2026-12-06)
+
+| Item | Status |
+|---|---|
+| Store/Product runtime writer inventory | Completed at source level (static search at bb7ef3c); adds `transfer_store_ownership` and referential delete actions. Limits recorded in Architecture LOG-863 |
+| Edge classification | Explicit row locks, implicit write locks, immediate FK checks and deferred commit-time checks are tracked separately |
+| FK report for `stores_store` / `stores_product` | Implemented in `.github/scripts/wp02_e0_fk_report.sh`; **not executed** |
+| Migration closure | Unchanged: the same pinned 18 migrations; no Catalog, Measurement, Media Assets or Logistics migrations |
+| Workflow baseline guard | Corrected to detect application-source and migration drift; manual-only; **not executed on GitHub** |
+| Expanded E0 evidence | **Does not exist yet.** Needs separate authorization, a successful run and independent verification |
+| Coverage limitation | The closure includes only `stores.0001`; FKs added by later Stores migrations are outside this evidence |
+
+The LOG-860 evidence for the three originally inspected constraints is unchanged. No new deadlock has been proven. No application code, model, migration or schema change; no tests, SQL, Django management command, CI or workflow run. **Physical Design Freeze = NO; Implementation Authorization = NO-GO.**
