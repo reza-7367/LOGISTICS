@@ -3,8 +3,8 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی:** LOG-860 (2026-12-05) — ثبت شواهد E0 و تحلیل source-level محدود E1؛ بدون تغییر کد/Schema، تست regression یا SQL concurrency.  
-**آخرین checkpoint مهندسی:** LOG-860 (2026-12-05). LOG-855 و LOG-856 همچنان بسته‌اند. WP-02-A/E0 در دو اجرای دستی موفق روی دیتابیس disposable PostgreSQL 18.6/PostGIS 3.6 اجرا شد؛ دقیقاً ۱۸ migration pin‌شده اعمال و سه FK بررسی شدند. این evidence فقط به همان migration closure و سه FK محدود است و جایگزین catalog کامل یا concurrency proof نیست.  
+**آخرین checkpoint مستنداتی:** LOG-861 (2026-12-05) — تکمیل caller و Store/Product writer inventory در E1؛ فقط source review و بدون تغییر کد/Schema، تست یا SQL concurrency.  
+**آخرین checkpoint مهندسی:** LOG-861 (2026-12-05). E0 سه FK deferred را در دیتابیس disposable PostgreSQL 18.6 qualification کرد؛ E1 callerهای cancellation و writerهای Store/Product را source-review کرد. هیچ چرخهٔ wait-for یا Deadlock اثبات نشده و FK مربوط به Product.store_id خارج از E0 باقی است.  
 **کار باز:** Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ تکمیل qualification اثر FK KEY SHARE در کنار unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. E1 فعلاً source-level و read-only است؛ concurrency proof اجرا نشده است. OP-18 هنوز unimplemented/unqualified است.  
 **وضعیت Gate:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کارهای gated؛ V1 کامل یا Production-ready نیست.
 
@@ -1583,3 +1583,50 @@ Do not repeat LOG-855 full-manifest remediation, live local catalog capture, or 
 4. هیچ Full Suite، CI، SQL concurrency یا schema/code change از این checkpoint مجاز نشده است.
 
 **Gateها:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کد/Schema gated.
+
+
+## LOG-861 — Paid cancellation و Store/Product writer inventory (2026-12-05)
+
+### هدف و دامنه
+
+تکمیل بخش source-only از WP-02-A/E1 برای callerهای تغییر وضعیت VendorOrder، مسیرهای restock و نویسنده‌های Store/Product. فقط فایل‌های runtime مرتبط در Orders، Stores، Cart و command dispatch خوانده شدند؛ هیچ کد، Schema، تست، SQL یا Workflow اجرا/تغییر نشد.
+
+### 1. Caller inventory برای VendorOrder cancellation
+
+- `orders/views.py::vendor_order_status` تنها مسیر مشاهده‌شده برای لغو مستقیم یک VendorOrder پرداخت‌شده است. در هر درخواست فقط همان VendorOrder به `change_status('cancelled')` داده می‌شود.
+- `orders/views.py` در Checkout replacement، VendorOrderهای قبلی را با `order__paid=False` و `status='pending'` فیلتر می‌کند؛ این مسیر paid restock را اجرا نمی‌کند.
+- `orders/services.py::cancel_unpaid_order` ابتدا Order را قفل و در صورت paid بودن فوراً `False` برمی‌گرداند؛ فقط برای Order پرداخت‌نشده VendorOrderها را به ترتیب PK می‌خواند و لغو می‌کند. این helper در مسیر PaymentError استفاده می‌شود.
+- در نتیجه، از callerهای runtime بررسی‌شده هیچ تراکنش واحدی برای لغو چند VendorOrder پرداخت‌شده و restock چندگانه پیدا نشد. عبارت قبلی P2b با عنوان «multi-order checkout cancellation» برای مسیر فعلی Checkout نادرست است و باید به رقابت‌های احتمالی روی Product در primitive تک‌مرسوله‌ای محدود شود.
+
+### 2. Store/Product lock و write inventory
+
+| مسیر | Store | Product | اثر بر گراف |
+|---|---|---|---|
+| `finalize_payment` | قفل صریح با ترتیب PK | قفل صریح با ترتیب PK پس از Store | Store → Product |
+| `_fulfillment_snapshot` در صدور Authorization | Store قبلاً در زنجیره Order → VendorOrder → Store قفل شده | Productها با ترتیب PK قفل می‌شوند | Store → Product |
+| paid `VendorOrder.change_status` | قفل Store ندارد | Productها با ترتیب PK قفل و stock افزایش می‌یابد | Product-only پس از Order → VendorOrder |
+| `stores.views.product_edit` | عضویت خوانده می‌شود؛ Store row lock ندارد | ModelForm ذخیرهٔ Product را انجام می‌دهد؛ UPDATE دیتابیس قفل ردیف Product می‌گیرد | Product-only؛ بدون وارونگی Store/Product در source |
+| `stores.views.add_product` | Product جدید با FK به Store درج می‌شود | INSERT Product | FK edge؛ deferrability این FK در E0 بررسی نشده |
+| Store operational edit | Store با PK قفل می‌شود | Product دست‌کاری نمی‌شود | Store-only |
+| Cart `_persist` | قفل صریح Store ندارد | قفل صریح Product ندارد؛ CartItemها درج می‌شوند | deferred CartItem→Product check؛ چرخه‌ای از این مسیر به‌تنهایی ثابت نیست |
+| Store return receipt/inspection | شواهد مرجوعی ثبت می‌شوند | کد صریحاً stock را تغییر نمی‌دهد | بدون restock در Stores |
+| Checkout | VendorOrder و OrderItem درج می‌شوند | Product row lock ندارد | FKهای E0 برای Store و Product در commit بررسی می‌شوند |
+
+### 3. نتیجهٔ قفل و فرضیه‌ها
+
+- در writerهای بررسی‌شده، مسیر صریحی که ابتدا Product را قفل کند و سپس Store را برای همان عملیات قفل کند پیدا نشد.
+- Payment و fulfillment authorization ترتیب Store → Product دارند. paid cancellation و Product edit روی Product متمرکزند و Store را پس از Product قفل نمی‌کنند.
+- رقابت Product بین Payment، paid cancellation و Product edit می‌تواند باعث انتظار روی همان Product شود؛ با ترتیب‌های مشاهده‌شده، این انتظار به‌تنهایی چرخهٔ wait-for ایجاد نمی‌کند.
+- Cart persistence و Checkout ممکن است هنگام بررسی FKهای deferred منتظر قفل ردیف مرجع بمانند؛ مسیرهای مشاهده‌شده نشان نمی‌دهند Payment برای تکمیل خود به ردیفی نیاز داشته باشد که این تراکنش‌ها نگه داشته‌اند. این یک عدم اثبات چرخه است، نه اثبات نبود هرگونه چرخه در کل سامانه.
+- E0 فقط سه FK را ثبت کرده است. FK مربوط به `stores_product.store_id → stores_store.id` در آن سه‌تایی نیست و deferrability/validation آن نباید حدس زده شود؛ باید در catalog scope تکمیلی به‌طور صریح capture شود.
+- **P2:** از یک چرخهٔ Store↔Product در writerهای بررسی‌شده پشتیبانی نمی‌شود؛ به‌عنوان فرضیهٔ باز فقط تا تکمیل catalog و caller inventory سایر مسیرهای runtime نگه داشته شود.
+- **P2b:** multi-order paid Checkout cancellation رد می‌شود؛ رقابت تک‌مرسوله‌ای Product-only باقی می‌ماند و با ترتیب PK فعلی، چرخه‌ای اثبات نشده است.
+- **P5:** Cart persistence فقط FK-check روی Product را نشان می‌دهد و Product row lock صریح ندارد؛ فعلاً wait احتمالی است، نه deadlock path اثبات‌شده.
+
+### گام بعدی محدود
+
+1. E0 catalog scope تکمیلی را فقط برای FKهای مرتبط با Store/Product (به‌ویژه Product.store_id) و هر FK مرتبط دیگری که از writer inventory بیرون می‌آید، به‌صورت specification آماده کن؛ اجرا نیازمند تأیید صریح مالک است.
+2. caller inventory را برای تمام تغییرات Product و Store در کل runtime (شامل هر مسیر مدیریتی یا integration خارج از فایل‌های بررسی‌شده) نهایی کن.
+3. پس از آن، per-writer wait-for graph را به‌روزرسانی و فقط سناریوهای دارای دو سوی وابستگی را برای آزمایش دو اتصال پیشنهاد کن.
+
+**Gateها:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کد/Schema gated. هیچ تست، SQL concurrency، migration یا CI در LOG-861 اجرا نشده است.
