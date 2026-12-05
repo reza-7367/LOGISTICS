@@ -3,9 +3,9 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی:** LOG-858 (2026-12-05) — فقط تطبیق مستندات؛ بدون کد، تست، SQL یا CI.  
-**آخرین checkpoint مهندسی:** LOG-857 (2026-12-03). LOG-855 full-manifest lock protocol و LOG-856 Orders lock-target correction پیاده‌سازی، ادغام و روی revisionهای مشخص qualification شده‌اند. کاتالوگ دیتابیس توسعه PostgreSQL 18.6/PostGIS 3.6.2 و SQL واقعی Orders نیز بررسی شده‌اند.  
-**کار باز:** Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ FK KEY SHARE، unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. OP-18 هنوز unimplemented/unqualified است.  
+**آخرین checkpoint مستنداتی:** LOG-860 (2026-12-05) — ثبت شواهد E0 و تحلیل source-level محدود E1؛ بدون تغییر کد/Schema، تست regression یا SQL concurrency.  
+**آخرین checkpoint مهندسی:** LOG-860 (2026-12-05). LOG-855 و LOG-856 همچنان بسته‌اند. WP-02-A/E0 در دو اجرای دستی موفق روی دیتابیس disposable PostgreSQL 18.6/PostGIS 3.6 اجرا شد؛ دقیقاً ۱۸ migration pin‌شده اعمال و سه FK بررسی شدند. این evidence فقط به همان migration closure و سه FK محدود است و جایگزین catalog کامل یا concurrency proof نیست.  
+**کار باز:** Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ تکمیل qualification اثر FK KEY SHARE در کنار unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. E1 فعلاً source-level و read-only است؛ concurrency proof اجرا نشده است. OP-18 هنوز unimplemented/unqualified است.  
 **وضعیت Gate:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کارهای gated؛ V1 کامل یا Production-ready نیست.
 
 ## آخرین شواهد و سیاست CI
@@ -1547,3 +1547,39 @@ Do not repeat LOG-855 full-manifest remediation, live local catalog capture, or 
 - **WP-03/WP-04:** همچنان gated؛ LOG-855 و LOG-856 دوباره باز نمی‌شوند.
 - **گام پیشنهادی بعدی (نیازمند دستور معمار):** فقط تهیه پیشنهاد scope حداقلی WP-02 (specification)، بدون اجرا.
 - **Gateها:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کد/Schema gated.
+
+
+## LOG-860 — WP-02-A E0 evidence و E1 source reconciliation (2026-12-05)
+
+### E0 — نتیجهٔ واقعی PostgreSQL catalog preflight
+
+- Workflow: `.github/workflows/wp02-e0-fk-catalog.yml`، manual-only و اجراشده روی `main` / commit `8b5a4a68ef3de087e1fef6198a364d42cc0804c7`.
+- دو اجرای دستی موفق: Run `47515733463` (run #1) و Run `47515788652` (run #2). Job و همهٔ stepهای Run #2 موفق بودند.
+- Run #2 از PostgreSQL `18.6` با PostGIS image `18-3.6` و دیتابیس disposable `test_pinmarket_wp02_disposable` استفاده کرد؛ preflight هویت هدف را کنترل کرد.
+- دقیقاً ۱۸ migration از closure pin‌شده اعمال شد؛ نه Full Suite، نه migrationهای Catalog/Measurement/Logistics و نه دیتابیس دائمی.
+- هر سه FK گزارش‌شده تک‌ستونی، `DEFERRABLE INITIALLY DEFERRED`، `VALIDATED` و `ENFORCED` بودند و مقصد واقعی مطابق انتظار بود:
+  - `orders_vendororder.store_id → stores_store.id`
+  - `orders_orderitem.product_id → stores_product.id`
+  - `cart_cartitem.product_id → stores_product.id`
+- هر سه قید `ON UPDATE NO ACTION` و `ON DELETE NO ACTION` دارند.
+- Artifact: `wp02-e0-fk-catalog`، ID `15930294010`، SHA-256 `7d8a0db98ff8f09390ba4806a9625aafc00691ab5eababb7ae143fe6c95eb3a7`.
+- این evidence فقط سه FK و migration closure مشخص را پوشش می‌دهد؛ catalog کامل همهٔ FKها، unique indexes، triggers/functions یا lock schedule runtime نیست.
+
+### E1 — source-level reconciliation (read-only)
+
+- Checkout در `orders/views.py`، Order/VendorOrder/OrderItem را در transaction نخست می‌سازد؛ VendorOrder به Store و OrderItem به Product ارجاع می‌دهد. این transaction قبل از transaction دومِ لغو سفارش‌های قبلی commit می‌شود.
+- Payment در `orders/services.py::finalize_payment`، Order → VendorOrder (PK) → Store (PK) → Product (PK) را قفل می‌کند. Store سپس Product ترتیب صریح و مستندشدهٔ قفل منابع وابسته است.
+- Cart persistence در `cart/cart.py::_persist`، در یک transaction اقلام قبلی را حذف و CartItemها را با ترتیب ورودی session دوباره درج می‌کند؛ قفل صریح Store/Product در این مسیر دیده نشد.
+- پرداخت یک Order تازه‌ساخته‌شده پیش از commit تراکنش Checkout ممکن نیست؛ بنابراین هم‌زمانی Payment با همان Order قبل از عبور FK check در commit، از این مسیر به‌تنهایی حاصل نمی‌شود. تعارض بین تراکنش‌های مستقل روی Store/Product مشترک همچنان باید در wait-for graph ارزیابی شود.
+- FKهای deferred می‌توانند بررسی ارجاع را تا انتهای تراکنش عقب بیندازند؛ E0 به‌تنهایی زمان دقیق هر trigger invocation در هر call-site یا وجود چرخهٔ انتظار را اثبات نمی‌کند.
+- اصلاح طبقه‌بندی P2b: Checkout قبلی‌ها را صریحاً با `order__paid=False` فیلتر می‌کند؛ پس مسیر checkout replacement لغو سفارش پرداخت‌شده و restock چندسفارشی را اجرا نمی‌کند. restock پرداخت‌شده در `VendorOrder.change_status('cancelled')` برای همان VendorOrder و با Product PK order انجام می‌شود. callerهای مستقل آن و امکان interleaving چند VendorOrder هنوز باید جداگانه ردیابی شوند؛ فرضیهٔ قبلی «multi-order checkout cancellation» برای call-site فعلی تأیید نمی‌شود.
+- نتیجهٔ E1: هیچ Deadlock یا چرخهٔ wait-for با این بررسی source-only اثبات نشده است. هیچ تست، SQL concurrency، Django command یا workflow جدیدی در E1 اجرا نشده است.
+
+### گام بعدی
+
+1. ادغام همین سه FK واقعی در wait-for graph به‌عنوان deferred commit-time referential checks؛ تمایز KEY SHARE مورد انتظار از lock modes اثبات‌شده در runtime حفظ شود.
+2. تکمیل caller inventory برای paid VendorOrder cancellation/restock و تمام writerهای Store/Product که ممکن است در همان تراکنش row lock بگیرند.
+3. فقط پس از تکمیل ماتریس نویسنده‌ها، سناریوهای دو-connection حداقلی را به‌صورت specification ارائه کن؛ اجرا نیازمند تأیید صریح جداگانه است.
+4. هیچ Full Suite، CI، SQL concurrency یا schema/code change از این checkpoint مجاز نشده است.
+
+**Gateها:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کد/Schema gated.
