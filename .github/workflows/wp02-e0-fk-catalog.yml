@@ -1,0 +1,91 @@
+name: wp02-e0-fk-catalog
+
+# LOG-859 / WP-02-A E0. Manual only: no push or pull_request trigger.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp02-e0-fk-catalog
+  cancel-in-progress: false
+
+jobs:
+  fk-catalog:
+    name: E0 foreign key catalog preflight
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_pinmarket_wp02_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_pinmarket_wp02_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    # Every connection value is a literal that points at the job-local service.
+    # No repository secret or external database is referenced.
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_NAME: test_pinmarket_wp02_disposable
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGDATABASE: test_pinmarket_wp02_disposable
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      E0_BASELINE: 53ee352320f37653d9c60be1615a21e6f59d5a7a
+      E0_OUTPUT_DIR: e0-output
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify that only the E0 files differ from the baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git diff --name-only "$E0_BASELINE" HEAD | LC_ALL=C sort)"
+          expected="$(printf '%s\n' .github/scripts/wp02_e0_fk_report.sh .github/workflows/wp02-e0-fk-catalog.yml)"
+          echo "commit=$(git rev-parse HEAD) baseline=$E0_BASELINE"
+          echo "$actual"
+          test "$actual" = "$expected"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Prove the target is the fresh disposable database
+        run: bash .github/scripts/wp02_e0_fk_report.sh preflight
+      - name: Apply existing migrations to the disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$E0_OUTPUT_DIR"
+          python manage.py migrate --noinput 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
+      - name: Report the three foreign keys
+        run: bash .github/scripts/wp02_e0_fk_report.sh report
+      - name: Upload E0 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp02-e0-fk-catalog
+          path: e0-output/
+          if-no-files-found: warn
