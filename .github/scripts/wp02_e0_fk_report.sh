@@ -63,6 +63,7 @@ report() {
                  'constraint_name', c.conname,
                  'source', sn.nspname || '.' || s.relname || '.' || sa.attname,
                  'referenced', rn.nspname || '.' || r.relname || '.' || ra.attname,
+                 'column_count', cardinality(c.conkey),
                  'definition', pg_get_constraintdef(c.oid),
                  'condeferrable', c.condeferrable,
                  'condeferred', c.condeferred,
@@ -77,10 +78,10 @@ report() {
           JOIN pg_namespace sn ON sn.oid = s.relnamespace
           JOIN pg_class r      ON r.oid = c.confrelid
           JOIN pg_namespace rn ON rn.oid = r.relnamespace
-          JOIN pg_attribute sa ON sa.attrelid = c.conrelid  AND sa.attnum = c.conkey[1]
-          JOIN pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = c.confkey[1]
+          JOIN pg_attribute sa ON sa.attrelid = c.conrelid  AND sa.attnum = ANY (c.conkey)
+          JOIN pg_attribute ra ON ra.attrelid = c.confrelid
+                              AND ra.attnum = c.confkey[array_position(c.conkey, sa.attnum)]
          WHERE c.contype = 'f'
-           AND cardinality(c.conkey) = 1
            AND sn.nspname = 'public'
            AND s.relname = t.source_table
            AND sa.attname = t.source_column
@@ -91,8 +92,20 @@ report() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     { echo "## WP-02-A E0 foreign key catalog"; echo '```json'; cat "$output"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   fi
-  jq -e '.foreign_keys | length == 3 and all(.[]; .constraints | length == 1)' "$output" > /dev/null \
-    || { echo "::error::Each target must have exactly one foreign key"; exit 1; }
+  local problems
+  problems="$(jq -r '
+    (if (.foreign_keys | length) != 3 then "expected 3 targets, got \(.foreign_keys | length)" else empty end),
+    (.foreign_keys[]
+      | if (.constraints | length) != 1
+        then "\(.target): expected exactly one foreign key, found \(.constraints | length)"
+        elif .constraints[0].column_count != 1
+        then "\(.target): the foreign key is composite"
+        else empty end)
+  ' "$output")"
+  if [[ -n "$problems" ]]; then
+    while IFS= read -r line; do echo "::error::$line"; done <<< "$problems"
+    exit 1
+  fi
 }
 
 case "${1:-}" in

@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git diff --name-only "$E0_BASELINE" HEAD | LC_ALL=C sort)"
-          expected="$(printf '%s\n' .github/scripts/wp02_e0_fk_report.sh .github/workflows/wp02-e0-fk-catalog.yml)"
+          expected="$(printf '%s\n' .github/scripts/wp02_e0_fk_report.sh .github/scripts/wp02_e0_migrate.py .github/workflows/wp02-e0-fk-catalog.yml)"
           echo "commit=$(git rev-parse HEAD) baseline=$E0_BASELINE"
           echo "$actual"
           test "$actual" = "$expected"
@@ -74,12 +74,12 @@ jobs:
         run: pip install -r requirements.txt
       - name: Prove the target is the fresh disposable database
         run: bash .github/scripts/wp02_e0_fk_report.sh preflight
-      - name: Apply existing migrations to the disposable database
+      - name: Apply only the pinned migration closure to the disposable database
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$E0_OUTPUT_DIR"
-          python manage.py migrate --noinput 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
+          python .github/scripts/wp02_e0_migrate.py 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
       - name: Report the three foreign keys
         run: bash .github/scripts/wp02_e0_fk_report.sh report
       - name: Upload E0 evidence
