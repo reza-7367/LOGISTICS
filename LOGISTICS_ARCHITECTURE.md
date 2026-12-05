@@ -1,4 +1,4 @@
-> **LOG-858 reconciliation — 2026-12-05:** the architect-reviewed WP-01 report and WP-01A Addendum are reconciled in the LOG-858 section at the end of this document; where it differs from the LOG-857 writer summary, LOG-858 is current. Documentation only; Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
+> **LOG-860 reconciliation — 2026-12-05:** WP-02-A E0 confirmed three scoped PostgreSQL 18.6 foreign keys as DEFERRABLE INITIALLY DEFERRED, VALIDATED and ENFORCED; E1 added read-only source/transaction-boundary findings for Checkout, Payment and Cart persistence. No wait-for cycle or deadlock is proven. See LOG-860 at the end. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
 >
 > **CURRENT STATE — 2026-12-03 / LOG-857:** LOG-855 full-manifest Shipment-first locking and LOG-856 Orders CANCELLED/SHIPPED lock-target hardening are implemented, merged and qualified on their exact tested revisions. Local PostgreSQL 18.6/PostGIS 3.6.2 catalog and exact Orders SQL evidence are complete for the inspected development database. LOG-857 is a read-only source reconciliation: Recovery A0-U/A0-M/A0-I, Courier attestation A0-U/A0-I, Recovery E2/E3, ManifestRevision C1R, Handoff joined-lock SQL/phase order, Mission Shipment PK ordering, FK KEY SHARE/unique-index/trigger waits and adversarial T1–T13 remain to be closed. No tests, SQL capture, DML or workflow execution were performed for LOG-857. CI is manual-only and owner-controlled. Physical Design Freeze = NO; Implementation Authorization = NO-GO. See LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md and the LOG-857 section below.
 > **LOG-822 architecture governance:** REVIEW_REQUIRED currently has no qualified authorized entry command; one conflict branch rolls back its own status write, while direct model status updates can create an unpaired review state. Require atomic Case + status command and deferred pairing constraint. Existing MediaAsset workflow is catalog-only; separate private evidence streaming/access-audit capability is required. No implementation authorization.
@@ -3456,5 +3456,55 @@ T9–T13 remain specifications only. LOG-858 defines the policy expectation for 
 - **Replay identity:** Shipment, initiating actor, receiving Assignment, key. Current initiation replay compares only Shipment and initiator and returns before the receiver is resolved, so a different receiver is not rejected (gap). Returning the original result regardless of current Handoff status matches the rule. The authenticated, active actor Account check that precedes replay is a retained Identity/Security gate, not an operational-eligibility rejection (clarification 2026-12-05); after it, a match of actor, Shipment, receiving Assignment and key returns the original result, and changed Handoff status or Assignment eligibility does not make it a new operation. Assertion replay compares Handoff, kind, principal and digest.
 - **REVIEW_REQUIRED:** durable only with an auditable OP-18 Case. Current source (SRC): the conflicting-assertion branch saves the status then raises, so nothing persists; the predecessor-changed path raises without a state change; the completion mismatch branch can save REVIEW_REQUIRED without a Case (appears practically unreachable, INF) and does not conform. Until OP-18 exists, low-level paths must fail closed and keep the recognized Custody holder.
 - **Related OPEN observation (SRC/INF):** Assignment closure does not check for a PENDING Handoff and no cancel path exists, so a receiver's closure can leave a Handoff PENDING indefinitely.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work.
+
+
+## LOG-860 — Deferred FK evidence and Checkout/Payment source reconciliation (2026-12-05)
+
+### E0 catalog evidence boundary
+
+Two manual runs of .github/workflows/wp02-e0-fk-catalog.yml succeeded on main commit 8b5a4a68ef3de087e1fef6198a364d42cc0804c7: Run 47515733463 and Run 47515788652. Run #2 inspected a disposable PostgreSQL 18.6 database with PostGIS 3.6 and applied exactly 18 pinned migrations. Its artifact is wp02-e0-fk-catalog (ID 15930294010). The three inspected constraints are:
+
+| Source FK | Referenced key | Actual catalog properties |
+|---|---|---|
+| orders_vendororder.store_id | stores_store.id | single column; DEFERRABLE INITIALLY DEFERRED; validated; enforced; NO ACTION update/delete |
+| orders_orderitem.product_id | stores_product.id | same |
+| cart_cartitem.product_id | stores_product.id | same |
+
+This is not a full repository catalog. It does not inspect every FK, unique index, trigger/function, nor does it prove the runtime lock mode or any concurrency schedule. In particular, deferred referential checks should be modeled as commit-time edges in the wait-for analysis; do not label an observed KEY SHARE wait unless runtime evidence captures it.
+
+### E1 source and transaction-boundary findings
+
+**Checkout (orders/views.py)**
+
+- The first transaction.atomic() creates the Order, then each VendorOrder (FK to Store), then OrderItems (FK to Product).
+- The first transaction exits before a second transaction.atomic() begins to cancel previous pending VendorOrders. That second query explicitly filters order__paid=False, excludes the new Order, and orders by order_id, pk.
+- Therefore the current Checkout replacement path is not a paid multi-order cancellation/restock path. A new Order is not available to Payment before the first Checkout transaction commits. Do not model a Payment-vs-uncommitted-same-Order race from this call-site.
+
+**Payment (orders/services.py::finalize_payment)**
+
+- One atomic transaction locks Order, VendorOrders ordered by PK, then Store rows ordered by PK, then Product rows ordered by PK.
+- Product stock updates occur after those locks and the Order paid flag is saved before commit.
+- The Store→Product resource order is explicit in source.
+
+**Cart persistence (cart/cart.py::_persist)**
+
+- One atomic transaction obtains/creates the user's Cart, deletes existing CartItems, then bulk-creates positive-quantity CartItems in session iteration order.
+- No explicit Store/Product row locks are taken in this method. E0 shows the CartItem→Product FK is deferred, so its referential check belongs at transaction completion; no reverse dependency or cycle is established by this path alone.
+
+**Paid cancellation/restock (orders/models.py::VendorOrder.change_status)**
+
+- Paid restock is executed per VendorOrder call, after Order and VendorOrder locks; Product IDs are sorted and locked in PK order before stock increments.
+- The Checkout replacement caller filters paid=False, so it does not invoke this paid-restock branch for paid historical orders. The full set of other callers and cross-VendorOrder interleavings remains to be inventoried before retaining or rejecting a broader P2b hypothesis.
+
+### E1 disposition
+
+- **P2:** retain only as a hypothesis about independent transactions touching common Store/Product rows and deferred FK checks. E0 proves deferrability, not a cycle. Same-new-Order Checkout/Payment overlap before Checkout commit is not supported by current transaction visibility.
+- **P2b:** correct the previous label. The current Checkout replacement is unpaid-only; the actual paid-restock primitive is one VendorOrder at a time with sorted Product locks. Continue by enumerating its callers and any transaction that spans multiple VendorOrders.
+- **P5:** Cart persistence can interact with Product writers at deferred FK-check time, but no cycle is proven because this source path has no explicit Product lock. The opposing writer's complete lock prefix is required before specifying a concurrency scenario.
+- No Deadlock has been reproduced or proven. E1 performed source review only: no tests, SQL, Django commands, database changes, migrations, or workflow runs.
+
+**Next bounded read-only work:** (1) inventory every caller of paid VendorOrder cancellation/restock and transaction nesting; (2) enumerate Store/Product writers with explicit row locks and their lock prefixes; (3) merge the three E0 FK edges into the per-writer graph, marking deferred checks separately from proven runtime locks; (4) prepare only the minimal two-connection scenario specifications. Execution remains separately gated by explicit owner approval.
 
 **Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work.
