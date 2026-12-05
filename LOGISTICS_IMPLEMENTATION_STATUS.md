@@ -1445,6 +1445,8 @@ No source file was proven unused or safe to delete from this read-only inventory
 | T12 contract as a whole | — | **NOT IMPLEMENTED** |
 | T13: locked sibling resolution | Existing full-manifest path | Implemented (LOG-855/LOG-757 scope) |
 | T13: late sibling event resolution | No late-event action, no event-specific audit lineage, no prior-audit relation | **NOT IMPLEMENTED** |
+| T13: late sibling not PROCESSED merely because Custody exists (clarification 2026-12-05) | Consumer revocation path marks any event that passes the earlier source checks PROCESSED / `CUSTODY_PRESERVED` when ShipmentCustody exists, with no prior-Recovery or manifest check; it leaves Custody in place | **GAP — not implemented**; general path unchanged pending impact analysis |
+| Handoff replay requires an authenticated, active actor Account (security gate) | Actor check precedes replay | Present in source; not newly qualified |
 | Handoff replay identity includes receiving Assignment | Replay compares Shipment and initiator only | **GAP — not implemented** |
 | REVIEW_REQUIRED only with an OP-18 Case | No Case capability; completion mismatch branch can save the state without a Case | **NOT IMPLEMENTED** (OP-18) |
 | Preserve `RECOVERED_COURIER_CUSTODY_CONFIRMED` | Branch exists; normal-path reachability not evident (INF) | Retained |
@@ -1462,6 +1464,7 @@ No source file was proven unused or safe to delete from this read-only inventory
 9. SRC/INF: Assignment closure before pickup leaves the Mission ASSIGNED, and a later revocation can reach `REVOCATION_ASSIGNMENT_MISSION_STATE_CONFLICT` with no current recovery path.
 10. INF: a non-revoked sibling with an open PickupAttempt can block full-manifest closure, because the Courier attestation requires that Shipment's revocation event.
 11. SRC/INF: a PENDING Handoff has no cancel path and can persist after the receiving Assignment closes.
+12. SRC: the `CUSTODY_PRESERVED` consumer path does not distinguish a late sibling of a prior Recovery, so it can mark such an event PROCESSED without the required Operations action and traceable audit. T12, T13 and OP-18 remain open at physical-design level.
 
 Concurrency items P1, P2, P2b, P3, P4 and P5 are classified in the LOG-858 section of `LOGISTICS_ARCHITECTURE.md`. Their concurrency outcomes are HYPOTHESIS; items 5 and 6 above are only the source facts. No deadlock has been reproduced.
 

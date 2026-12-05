@@ -2886,6 +2886,18 @@ Preserve the LOG-855 full-manifest lock protocol and the implemented already-loc
 
 The existing `REVOCATION_OFFER_ACCEPTANCE_UNCERTAIN` path is not proof of physical Courier Custody. An ACCEPTED Offer is a historical dispatch fact, not physical receipt. The late-event path is NOT IMPLEMENTED.
 
+**Architect review clarification (2026-12-05) — late events and `CUSTODY_PRESERVED`:**
+
+- Existing Custody must be preserved. A late event must not release, transfer or rewrite Custody.
+- `CUSTODY_PRESERVED` alone does not prove that a late event related to a prior Recovery has been fully resolved.
+- A late sibling revocation from the manifest of a prior Recovery must not be marked PROCESSED automatically merely because ShipmentCustody exists.
+- Such an event requires an authorized Operations action with actor and reason, and an independent audit record traceable to the prior Recovery.
+- A closed Assignment or Mission is not reopened and Offer history is not changed.
+- If the relationship to the prior Recovery or the required evidence cannot be proven, the event stays unresolved and fails closed.
+- The general `CUSTODY_PRESERVED` path for other events is not to be changed without an impact analysis.
+
+This clarification is documentation only. It selects no prior-audit relation or JSON structure; T13 physical design remains OPEN.
+
 ### Handoff initiation replay — APPROVED ARCHITECTURE RULE
 
 - Replay identity includes the exact Shipment, initiating actor, receiving Assignment and idempotency key.
@@ -2893,6 +2905,14 @@ The existing `REVOCATION_OFFER_ACCEPTANCE_UNCERTAIN` path is not proof of physic
 - Exact replay of the original command returns the original Handoff result, including after completion.
 - A replay is not a new Handoff command; an exact historical replay is not rejected solely because mutable eligibility or Assignment status changed after the original commit.
 - New Handoff initiation still requires the current custody holder and a currently eligible receiving Assignment.
+
+**Clarification of the rule above (2026-12-05; not a new decision and not implementation authorization):**
+
+- An active Account for the actor is an Identity/Security gate and remains mandatory, including on replay.
+- That gate does not conflict with the rule against rejecting an exact replay because operational eligibility changed.
+- After authentication, and on a match of actor, Shipment, receiving Assignment and idempotency key, an exact replay returns the original result.
+- A change in Handoff status or in the Assignment's operational eligibility does not turn an exact replay into a new operation.
+- A different receiver or any conflicting input is rejected.
 
 ### REVIEW_REQUIRED — APPROVED ARCHITECTURE RULE
 
@@ -2933,8 +2953,8 @@ The corrected writer inventory, hypothesis set P1/P2/P2b/P3/P4/P5, LOG-848 omiss
 | Pricing ownership | Logistics calculates the delivery-fee quote; PinMarket Checkout/Orders collects it. Exact input/quote contract remains open. | Owner-approved architecture reconciliation at end of this log |
 | Navigation | Use external map/navigation applications; do not build a custom road-routing or turn-by-turn engine in Logistics. | Owner-approved architecture reconciliation at end of this log |
 | T12 Store Handover / Non-handover evidence | Non-handover is an independent immutable physical assertion, recordable after revocation, exactly bound to Store/VendorOrder/Authorization generation/Shipment/PickupAttempt/Courier; mutually exclusive with positive Handover for the same PickupAttempt; full-request replay. Stores owns; Logistics validates binding. | LOG-858 |
-| T13 late sibling revocation (architecture direction) | Locked siblings keep the LOG-855 path; late events need a new authorized, audited, exact-generation-bound Operations action; never reopen a closed Assignment/Mission; fail closed. | LOG-858 |
-| Handoff initiation replay | Identity = Shipment + initiating actor + receiving Assignment + key; conflicts fail; exact replay returns the original result. | LOG-858 |
+| T13 late sibling revocation (architecture direction) | Locked siblings keep the LOG-855 path; late events need a new authorized, audited, exact-generation-bound Operations action; existing Custody is preserved and `CUSTODY_PRESERVED` alone does not resolve a late sibling; never reopen a closed Assignment/Mission; fail closed. | LOG-858 |
+| Handoff initiation replay | Identity = Shipment + initiating actor + receiving Assignment + key; active actor Account remains a security gate; conflicts fail; exact replay returns the original result. | LOG-858 |
 | REVIEW_REQUIRED persistence | Durable only when paired with an auditable OP-18 Operations Case; until then fail closed and keep the recognized Custody holder. | LOG-858 |
 | Recovery custody branch | Keep `RECOVERED_COURIER_CUSTODY_CONFIRMED` as a protective branch. | LOG-858 |
 | Canonical repository | `reza-7367/LOGISTICS` / `main`; the previous repository is historical provenance. | LOG-858 |
