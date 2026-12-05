@@ -1,4 +1,4 @@
-> **CURRENT STATUS — 2026-12-05 / LOG-858:** documentation reconciliation only. T12, the T13 direction, Handoff replay and REVIEW_REQUIRED rules are approved policy and are NOT recorded as implemented; OP-18 remains unimplemented/unqualified. Source-confirmed gaps are listed in the LOG-858 section at the end. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
+> **CURRENT STATUS — 2026-12-05 / LOG-860:** WP-02-A E0 completed successfully in two manual runs on disposable PostgreSQL 18.6/PostGIS 3.6; exactly 18 pinned migrations and three FK constraints were inspected. All three are DEFERRABLE INITIALLY DEFERRED, VALIDATED and ENFORCED. E1 is a read-only source reconciliation; no deadlock or wait-for cycle is proven. T12/T13/Handoff replay/REVIEW_REQUIRED remain approved policy, not implemented; OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
 >
 > **CURRENT STATUS — 2026-12-03 / LOG-857:** LOG-855 full-manifest Shipment-first locking and LOG-856 Orders lock-target hardening are implemented, merged and qualified on their exact tested revisions. Local PostgreSQL 18.6/PostGIS 3.6.2 catalog and exact Orders SQL qualification are complete for the inspected development database. Remaining: Recovery/Courier A0-I serialization, consolidated per-writer wait-for graph, FK KEY SHARE/unique-index/trigger wait edges, Handoff SQL/phase qualification, Mission creation PK ordering, adversarial two-connection matrix and trigger-behavior tests. OP-18 remains unimplemented/unqualified. CI is manual-only and owner-controlled; no test/CI run without explicit approval. Baseline HEAD before this documentation cleanup: 723c9178c2cf2f5902d7fb8e1511081edd6a8635; no test is claimed on that HEAD. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work. See LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md and LOG-857 below.
 > **LOG-822 update (2026-12-03):** REVIEW_REQUIRED lacks a qualified Case-opening command; model and DB currently permit unpaired PENDING→REVIEW_REQUIRED, and one conflict branch rolls back its own status change. Require sole authorized Shipment-locked command creating Case + status atomically. Current Operations permission map lacks OP-18 keys. Existing MediaAsset pipeline is incompatible with Custody evidence; separate byte-preserving private stream/access-audit capability is required. Documentation-only source review; no code/tests changed/run.
@@ -1469,3 +1469,35 @@ No source file was proven unused or safe to delete from this read-only inventory
 Concurrency items P1, P2, P2b, P3, P4 and P5 are classified in the LOG-858 section of `LOGISTICS_ARCHITECTURE.md`. Their concurrency outcomes are HYPOTHESIS; items 5 and 6 above are only the source facts. No deadlock has been reproduced.
 
 Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work. No V1, Pilot or Production readiness claim.
+
+
+## LOG-860 — WP-02-A E0 evidence and E1 source review (2026-12-05)
+
+### Validation evidence
+
+- E0 workflow runs: 47515733463 (run #1) and 47515788652 (run #2); both workflow_dispatch and success, on commit 8b5a4a68ef3de087e1fef6198a364d42cc0804c7.
+- Run #2 job: all steps passed, including disposable-database preflight, pinned migration application, FK report and artifact upload.
+- Server: PostgreSQL 18.6; disposable database: test_pinmarket_wp02_disposable; PostGIS service image: postgis/postgis:18-3.6.
+- Exactly 18 pinned migrations applied.
+- orders_vendororder.store_id → stores_store.id: single-column, DEFERRABLE INITIALLY DEFERRED, VALIDATED, ENFORCED, NO ACTION on update/delete.
+- orders_orderitem.product_id → stores_product.id: same properties.
+- cart_cartitem.product_id → stores_product.id: same properties.
+- Artifact wp02-e0-fk-catalog, ID 15930294010, SHA-256 7d8a0db98ff8f09390ba4806a9625aafc00691ab5eababb7ae143fe6c95eb3a7.
+- Scope limitation: this does not qualify all repository FK/unique/trigger metadata or prove runtime lock modes, wait cycles or deadlocks.
+
+### E1 source findings (no execution)
+
+1. Checkout creates Order, VendorOrder and OrderItem in its first atomic transaction. The FK checks for Store/Product references are deferred according to E0; replacement cancellation of previous unpaid orders is in a second transaction after the first commit.
+2. finalize_payment locks Order → VendorOrder by PK → Store by PK → Product by PK.
+3. Cart._persist deletes and bulk-recreates CartItem rows inside one atomic transaction in session iteration order; it has no explicit Store/Product row lock.
+4. Checkout replacement filters previous orders with order__paid=False; it is not a paid multi-order restock path. Paid restock is in VendorOrder.change_status('cancelled'), scoped to one VendorOrder per call and with Product PK ordering. The earlier P2b label “multi-order checkout cancellation” is not supported by this checkout call-site; other paid-cancellation callers still need inventory.
+5. Deferred FK validation may add commit-time referential lock interactions, but the catalog output alone does not establish a concrete runtime wait schedule. No deadlock was reproduced or proven.
+
+### Current disposition
+
+- P2: retain as a hypothesis for cross-transaction Store/Product interaction; refine against the complete writer graph. Same-new-Order Checkout/Payment overlap before Checkout commit is not supported by visibility/transaction boundaries.
+- P2b: re-scope from checkout replacement to the actual paid VendorOrder cancellation/restock writer and its callers; do not claim a multi-order checkout path.
+- P5: Cart persistence vs Product writers remains a possible wait interaction, not a proven cycle; enumerate the opposite-side locks before designing a race.
+- No code, schema, migration, regression test, SQL concurrency test or additional Workflow was changed/run for E1. E0 is the only execution in this package.
+
+Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work. No V1/Pilot/Production readiness claim.
