@@ -1540,3 +1540,52 @@ Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for ga
 - Update the consolidated per-writer wait-for graph only after those two items; propose two-connection scenarios only where both sides of a dependency are source-supported.
 
 No code/schema change, test, SQL concurrency run, migration or CI was performed for LOG-861. Physical Design Freeze = **NO**; Implementation Authorization = **NO-GO** for gated code/schema work.
+
+
+## LOG-862 — Store/Product administrative writer inventory and FK catalog scope (2026-12-05)
+
+### Additional source inventory
+
+This checkpoint extends LOG-861 with the administrative and review paths found in the current source files. It is source inspection only; caller reachability beyond the inspected files is not claimed.
+
+| Writer | Source path | Transaction / lock observations | Store/Product effect |
+|---|---|---|---|
+| Product creation | `stores.views.add_product` | Form save with `commit=False`, assign resolved Store, then `Product.save()`; no explicit atomic block or row lock in this view | INSERT Product with Store and Category references |
+| Product edit | `stores.views.product_edit` | ModelForm `form.save()`; no explicit atomic block or Store/Product `select_for_update()` | UPDATE Product; database write lock is implicit |
+| Product administration | `stores.admin.ProductAdmin` | Standard Django ModelAdmin; no custom lock protocol or service delegation in this class | Administrative create/change/delete; Store FK is part of the model form unless excluded by admin defaults |
+| Store creation | `stores.services.create_store` via `stores.views.store_register` | `transaction.atomic`; inserts Store, sets M2M categories, creates owner membership and weekly-hours rows | INSERT Store; references Vendor and primary StoreCategory |
+| Store operational edit | `stores.views.store_edit` | Atomic block; locks Store first; applies operational fields; weekly-hours changes follow; submits edit request within the same transaction | UPDATE Store; no Product write |
+| Store edit-request review | `stores.review_services.review_store_edit_request` | Atomic; locks StoreEditRequest then Store; applies normalized Store fields and category relations | UPDATE Store; no Product write |
+| Store administration | `stores.admin.StoreAdmin` | Standard ModelAdmin; no custom row-lock protocol or service delegation; `is_active` is list-editable | Administrative Store create/change/delete |
+
+The ordinary vendor Product form does not expose the Store FK: creation assigns the resolved Store in the view, and edit resolves Product by both ID and selected Store slug. ProductAdmin is a separate administrative path and must be considered independently. Standard admin writes and ordinary ORM UPDATEs acquire database write locks, but this source review does not claim a particular PostgreSQL lock schedule or a cycle.
+
+### Updated source-level disposition
+
+- The inspected service path for Payment/fulfillment retains Store → Product ordering.
+- Product edit and ProductAdmin can write Product without first taking an explicit Store row lock; neither inspected Product path subsequently requests a Store row lock. This adds a Product-writer edge, not a demonstrated Product → Store cycle.
+- StoreAdmin can write Store without the Store service's explicit `select_for_update()` protocol. Its interaction with other transactions remains an open writer-inventory item; no Product lock acquisition was found in the inspected StoreAdmin class.
+- Store edit-request review has the explicit prefix StoreEditRequest → Store. The vendor edit path locks Store and creates a new edit request in the same transaction; no same-row reverse lock cycle is established by these paths alone.
+- No newly inspected path changes Product stock except the previously documented Payment and paid VendorOrder cancellation writers. Product creation/edit and admin remain general Product writers; their complete cross-caller schedule is not established.
+- These findings do not close global caller inventory: remaining management-command, integration, signal, and other indirect writers must still be checked before claiming repository-wide completeness.
+
+### Minimal E0 catalog-capture specification (NOT EXECUTED)
+
+Extend the disposable PostgreSQL catalog capture by selecting every FK whose referencing or referenced relation is `stores_store` or `stores_product`. At minimum, explicitly verify:
+
+- `stores_product.store_id → stores_store.id`;
+- `stores_product.category_id → stores_category.id`;
+- `stores_store.vendor_id → stores_vendor.id`;
+- `stores_store.primary_category_id → stores_storecategory.id`;
+- incoming FKs to `stores_store` and `stores_product`, including the already captured Orders/Cart edges, so the result is a complete inbound/outbound relation set for those two tables.
+
+For each constraint, capture source/target relation and ordered columns, constraint name, `pg_get_constraintdef`, deferrable/initially-deferred flags, validation/enforcement state, and update/delete actions. Preserve the exact pinned migration closure and PostgreSQL version as evidence metadata. Do not infer missing properties from Django model declarations. This is a specification only; no SQL/catalog command or workflow is authorized by this entry.
+
+### Gate and next bounded work
+
+1. Complete read-only inspection of remaining management-command, signal, integration and indirect Store/Product writers; mark any inaccessible or unindexed search surface as a coverage limitation, not as proof of absence.
+2. Obtain explicit owner approval before running the minimal catalog capture; keep it manual-only and limited to the disposable database and pinned migration closure.
+3. Merge catalog evidence with the now-expanded writer inventory and distinguish explicit row locks, implicit UPDATE/DELETE locks, FK-check edges and commit-time deferred checks.
+4. Only then decide whether any two-connection scenario has both dependency directions supported by evidence.
+
+No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **Physical Design Freeze = NO; Implementation Authorization = NO-GO** for gated code/schema work.
