@@ -1704,3 +1704,27 @@ No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **P
 4. Only then merge the verified edges into the per-writer wait-for graph.
 
 **Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO**.
+
+
+## LOG-864 — Ownership-transfer lock graph and current-schema E0 plan (2026-12-06)
+
+### Done
+
+- Source-level lock sequence of `transfer_store_ownership`.
+- Reverse-path audit across Accounts, StoreMembership services, Vendor creation, Checkout and relevant admin paths: candidates C1–C4 and open item O1.
+- Separate 47-migration current-schema E0 proposal; the 18-migration E0 is unchanged.
+
+### Open
+
+- No candidate has runtime evidence; none is a proven deadlock.
+- Global writer inventory is not complete; a sweep for joined `FOR UPDATE` locks and delete cascades across all domains is still needed.
+- C2 depends on deferred-check firing order; O1 depends on within-statement lock order.
+
+### Next bounded steps (each needs separate authorization)
+
+1. Architect review of C1–C4 and O1, and which merit a two-connection specification.
+2. Decision on implementing the current-schema E0 workflow (47 or the strict 46).
+3. Execution of the extended (18) and/or current-schema E0, followed by independent artifact verification.
+4. Any lock-order or locking-mechanism change only after an approved decision.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO**.

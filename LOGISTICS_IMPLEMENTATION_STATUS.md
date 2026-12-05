@@ -1604,3 +1604,18 @@ No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **P
 | Coverage limitation | The closure includes only `stores.0001`; FKs added by later Stores migrations are outside this evidence |
 
 The LOG-860 evidence for the three originally inspected constraints is unchanged. No new deadlock has been proven. No application code, model, migration or schema change; no tests, SQL, Django management command, CI or workflow run. **Physical Design Freeze = NO; Implementation Authorization = NO-GO.**
+
+
+## LOG-864 — Ownership-transfer audit and current-schema E0 planning (2026-12-06)
+
+| Item | Status |
+|---|---|
+| `transfer_store_ownership` lock sequence | Documented from source (Architecture LOG-864 A.1): Store → owner membership → target User → owner memberships → target membership → Vendor get/insert → membership writes → Store update → deferred checks |
+| Accounts / membership reverse-path audit | Reverse dependencies found: C1 first-Store registration, C2 Checkout by the target (depends on deferred-check order), C3 admin Store deletion, C4 admin User deletion. No reverse edge found in self-service Accounts paths or among the membership services themselves |
+| Edit-request review | Also locks the submitter User row (joined `FOR UPDATE`); cycle status OPEN (O1) |
+| Deadlock evidence | **None proven or reproduced.** C1–C4 are source/schema-supported candidates only |
+| Global writer inventory | **Not complete** (supersedes the LOG-863 closure statement) |
+| Historical 18-migration closure | Unchanged |
+| Current-schema E0 | Proposal only: 47 migrations; not implemented, not executed |
+
+No runtime code, model, migration, workflow or script change; no tests, SQL, Django command, database access, CI or workflow run. **Physical Design Freeze = NO; Implementation Authorization = NO-GO.**

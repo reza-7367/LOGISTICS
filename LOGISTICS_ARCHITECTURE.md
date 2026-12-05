@@ -3645,3 +3645,147 @@ The former guard required exactly three changed files since the baseline and bec
 ### Disposition
 
 No new deadlock has been proven or reproduced. The expanded E0 evidence does not exist yet; E0 is not complete for this extended scope. **Physical Design Freeze = NO. Implementation Authorization = NO-GO.**
+
+
+## LOG-864 — Ownership-transfer lock graph and current-schema E0 proposal (2026-12-06)
+
+Source reading at c4e9ad0 plus Django 6.1.3 source. No execution. Evidence labels: SRC (project or Django source/migrations), DOC (documented PostgreSQL behaviour), INF (inference), OPEN.
+
+### A.1 `transfer_store_ownership` lock sequence
+
+One `transaction.atomic`. S = Store, A = acting owner, N = new owner.
+
+| # | Statement | Explicit `FOR UPDATE` | Implicit write lock | Insert / uniqueness | FK dependency |
+|---|---|---|---|---|---|
+| 1 | `_lock_store` | Store S | — | — | — |
+| 2 | `_require_owner` | membership (S, A, OWNER, active); `store.vendor` is then read without a lock | — | — | — |
+| 3 | User re-read | User N | — | — | — |
+| 4 | active owners | OWNER memberships of S | — | — | — |
+| 5 | target membership | membership (S, N), if present | — | — | — |
+| 6 | `Vendor.get_or_create(user=N)` | — | — | INSERT Vendor if none is visible; waits on an uncommitted row with the same unique `user_id` (DOC) | new Vendor → User N, checked at commit |
+| 7 | deactivate old owner | — | UPDATE membership (S, A) | partial unique `unique_store_owner` | key columns unchanged; no new check expected (INF) |
+| 8 | promote or create new owner | — | UPDATE membership (S, N), or INSERT | `unique_store_membership`, `unique_store_owner` | on INSERT → Store S and User N, at commit |
+| 9 | `store.save(["vendor"])` | — | UPDATE Store S | — | → Vendor of N, `FOR KEY SHARE` at commit |
+
+FK timing: Django 6.1.3 creates PostgreSQL FKs `DEFERRABLE INITIALLY DEFERRED` (SRC: `DatabaseOperations.deferrable_sql`). Of the FKs used here, none is catalog-verified; E0 verified only three other edges.
+
+Cascades: the transfer deletes nothing, so it triggers no cascade. Cascade effects matter only on the opposing delete paths below.
+
+### A.2 Reverse-path audit
+
+| Path | Needs something the transfer holds | Holds something the transfer then needs | Result |
+|---|---|---|---|
+| add / reactivate / update role / deactivate member, courier nomination | Store S first | no | serialized on S; no reverse edge found, including across different Stores |
+| register, login (`last_login`), profile and address edits, `make_superuser` | User N | no (no Store, membership or Vendor acquisition) | wait only |
+| Accounts admin change / deactivate User | User N | no | wait only |
+| `bootstrap_catalog_admin` | User N | no Store-domain resource | wait only |
+| StoreAdmin change | Store S | no | wait only |
+| Logistics operations membership | — | no | not involved |
+| `store_register` by N | User N (commit check) | unique `Vendor.user_id = N` | **candidate cycle C1** |
+| Checkout by N containing S | Store S (commit check) | `KEY SHARE` on User N | **candidate cycle C2** (conditional) |
+| StoreAdmin delete of S | Store S | membership rows of S | **candidate cycle C3** |
+| Accounts admin delete of N | User N | delete lock on N's Vendor | **candidate cycle C4** |
+| `review_store_edit_request` submitted by N | Store S | possibly User N | **OPEN O1** |
+
+**No deadlock is proven or reproduced.** C1–C4 are wait-for cycles supported by source and schema declarations; any `40P01` outcome is INF until runtime evidence exists.
+
+- **C1 — first-Store registration versus transfer to the same user.** N has no Vendor. R (`stores.views.store_register`, one transaction) inserts Vendor(user=N); its FK check is deferred. T locks S and then User N, finds no visible Vendor, inserts one and waits on R's uncommitted unique key. R commits; its deferred check needs `KEY SHARE` on User N, held `FOR UPDATE` by T. Both directions: SRC + DOC.
+- **C2 — Checkout by the target user.** Checkout's first transaction inserts rows referencing User N (`UserAddress` optionally, then `Order`) before `VendorOrder` referencing S; all checks are at commit (`VendorOrder.store_id` is catalog-verified deferred; the User FKs are SRC). If, at commit, the User check has taken `KEY SHARE` on N and the Store check waits on T, then T's `FOR UPDATE` of User N waits on Checkout. Condition: deferred RI checks fire in the order the rows were queued (INF; must be observed). The same Store → User prefix exists in `add_store_member` and `reactivate_store_member` for their target user.
+- **C3 — membership services versus Store deletion.** StoreAdmin keeps the default delete permission. Django's collector deletes the Store's memberships before the Store row (SRC). If the delete has removed the actor's membership but not yet the Store, a service that locks S and then that membership waits on the delete, and the delete waits on S. Applies to every `_lock_store` + `_require_owner` service. Only for Stores without direct or transitive PROTECT dependants (direct: courier nomination, readiness, package handover, return receipt, non-handover attestation).
+- **C4 — Accounts admin deletion of the target.** Preconditions: N owns a Vendor but no Store, has no StoreMembership row and no other PROTECT dependant (reachable, for example, after an admin Store deletion). The collector deletes the Vendor before the User (SRC). T, holding User N, can still see the Vendor and takes `KEY SHARE` on it at commit; the delete holds the Vendor and waits on User N.
+- **O1 — edit-request review.** `review_store_edit_request` runs `select_for_update().select_related("store", "submitted_by")` without `of=`, so it locks the request, the Store **and the submitter's User row** (SRC). This corrects the LOG-862 prefix "StoreEditRequest → Store". A cycle needs User N to be locked before Store S within that one statement; the order is not established. Needs generated SQL and plan evidence.
+
+Choosing a lock order, lock strength or other mechanism for any of these is not decided here.
+
+### A.3 Inventory status
+
+The global Store/Product writer inventory is **not complete**. This audit found a locking path (the joined User lock in O1) that the LOG-863 static search did not record, so the LOG-863 "completed at source level" statement is withdrawn as a closure claim. Its listed writers remain valid.
+
+## LOG-864 — Current-schema E0 proposal (PROPOSAL; not implemented, not executed)
+
+### Target state
+
+Heads of the apps that own the Store/Product tables and every FK referencing them: `stores.0024_store_nonhandover_attestation`, `orders.0007_authorization_reference_and_outbox`, `cart.0001_initial`.
+
+`orders.0007` is not needed for the Store/Product FK set (`stores.0020`–`0024` require `orders.0006`); it is included so Orders is at head. Without it the strictly required closure is 46 migrations; the proposal is 47.
+
+### Exact closure (47 migrations; computed statically from `dependencies`)
+
+- `accounts.0001_initial`
+- `auth.0001_initial`
+- `auth.0002_alter_permission_name_max_length`
+- `auth.0003_alter_user_email_max_length`
+- `auth.0004_alter_user_username_opts`
+- `auth.0005_alter_user_last_login_null`
+- `auth.0006_require_contenttypes_0002`
+- `auth.0007_alter_validators_add_error_messages`
+- `auth.0008_alter_user_username_max_length`
+- `auth.0009_alter_user_last_name_max_length`
+- `auth.0010_alter_group_name_max_length`
+- `auth.0011_update_proxy_permissions`
+- `auth.0012_alter_user_first_name_max_length`
+- `cart.0001_initial`
+- `contenttypes.0001_initial`
+- `contenttypes.0002_remove_content_type_name`
+- `orders.0001_initial`
+- `orders.0002_vendororder_deliver_at_opening`
+- `orders.0003_delivery_fields`
+- `orders.0004_address_title_status_log`
+- `orders.0005_vendororder_cancel_reason`
+- `orders.0006_vendororderfulfillmentauthorization`
+- `orders.0007_authorization_reference_and_outbox`
+- `stores.0001_initial`
+- `stores.0002_store_hours_location`
+- `stores.0003_alter_store_options`
+- `stores.0004_store_delivery_settings`
+- `stores.0005_store_second_shift`
+- `stores.0006_category_unit`
+- `stores.0007_store_delivery_mode`
+- `stores.0008_remove_store_owner_vendor_store_vendor`
+- `stores.0009_alter_store_vendor`
+- `stores.0010_storemembership`
+- `stores.0011_remove_storemembership_unique_store_owner_and_more`
+- `stores.0012_storecategory_store_categories_and_more`
+- `stores.0013_storeweeklyhours`
+- `stores.0014_storeeditrequest`
+- `stores.0015_store_location_generated`
+- `stores.0016_store_coordinates_check_not_valid`
+- `stores.0017_store_preparation_and_courier_responsibility`
+- `stores.0018_storecouriernomination`
+- `stores.0019_storepackagehandover`
+- `stores.0020_storehandover_fulfillment_authorization`
+- `stores.0021_storeorderreadiness`
+- `stores.0022_store_operating_hours_revision`
+- `stores.0023_storereturnreceipt_storereturninspection`
+- `stores.0024_store_nonhandover_attestation`
+
+It is a superset of the historical 18, adding 29 (`stores.0002`–`0024`, `orders.0002`–`0007`).
+
+| App | Count | Why |
+|---|---|---|
+| contenttypes | 2 | required by auth |
+| auth | 12 | required by `accounts.0001` (groups, permissions) |
+| accounts | 1 | the custom user referenced by Stores, Orders and Cart; later Accounts migrations change only address data and are not dependencies |
+| stores | 24 | owns `stores_store` / `stores_product` and most referencing tables |
+| orders | 7 | VendorOrder and OrderItem FKs; authorization tables referenced by Stores evidence |
+| cart | 1 | CartItem → Product |
+
+Catalog, Measurement, Media Assets, Logistics, admin and sessions are **not** dependencies. No migration outside this closure was found creating or altering a Store/Product FK.
+
+Non-schema operations in the closure: `RunPython` in `contenttypes.0002` (forward no-op), `auth.0011`, `stores.0013` (copies legacy hours; no rows on an empty database) and `orders.0007` (backfill; no rows); `RunSQL` in `stores.0016` (`NOT VALID` CHECK, not an FK).
+
+Extensions: PostGIS is required (`stores.0015` generated geography column and GiST index). The migration does not create it; the disposable `postgis/postgis:18-3.6` image and `connection.prepare_database()` provide it. No other extension operation was found in the closure.
+
+### Expected FK set (static expectation, never to be asserted as evidence)
+
+16 constraints: out of `stores_store` — vendor, primary_category; out of `stores_product` — store, category; into `stores_store` — categories join table, membership, weekly hours, edit request, courier nomination, package handover, readiness, return receipt, non-handover attestation, VendorOrder (plus Product.store above); into `stores_product` — OrderItem, CartItem.
+
+### Evidence separation
+
+| Evidence | Closure | State |
+|---|---|---|
+| Historical E0 (LOG-860) | 18, three FKs, runs 47515733463 and 47515788652 | exists; unchanged |
+| Extended E0 (LOG-863) | same 18, all Store/Product FKs of that historical schema | implemented, not executed |
+| Current-schema E0 (LOG-864) | 47 as listed | proposal only |
+
+The proposal would use separate files and names so that neither historical evidence nor the 18-migration pin changes: a new manual-only workflow (for example `wp02-e0-current-schema-fk-catalog.yml`), its own pinned list, its own disposable database name, artifact name and `schema_scope` text, and the LOG-863 query. It needs explicit approval before implementation and again before execution.
