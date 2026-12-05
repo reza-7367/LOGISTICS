@@ -1,4 +1,6 @@
-> **CURRENT GOVERNANCE POINTER — 2026-12-03 / LOG-857:** LOG-857 records the owner's binding manual-only CI instruction: no automatic push/pull_request runs and no test/CI dispatch without explicit owner approval; focused scope only, Full Suite separately approved. LOG-856 Orders lock-target hardening is merged at a06db640aafdefed5098d81ff8c3cb77e8a6dc02; local PostgreSQL catalog and exact Orders SQL evidence are recorded in LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md. Remaining technical gaps are Recovery/Courier A0-I, the consolidated wait-for graph, adversarial concurrency matrix and trigger-behavior tests. OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work. Repository scope: reza-bagheri66/LOGISTICS / main.
+> **CURRENT GOVERNANCE POINTER — 2026-12-05 / LOG-858:** LOG-858 is a documentation-only reconciliation of the architect-reviewed WP-01 report and WP-01A Addendum at source baseline 53ee352320f37653d9c60be1615a21e6f59d5a7a. It records owner-approved dispositions for T12, T13 (architecture direction), Handoff initiation replay and REVIEW_REQUIRED; none of them is implemented by this entry. The LOG-857 manual-only CI instruction remains binding. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work. Repository scope: reza-7367/LOGISTICS / main (reza-bagheri66/LOGISTICS is historical provenance).
+>
+> **CURRENT GOVERNANCE POINTER — 2026-12-03 / LOG-857:** LOG-857 records the owner's binding manual-only CI instruction: no automatic push/pull_request runs and no test/CI dispatch without explicit owner approval; focused scope only, Full Suite separately approved. LOG-856 Orders lock-target hardening is merged at a06db640aafdefed5098d81ff8c3cb77e8a6dc02; local PostgreSQL catalog and exact Orders SQL evidence are recorded in LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md. Remaining technical gaps are Recovery/Courier A0-I, the consolidated wait-for graph, adversarial concurrency matrix and trigger-behavior tests. OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work. Repository scope at that checkpoint: reza-bagheri66/LOGISTICS / main (superseded by LOG-858).
 
 
 ## LOG-819 — Field Verifier Authority and OP-18 Source Review (2026-12-03)
@@ -2840,7 +2842,77 @@ This addendum records previously approved product-owner boundaries in one place 
 These boundaries distinguish package placement from launch scope. A capability may be owned by Logistics while its implementation remains deferred or blocked on source contracts. No empty package, endpoint, provider, migration, or code change is authorized by this reconciliation alone.
 
 
-## Current decision disposition register — 2026-12-03
+## LOG-858 — WP-01A documentation reconciliation and approved architecture dispositions (2026-12-05)
+
+**Type:** documentation-only reconciliation plus owner-approved decisions. **Source baseline reviewed:** `53ee352320f37653d9c60be1615a21e6f59d5a7a`. The architect reviewed the full WP-01 report and the WP-01A read-only Addendum against that source. No application source, model, migration, test, workflow, setting, dependency, database object or SQL was changed; no test, Django command, SQL, catalog query, concurrency experiment or CI run was executed.
+
+**Naming note:** "T12" and "T13" below name the decision topics raised by the LOG-857 adversarial scenarios T12 and T13. Recording a decision does not execute or pass either scenario.
+
+### Repository identity — OWNER INSTRUCTION
+
+The canonical operational repository is `reza-7367/LOGISTICS`, branch `main`. `reza-bagheri66/LOGISTICS` is historical provenance: earlier entries, commit/run URLs and point-in-time audits that cite it are retained unchanged.
+
+### T12 — Store Handover and Non-handover evidence contract — OWNER-APPROVED
+
+1. Store Non-handover is an independent immutable assertion about the physical fact that a specific package was not handed to the assigned Courier for a specific PickupAttempt.
+2. It may be recorded after the associated Fulfillment Authorization has been revoked.
+3. It is not conditional on `Order.paid`, `VendorOrder.status == processing`, `Authorization.status == ACTIVE`, `Store.is_active`, or the latest Store Readiness being READY.
+4. The record must still bind exactly to Store, VendorOrder, the exact Fulfillment Authorization and generation, Shipment reference, PickupAttempt reference and Courier principal reference.
+5. The recording actor must have a valid active Store membership and an authorized Store role.
+6. The reason remains mandatory and bounded.
+7. Positive Handover and Non-handover are mutually exclusive for the same exact PickupAttempt.
+8. Idempotent replay must match the complete original evidence request. Reuse of a key with conflicting inputs must fail.
+9. Stores owns the assertion and its validation. Logistics consumes the assertion and must validate its exact binding against the immutable Shipment source identity and PickupAttempt/Courier identity.
+10. A revoked Authorization does not invalidate historical evidence tied to that exact generation. A later Authorization generation must never be substituted for the Shipment's original generation.
+
+**Implementation boundary:** current source keeps two separate evidence tables whose unique constraints are per table and do not establish cross-table mutual exclusion. Item 7 is a required invariant. Its physical mechanism (common serialized write protocol, database enforcement, bypass-path analysis) is NOT selected and remains physical-design work.
+
+### T13 — Late sibling revocation after successful Recovery — APPROVED ARCHITECTURE DIRECTION
+
+Preserve the LOG-855 full-manifest lock protocol and the implemented already-locked closure worker.
+
+1. Recovery continues to lock and process the complete relevant Inbox candidate set before the full-manifest Shipment aggregate, following LOG-855.
+2. Sibling events already included in the locked candidate set continue to use the existing full-manifest resolution path.
+3. A sibling revocation arriving after the successful Recovery transaction has committed is a distinct late-event case.
+4. A late event must be matched to the exact immutable Shipment source identity and generation; the exact sealed Assignment manifest revision; the corresponding item in the prior immutable Recovery evidence manifest; and the exact PickupAttempt and physical evidence references, if any.
+5. A prior Recovery that closed the Assignment must not be undone. Do not reopen the Assignment or Mission and do not rewrite historical Offer states.
+6. If the prior manifest snapshot proves no PickupAttempt existed, verify that no later valid PickupAttempt, Receipt, Handover or Custody has appeared.
+7. If the snapshot contains exactly one PickupAttempt, the late-event path requires the exact Store Non-handover assertion and Courier `NOT_RECEIVED` attestation, with no positive Handover, Receipt or Custody.
+8. A valid late event requires a new authorized Operations action with an attributable actor and reason, and a new event-specific immutable audit record traceable to the prior Recovery audit.
+9. The Consumer must not silently mark a late event PROCESSED merely because a previous Recovery audit exists.
+10. If the previous Recovery preserved real Courier Custody, preserve the current holder. Do not use the pre-pickup close path.
+11. If the prior audit is missing, the evidence snapshot is incomplete, the source generation differs, or evidence is contradictory, keep the event unresolved and fail closed. Do not manufacture a successful recovery outcome.
+12. `LogisticsOperationsRecoveryAudit` has no explicit prior-audit relation. This is a physical-design dependency; no new schema or JSON convention is defined here.
+
+The existing `REVOCATION_OFFER_ACCEPTANCE_UNCERTAIN` path is not proof of physical Courier Custody. An ACCEPTED Offer is a historical dispatch fact, not physical receipt. The late-event path is NOT IMPLEMENTED.
+
+### Handoff initiation replay — APPROVED ARCHITECTURE RULE
+
+- Replay identity includes the exact Shipment, initiating actor, receiving Assignment and idempotency key.
+- Reusing the same key with a different receiver or any other conflicting input must fail.
+- Exact replay of the original command returns the original Handoff result, including after completion.
+- A replay is not a new Handoff command; an exact historical replay is not rejected solely because mutable eligibility or Assignment status changed after the original commit.
+- New Handoff initiation still requires the current custody holder and a currently eligible receiving Assignment.
+
+### REVIEW_REQUIRED — APPROVED ARCHITECTURE RULE
+
+- A durable `REVIEW_REQUIRED` state must be paired with a real, auditable Operations Case under the approved OP-18 workflow.
+- A transaction that saves REVIEW_REQUIRED and then raises has not persisted that state; it rolls back.
+- Until the OP-18 Case/Resolution capability is implemented and qualified, low-level Handoff paths must fail closed and preserve the previously recognized Custody holder.
+- No placeholder Case, fake review record or new OP-18 schema is created.
+
+### Recovery custody branch — PRESERVE
+
+`RECOVERED_COURIER_CUSTODY_CONFIRMED` is retained as a protective branch. Source-level reachability inference (INF): positive Handover and revocation are mutually constrained through normal service paths, so its triggering combination does not appear reachable there. This is not proof that the branch is useless. Do not delete it.
+
+### WP-01A reconciliation disposition
+
+The corrected writer inventory, hypothesis set P1/P2/P2b/P3/P4/P5, LOG-848 omissions and source conformance of the decisions above are recorded in the LOG-858 sections of `LOGISTICS_ARCHITECTURE.md` and `LOGISTICS_IMPLEMENTATION_STATUS.md`. All six concurrency claims remain HYPOTHESIS; no deadlock was reproduced. LOG-855 and LOG-856 are not reopened.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work. WP-02 execution remains blocked until the owner explicitly approves the exact smallest test/SQL scope.
+
+
+## Current decision disposition register — 2026-12-03, updated 2026-12-05 (LOG-858)
 
 **Purpose:** This register consolidates the latest owner decisions and active blockers for implementation/Cloud handoff. It supersedes earlier interim status statements in historical entries where a later owner decision or evidence record explicitly closed the question. Historical entries are retained as provenance and must not be read as the current disposition.
 
@@ -2860,6 +2932,12 @@ These boundaries distinguish package placement from launch scope. A capability m
 | CI/test execution | Manual-only CI; no test/CI dispatch without explicit owner approval; focused tests only for changed files/behaviors; Full Suite separately approved. | LOG-857 |
 | Pricing ownership | Logistics calculates the delivery-fee quote; PinMarket Checkout/Orders collects it. Exact input/quote contract remains open. | Owner-approved architecture reconciliation at end of this log |
 | Navigation | Use external map/navigation applications; do not build a custom road-routing or turn-by-turn engine in Logistics. | Owner-approved architecture reconciliation at end of this log |
+| T12 Store Handover / Non-handover evidence | Non-handover is an independent immutable physical assertion, recordable after revocation, exactly bound to Store/VendorOrder/Authorization generation/Shipment/PickupAttempt/Courier; mutually exclusive with positive Handover for the same PickupAttempt; full-request replay. Stores owns; Logistics validates binding. | LOG-858 |
+| T13 late sibling revocation (architecture direction) | Locked siblings keep the LOG-855 path; late events need a new authorized, audited, exact-generation-bound Operations action; never reopen a closed Assignment/Mission; fail closed. | LOG-858 |
+| Handoff initiation replay | Identity = Shipment + initiating actor + receiving Assignment + key; conflicts fail; exact replay returns the original result. | LOG-858 |
+| REVIEW_REQUIRED persistence | Durable only when paired with an auditable OP-18 Operations Case; until then fail closed and keep the recognized Custody holder. | LOG-858 |
+| Recovery custody branch | Keep `RECOVERED_COURIER_CUSTODY_CONFIRMED` as a protective branch. | LOG-858 |
+| Canonical repository | `reza-7367/LOGISTICS` / `main`; the previous repository is historical provenance. | LOG-858 |
 | Support placement | Support belongs inside Logistics, not a separate Django app. OP-31 Support workflow implementation remains deferred. | Owner-approved architecture reconciliation at end of this log |
 | Notifications | PinMarket-wide shared Notification owns channels/providers/receipts/retry; Logistics owns business notification intent and must not add a parallel sender. | LOG-786 and owner-approved architecture reconciliation |
 
@@ -2871,6 +2949,10 @@ These boundaries distinguish package placement from launch scope. A capability m
 | DeliveryProof | LOG-784 logical proof/Recipient/Courier/Custody semantics | Verified-phone/OTP source, delegate grant source, challenge service, DeliveryProof model/service, proof audit and Orders shipped→completed guard. |
 | Accounts ↔ Logistics Membership | LOG-843 lifecycle semantics | Atomic deactivation+suspension, no automatic reactivation, explicit reactivation command, A0-M lock protocol and concurrency proof. |
 | OP-18 Custody reconciliation | Policy, retention/hold, deletion cutoff and evidence read policy | Case/Resolution/Evidence/private asset model, command authority, permission wiring, per-read audit, separation of duties, deferred DB invariants, signed-command/key/replay/Runtime role design, worker recovery and adversarial PostgreSQL qualification. |
+| T12 evidence contract | LOG-858 contract | Cross-table mutual-exclusion mechanism (physical design, bypass paths); validation of Shipment/PickupAttempt/Courier references. Not implemented as a whole. |
+| T13 late sibling revocation | LOG-858 direction | Late-event Operations action, event-specific audit, prior-audit relation (physical-design dependency), evidence-snapshot sufficiency. Not implemented. |
+| Handoff initiation replay | LOG-858 rule | Current source does not compare the receiving Assignment on replay. |
+| REVIEW_REQUIRED | LOG-858 rule under OP-18 | No Case capability; one low-level branch can save REVIEW_REQUIRED without a Case. |
 | Courier eligibility | Accepted-assignment requirement for handoff receiver | Authoritative Courier identity/admission/active-status/vehicle/availability/capacity sources and configured provider. |
 | Delivery pricing | Logistics owns quote calculation; Checkout collects | Pricing inputs, formula/rules, quote identity/version, idempotency, expiry, snapshot pinning, recalculation and compatibility contract. |
 | Support | Internal Logistics placement | OP-31 workflow remains deferred; no implementation authorization. |
@@ -2886,8 +2968,11 @@ These boundaries distinguish package placement from launch scope. A capability m
 
 ### 4. Active internal technical gates
 
-- Consolidated per-writer wait-for graph across Accounts, Orders, Stores and Logistics, including FK KEY SHARE, unique-index waits and trigger-acquired locks.
+- Per-writer wait-for graph: WP-01 report and WP-01A Addendum delivered and architect-reviewed (LOG-858). Still open: a complete canonical lock order and runtime qualification of FK KEY SHARE, unique-index and trigger-acquired lock edges.
 - Recovery A0-U/A0-M/A0-I and E2/E3 order; Courier attestation A0-U/A0-I and exact Inbox event/replay serialization.
+- LOG-848 omissions: Courier receipt replay E3/E2 ordering; Offer issuance and acceptance ordering.
+- Concurrency hypotheses P1, P2, P2b, P3, P4, P5 (LOG-858): unvalidated; runtime evidence requires an explicitly approved scope.
+- Physical design for the LOG-858 T12 invariant and T13 late-event audit lineage.
 - Handoff joined-lock SQL/phase order; explicit PK ordering for Mission-creation Shipment locks.
 - Minimal adversarial two-connection matrix and positive/negative trigger-behavior qualification.
 - OP-18 deferred PostgreSQL final-state constraints, unified Custody/Transfer lineage, protected command write sets, key/replay/Runtime role lifecycle, private evidence worker and backup/restore.
@@ -2916,6 +3001,7 @@ These boundaries distinguish package placement from launch scope. A capability m
 - LOG-835's then-unapproved Evidence read recommendation is superseded by the owner-approved Evidence access policy and LOG-836. Implementation remains open.
 - Earlier LOG-856 statements that local PostgreSQL catalog and Orders SQL capture were not run are superseded by LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md and the merged PR #3 evidence.
 - LOG-855 full-manifest implementation and LOG-856 Orders lock-target correction are closed; do not repeat those audits absent contradictory evidence.
+- Statements that WP-01 is pending, unreviewed or ready to start are superseded by LOG-858: the WP-01 report and WP-01A Addendum were submitted and architect-reviewed.
 
 ### 7. Cloud-agent execution rule
 

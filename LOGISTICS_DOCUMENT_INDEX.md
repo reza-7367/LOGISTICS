@@ -1,6 +1,6 @@
 # Logistics Documentation Index
 
-**Repository:** reza-bagheri66/LOGISTICS  
+**Repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance)  
 **Branch:** main  
 **Purpose:** single entry point for all Logistics architecture, owner decisions, implementation evidence, supporting specifications and Cloud handoff instructions.
 
