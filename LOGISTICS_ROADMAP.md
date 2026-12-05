@@ -2,7 +2,8 @@
 
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
-**مخزن:** reza-bagheri66/LOGISTICS — شاخه مرجع main  
+**مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
+**آخرین checkpoint مستنداتی:** LOG-858 (2026-12-05) — فقط تطبیق مستندات؛ بدون کد، تست، SQL یا CI.  
 **آخرین checkpoint مهندسی:** LOG-857 (2026-12-03). LOG-855 full-manifest lock protocol و LOG-856 Orders lock-target correction پیاده‌سازی، ادغام و روی revisionهای مشخص qualification شده‌اند. کاتالوگ دیتابیس توسعه PostgreSQL 18.6/PostGIS 3.6.2 و SQL واقعی Orders نیز بررسی شده‌اند.  
 **کار باز:** Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ FK KEY SHARE، unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. OP-18 هنوز unimplemented/unqualified است.  
 **وضعیت Gate:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کارهای gated؛ V1 کامل یا Production-ready نیست.
@@ -53,7 +54,7 @@ Gateها ترتیب منطقی پذیرش‌اند، نه قفل سراسری. �
 
 **هدف:** تصویر دقیق و بدون تناقض از پیاده‌سازی، شواهد و شکاف‌ها.
 
-- [x] تثبیت مخزن/شاخه مرجع: `reza-bagheri66/LOGISTICS / main`.
+- [x] تثبیت مخزن/شاخه مرجع: `reza-7367/LOGISTICS / main` (به‌روزرسانی LOG-858؛ مخزن پیشین: `reza-bagheri66/LOGISTICS`).
 - [x] تثبیت محدوده V1 و مرز مالکیت Orders، Stores، Accounts، Geo و Logistics.
 - [x] تعیین Decision Log و Roadmap به‌عنوان مراجع جاری؛ Sessionهای قدیمی صرفاً provenance هستند.
 - [x] اصلاح نگاشت OPها و جلوگیری از نسبت‌دادن اشتباه تست به سناریو (LOG-772).
@@ -118,7 +119,7 @@ Gateها ترتیب منطقی پذیرش‌اند، نه قفل سراسری. �
 
 ## 4. ترتیب اجرایی فعلی — LOG-857
 
-1. ادامه ممیزی read-only و ساخت wait-for graph کامل per-writer در Accounts، Orders، Stores و Logistics.
+1. گزارش WP-01 و Addendum WP-01A (read-only) تحویل و توسط معمار بررسی شده‌اند و در LOG-858 تطبیق داده شده‌اند؛ qualification runtime آن‌ها هنوز باز است.
 2. بستن توصیف دقیق Recovery: A0-U، A0-M، A0-I و ترتیب E2/E3.
 3. بستن توصیف دقیق Courier reconciliation attestation: A0-U/A0-I و قفل‌کردن مجموعه دقیق Inbox event/replay پیش از قفل‌های دامنه.
 4. qualification SQL و phase order برای Handoff joined-lock scopes؛ تعیین ترتیب صریح PK برای Shipment locks در Mission creation.
@@ -136,14 +137,14 @@ Gateها ترتیب منطقی پذیرش‌اند، نه قفل سراسری. �
 **Status: DONE.** Baseline ثبت شد؛ اسناد مرجع و سیاست manual-only CI هماهنگ شدند؛ تاریخچه‌های تکمیل‌شده آرشیو شدند؛ Current Decision Disposition Register، source inventory و LOGISTICS_CLOUD_HANDOFF.md ثبت شده‌اند. Cloud باید از اسناد Canonical فعلی شروع کند و این ممیزی‌ها را تکرار نکند.
 
 ### WP-01 — Consolidated per-writer wait-for graph
-**Status: READY NOW / READ-ONLY.**
+**Status: REPORT + WP-01A ADDENDUM DELIVERED AND ARCHITECT-REVIEWED / READ-ONLY (LOG-858).** Canonical lock order فقط به‌صورت جزئی قابل استخراج است؛ P1/P2/P2b/P3/P4/P5 فرضیه‌اند و هیچ deadlock بازتولید نشده است. متن scope زیر سابقه بسته است و دستور اجرای دوباره نیست.
 - Scope: Accounts, Orders, Stores, Logistics; تمام transaction roots و writers؛ explicit row locks، joined SELECT FOR UPDATE targets، FK KEY SHARE، unique/partial-unique waits، trigger locks، commit-time deferred checks و transaction boundaries.
 - Required outputs: یک graph واحد با هر writer، root/phase order، row set، source owner، implicit waits، cross-domain edges و unresolved conflicts؛ جداکردن source facts از SQL/catalog proof و deadlock reproduction.
 - Known inputs: LOG-855/856 completed evidence؛ Recovery/Courier A0-I؛ E2/E3؛ Handoff joined-lock scopes؛ Mission Shipment PK ordering.
 - Restrictions: هیچ کد، migration، SQL execution، DML، test یا CI. Catalog capture و Orders SQL qualification تکمیل‌شده را تکرار نکن.
 
 ### WP-02 — PostgreSQL lock/trigger qualification and adversarial matrix
-**Status: BLOCKED UNTIL WP-01 + EXPLICIT OWNER TEST APPROVAL.**
+**Status: BLOCKED UNTIL THE OWNER EXPLICITLY APPROVES THE EXACT SMALLEST TEST/SQL SCOPE.**
 - Scope: exact generated SQL/lock targets، FK/unique-index/trigger wait edges، deferred constraint matrix، two-connection T1–T13 adversarial cases و positive/negative trigger behavior.
 - Acceptance: هر سناریو باید writerها، connection order، barrier، expected block/commit/rollback، invariant و evidence output مشخص داشته باشد.
 - No tests/SQL concurrency run until the exact smallest scope and purpose are presented to the owner and explicitly approved. Physical Design Freeze remains NO.
@@ -228,7 +229,7 @@ Gateها ترتیب منطقی پذیرش‌اند، نه قفل سراسری. �
 
 ### Cloud execution order and gate rules
 
-1. Start with WP-01 only: read-only per-writer lock graph and gap reconciliation.
+1. WP-01/WP-01A are delivered and reviewed; do not repeat them absent contradictory evidence. No further Work Package starts automatically.
 2. WP-02 may produce a test specification after WP-01; execution requires exact owner approval.
 3. WP-03/WP-04/WP-05 are gated by the accepted lock graph, Physical Design Freeze where applicable, and explicit Implementation Authorization.
 4. WP-06/WP-07/WP-09/WP-13 wait for named Identity/OTP/Notification/Geo/Courier source artifacts; do not simulate them.
@@ -1535,3 +1536,14 @@ Do not repeat LOG-855 full-manifest remediation, live local catalog capture, or 
 - Continue the read-only per-writer wait-for graph from LOG-856/LOG-857. Prioritize Recovery A0-U/A0-M/A0-I, Courier attestation A0-U/A0-I, Recovery E2/E3 order, Handoff joined lock SQL/phase order, Mission creation PK ordering, FK KEY SHARE and unique-index waits, and the 13-scenario adversarial matrix.
 - Do not repeat the completed local PostgreSQL catalog capture or Orders CANCELLED/SHIPPED SQL qualification. Do not run CI, SQL concurrency tests or Full Suite without explicit owner approval.
 - No implementation or physical-design authorization is granted by this roadmap entry. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work.
+
+
+## LOG-858 — تطبیق مستندات WP-01A (2026-12-05)
+
+- **ماهیت:** فقط documentation reconciliation روی baseline `53ee352320f37653d9c60be1615a21e6f59d5a7a`. هیچ کد، schema، تست، SQL، دستور Django یا CI تغییر یا اجرا نشد.
+- **تصمیم‌ها:** T12 (OWNER-APPROVED)، جهت معماری T13، قواعد Handoff replay و REVIEW_REQUIRED در Decision Log ثبت شدند. هیچ‌یک پیاده‌سازی‌شده اعلام نمی‌شود.
+- **وابستگی‌های طراحی فیزیکی:** مکانیزم mutual exclusion بین Handover و Non-handover و bypass pathها؛ مسیر و audit lineage رویداد دیرهنگام T13؛ OP-18 Case/Resolution.
+- **WP-02:** مسدود تا تأیید صریح مالک برای کوچک‌ترین scope دقیق تست/SQL. LOG-858 این تأیید نیست.
+- **WP-03/WP-04:** همچنان gated؛ LOG-855 و LOG-856 دوباره باز نمی‌شوند.
+- **گام پیشنهادی بعدی (نیازمند دستور معمار):** فقط تهیه پیشنهاد scope حداقلی WP-02 (specification)، بدون اجرا.
+- **Gateها:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کد/Schema gated.

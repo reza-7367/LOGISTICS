@@ -1,15 +1,15 @@
 # PinMarket Logistics — Cloud Coding Agent Handoff
 
-**Canonical repository:** reza-bagheri66/LOGISTICS  
+**Canonical repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance only)  
 **Canonical branch:** main  
 **Scope:** Logistics only, with read-only inspection of shared-domain source where needed to understand ownership and lock interactions.  
-**Baseline before this handoff document:** 375e69e9919462801455e7fc388f61ec0642c783. At task start, record the actual current main HEAD; do not assume the baseline remains HEAD after this document is merged.
+**Baseline of the current update (LOG-858):** 53ee352320f37653d9c60be1615a21e6f59d5a7a. At task start, record the actual current main HEAD; do not assume the baseline remains HEAD after this document is merged. If an instruction names a baseline and main differs, stop and report.
 
 ## 1. Mission
 
 Act as the implementation engineer under the repository owner's decisions and the architecture/Work Package plan. Do not redesign approved boundaries, reopen closed decisions, infer external contracts, or claim capabilities are complete without acceptance evidence.
 
-The active task is WP-01 only: produce a complete, read-only per-writer wait-for graph across Accounts, Orders, Stores and Logistics. Do not begin implementation or WP-02.
+The active task is LOG-858: documentation-only reconciliation of the WP-01A Addendum and recording of the approved dispositions, delivered as one PR for architect review. The WP-01 report and WP-01A Addendum have been submitted and architect-reviewed. After the LOG-858 PR, stop: no implementation, WP-02 or other Work Package is authorized.
 
 ## 2. Required reading order
 
@@ -33,7 +33,7 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 
 ## 3. Repository and scope constraints
 
-- Work only in reza-bagheri66/LOGISTICS. Do not switch to pinmarket-product/Catalog or another repository.
+- Work only in reza-7367/LOGISTICS. Do not switch to pinmarket-product/Catalog or another repository.
 - Logistics is one Django app and a modular monolith. Internal capabilities are packages inside logistics/, not separate Django apps.
 - Orders owns Order, VendorOrder, commercial status, Fulfillment Authorization and its Outbox.
 - Stores owns Store, Product/stock, readiness, Store Courier nomination, Store handover, return receipt and inspection.
@@ -61,38 +61,19 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 
 ## 5. Current verified work — do not repeat
 
+- WP-01 (LOG-857 read-only lock graph) and the WP-01A corrections are delivered and architect-reviewed; reconciled findings are in the LOG-858 sections of the Architecture and Implementation Status. P1/P2/P2b/P3/P4/P5 remain hypotheses.
+- LOG-858 approved dispositions (T12, T13 direction, Handoff replay, REVIEW_REQUIRED) are in the Decision Log; none is implemented.
 - LOG-855 full-manifest Shipment-first locking is implemented, merged and CI-qualified. Preserve the existing full-manifest locking and already-locked closure helper.
 - LOG-856 Orders CANCELLED/SHIPPED lock-target hardening is merged and regression-qualified on its exact tested revision.
 - Local PostgreSQL 18.6/PostGIS 3.6.2 catalog capture and exact Orders SQL/lock-target qualification are complete for the inspected development database/source revision.
 - Do not repeat the completed catalog capture or Orders CANCELLED/SHIPPED SQL compilation absent contradictory evidence.
 - The last historical successful CI runs do not establish that the current main HEAD was tested. Always record the exact tested commit and run ID.
 
-## 6. WP-01 task — read-only per-writer wait-for graph
+## 6. Current task — LOG-858 documentation reconciliation
 
-### Inspect
+Scope: update only the existing root canonical documents (Decision Log, Architecture, Implementation Status, Roadmap, this handoff, AGENTS.md) and correct operational repository identity references in root control documents. Preserve historical provenance. Do not repeat WP-01, WP-01A, LOG-855 or LOG-856.
 
-For every relevant writer/transaction root across Accounts, Orders, Stores and Logistics, identify:
-
-- command/service entry point and authenticated actor;
-- transaction.atomic boundary and nested transaction/savepoint behavior;
-- exact rows and tables acquired in each phase;
-- explicit select_for_update / FOR UPDATE scope, including joined targets and ordering;
-- implicit FK KEY SHARE waits, unique/partial-unique index waits and deferred constraint checks;
-- trigger-acquired locks and their row/table order;
-- cross-domain source-owned reads and locking read ports;
-- append-only event/audit writes and transaction commit boundaries;
-- retries, leases, replay tokens and idempotency state;
-- every possible wait-for edge and the writer pair that can create it.
-
-### Mandatory WP-01 focus areas
-
-1. Recovery: A0-U, A0-M, A0-I, complete Inbox candidate/event set, exact Orders Authorization read-port locking, and the E2/E3 phase inversion.
-2. Courier reconciliation attestation: A0-U/A0-I, pre-discovery and locking of the exact revoked Inbox event/replay set, and removal of any late non-locking Inbox existence probe as an authority check.
-3. Handoff: joined select_for_update lock targets, exact FOR UPDATE OF scope, assertion/Transfer lineage and phase ordering.
-4. Mission creation: explicit ascending-PK order for all Shipment locks.
-5. Orders/Stores interactions: preserve the LOG-856 narrow CANCELLED/SHIPPED lock targets; inspect only other relevant writers and cross-domain edges.
-6. Implicit waits: FK KEY SHARE, unique-index/partial-unique waits, trigger locks and deferred commit-time constraints.
-7. Accounts Membership: User→Membership A0-M lock order and lifecycle integration as an identified dependency; do not implement it in WP-01.
+Open technical gates carried forward: Recovery A0-U/A0-M/A0-I and E2/E3; Courier attestation A0-U/A0-I; LOG-848 omissions (receipt replay E3/E2, Offer issuance/acceptance ordering); Handoff joined-lock SQL/phase order and replay identity; Mission Shipment PK ordering; P1–P5 runtime qualification; trigger behavior; three non-Logistics unvalidated constraints; T12 mutual-exclusion physical design; T13 late-event path and audit lineage; OP-18.
 
 ### Do not do
 
@@ -104,20 +85,9 @@ For every relevant writer/transaction root across Accounts, Orders, Stores and L
 - Do not assert a deadlock or actual wait was reproduced unless an authorized two-connection execution proves it.
 - Do not treat source ordering, generated SQL, live catalog facts, executed tests and reproduced waits as interchangeable evidence.
 
-## 7. Required WP-01 deliverables
+## 7. Required LOG-858 deliverables
 
-Return a concise but complete report containing:
-
-1. **Writer inventory:** each writer, owning domain, entry point and transaction root.
-2. **Per-writer phase table:** ordered phases, rows/tables, lock modes, explicit/implicit acquisition, source owner and evidence type.
-3. **Wait-for graph:** directed wait edges, cycles or potential cycles, root causes, and whether each edge is source-inferred, SQL-confirmed, catalog-confirmed or runtime-reproduced.
-4. **Canonical lock order proposal:** one deterministic order, including all cross-domain and implicit lock effects; label any unqualified assumption.
-5. **Open gaps:** A0-U/A0-M/A0-I, E2/E3, Handoff SQL/phase order, Mission PK ordering, FK/unique/trigger waits and the three non-Logistics unvalidated constraints.
-6. **Adversarial test specification:** minimal two-connection scenarios with writers, barriers, expected block/commit/rollback, invariant and evidence capture. Specification only; do not execute.
-7. **External owner dependencies:** identify exact missing source contract or owner input without inventing a substitute.
-8. **Files changed:** none. State explicitly that WP-01 is read-only and no tests/CI/SQL were run.
-
-Update only the relevant canonical documentation after producing the graph. Do not create a parallel roadmap, decision log or architecture file. If documentation changes are needed, use one focused branch/PR for WP-01 and wait for owner review.
+One focused documentation PR against main, not merged by the implementer, and the final report in section 10.
 
 ## 8. Test and CI policy
 
@@ -132,26 +102,26 @@ This policy is binding:
 
 ## 9. Git workflow and stopping point
 
-- Record the actual main HEAD at task start.
-- Use a dedicated branch, recommended name: cloud/wp-01-lock-graph.
+- Record the actual main HEAD at task start and verify it against the instructed baseline.
+- Branch for this task: cloud/log-858-wp01a-reconciliation.
 - Do not push directly to main or merge your own PR.
-- Keep the PR limited to WP-01 documentation/evidence.
+- Keep the PR documentation-only.
 - Do not begin WP-02, implementation, SQL qualification or another Work Package.
-- After WP-01 is complete, stop and wait for the owner/architect to review the graph and authorize the next step.
+- After opening the PR, stop and wait for architect review.
 
 ## 10. Required final report format
 
 - Baseline HEAD:
-- Writers inspected:
-- Confirmed source facts:
-- SQL/catalog/runtime evidence available:
-- Wait-for edges and cycles:
-- Proposed global lock order:
-- Open owner/external dependencies:
-- Adversarial scenarios specified (not executed):
+- Branch name:
+- PR number and URL:
 - Files changed:
-- Tests/CI/SQL executed: NONE
-- Remaining gates:
-- Recommended next bounded Work Package:
+- Decisions recorded:
+- WP-01A findings reconciled:
+- Old repository references corrected / historical references retained:
+- Tests/SQL/Django/CI executed: NONE
+- Physical Design Freeze: NO
+- Implementation Authorization: NO-GO
+- Remaining technical gates:
+- Recommended next bounded stage:
 
-**Global gate at handoff:** Physical Design Freeze = NO. Implementation Authorization = NO-GO for gated work. This handoff grants no additional authorization.
+**Global gate at handoff:** Physical Design Freeze = NO. Implementation Authorization = NO-GO for gated code/schema work. This handoff grants no additional authorization.

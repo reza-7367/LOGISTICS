@@ -1,3 +1,5 @@
+> **LOG-858 reconciliation — 2026-12-05:** the architect-reviewed WP-01 report and WP-01A Addendum are reconciled in the LOG-858 section at the end of this document; where it differs from the LOG-857 writer summary, LOG-858 is current. Documentation only; Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
+>
 > **CURRENT STATE — 2026-12-03 / LOG-857:** LOG-855 full-manifest Shipment-first locking and LOG-856 Orders CANCELLED/SHIPPED lock-target hardening are implemented, merged and qualified on their exact tested revisions. Local PostgreSQL 18.6/PostGIS 3.6.2 catalog and exact Orders SQL evidence are complete for the inspected development database. LOG-857 is a read-only source reconciliation: Recovery A0-U/A0-M/A0-I, Courier attestation A0-U/A0-I, Recovery E2/E3, ManifestRevision C1R, Handoff joined-lock SQL/phase order, Mission Shipment PK ordering, FK KEY SHARE/unique-index/trigger waits and adversarial T1–T13 remain to be closed. No tests, SQL capture, DML or workflow execution were performed for LOG-857. CI is manual-only and owner-controlled. Physical Design Freeze = NO; Implementation Authorization = NO-GO. See LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md and the LOG-857 section below.
 > **LOG-822 architecture governance:** REVIEW_REQUIRED currently has no qualified authorized entry command; one conflict branch rolls back its own status write, while direct model status updates can create an unpaired review state. Require atomic Case + status command and deferred pairing constraint. Existing MediaAsset workflow is catalog-only; separate private evidence streaming/access-audit capability is required. No implementation authorization.
 > **LOG-819 architecture governance:** Field inspection authority is owner-approved without adding a role: physically present active `DISPATCH_SUPERVISOR` or `LOGISTICS_ADMIN`, authenticated self-attribution, inspector/time provenance, and strict opener/evidence-recorder versus resolver separation. No qualified inspector means fail closed and leave the case unresolved. Existing role membership does not currently imply OP-18 permissions; dedicated least-privilege permissions must be wired. The current transfer model remains normal-handoff-only and must not be bypassed. This is not Physical Design Freeze or implementation authorization.
@@ -3369,3 +3371,90 @@ The binding policies remain LOG-733 (strict pre-acceptance destination projectio
 Current source gaps are recorded in LOGISTICS_IMPLEMENTATION_STATUS.md: no structured preview-safe destination snapshot; no verified-phone/OTP or delegate-grant source; no DeliveryProof model/service or Orders completion guard; no atomic Accounts→Membership deactivation lifecycle/A0-M lock protocol; no OP-18 Case/Resolution/PrivateEvidenceAsset, case-scoped read authorization or per-access audit. Existing MediaAsset remains a catalog/store rights-reviewed derivative pipeline and must not be repurposed as OP-18 evidence.
 
 Do not infer that existing active-user checks, append-only domain evidence or private filesystem storage satisfy these missing controls. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work.
+
+
+---
+
+## LOG-858 — WP-01A reconciliation of the lock graph and evidence contracts (2026-12-05)
+
+**Documentation only.** Source baseline `53ee352320f37653d9c60be1615a21e6f59d5a7a`. This section corrects and extends the LOG-857 summary above; it does not replace the LOG-855/LOG-856 records and does not reproduce the full WP-01 report. Evidence labels are not interchangeable: **SRC** source inspection; **DOC** recorded documentation; **INF** inference from source or database semantics; **RUN** executed runtime evidence; **OPEN** unresolved; **HYPOTHESIS** unvalidated concurrency claim. SRC is not generated SQL, catalog evidence, runtime proof or a reproduced deadlock. No new RUN evidence exists for anything below.
+
+### Corrections to the LOG-857 summary (SRC)
+
+- **Writer table coverage:** the LOG-857 table is not exhaustive. It omits Offer issuance/acceptance, Assignment closure, Inbox receipt, the Outbox claim/dispatcher writers, Stores configuration writers and multi-order checkout cancellation.
+- **Inbox consumer:** "Inbox event → exact Orders Authorization → Shipment → Mission → Offer → Assignment → PickupAttempt" describes the **revocation** path. The activation path is Inbox event → exact Authorization → Shipment **INSERT**, with no Shipment `FOR UPDATE`.
+- **Shipment-first scope:** Shipment-first applies to Assignment closure, Pickup (arrival/receipt/attestation), Handoff and Offer issuance/acceptance. It is not global: the consumer takes Inbox → Authorization before Shipment, and Recovery takes the complete Inbox set (PK order) before the Shipment-first aggregate.
+- **Outbox/dispatcher:** the Outbox claim is its own transaction (Outbox rows, skip-locked). The dispatch transaction reads the Outbox row without locking, performs Inbox receipt and processing, and locks the Outbox row **last** to mark it published.
+- **Canonical order:** only a partial order is derivable: Order → VendorOrder → Store → Authorization; Store → Product (PK); Inbox → Authorization → Shipment; Shipment (PK) → Mission → Offer → Assignment → PickupAttempt; Shipment → Handoff; Outbox last on dispatch. The relative position of User, Membership, Product versus Authorization, E2/E3 and ManifestRevision in one global order is OPEN.
+
+### Writer inventory additions
+
+"Caller found" means a non-test caller exists in source. It is neither runtime execution evidence nor proof of production reachability.
+
+| Writer | Source write path (SRC) | Non-test caller found (SRC) |
+|---|---|---|
+| Cart synchronization (`cart.Cart._persist`) | Atomic: get/create DB cart, delete its items, `bulk_create` CartItems in session-cart order; CartItem has a Product FK | Cart add/update/remove views; payment views removing cart lines |
+| Cart merge on login/registration (`merge_carts_on_login`) | Merges session and DB cart | Accounts login/registration views |
+| Accounts user creation and login | Registration, user-creation helper, `make_superuser` command, Django `last_login` update | HTTP and management command |
+| Standard Django Admin writes | User and Membership administration; Product (including its Store field), Store and Category changes; superuser deletes | Admin |
+
+Writers with **no non-test caller found** at this baseline: Store Handover, Store Non-handover, Store return receipt, Store return inspection, Mission creation with manifest, Assignment closure, Courier arrival, Courier receipt, Courier reconciliation attestation, Handoff initiation, Handoff assertion/completion and Operations Recovery. Their source writer exists; reachability is not claimed.
+
+### Concurrency hypotheses (all HYPOTHESIS; none reproduced)
+
+| ID | Claim under test | Boundary of the claim |
+|---|---|---|
+| P1 | Store return inspection's `select_for_update().select_related(...)` without `of=` may lock Store/VendorOrder without the Order prefix and invert against Order → VendorOrder → Store writers | Source path exists; no non-test caller found; generated SQL not captured |
+| P2 | Checkout deferred FK checks, in session-cart Store order, against multi-Store payment finalization | Only **Store↔Store** remains against `finalize_payment`; the earlier Product↔Store / Product↔Product variants against payment are withdrawn. Depends on deferred-check ordering inside one commit (INF) and one multi-row lock statement; Orders/Stores FK deferrability is INF |
+| P2b | Paid multi-order cancellation restock (locks Products without a Store lock) versus checkout inserting references to the same Products in another order | Product↔Product; runtime behavior unvalidated |
+| P3 | Mission creation locks Shipments in model default order (`created_at`, `pk`) rather than PK order | No non-test caller found |
+| P4 | Multi-order checkout cancellation does not revalidate paid state under lock, and accumulates Product locks across orders without a global order | Source revalidation gap; the resulting interleaving is unvalidated |
+| P5 | Cart synchronization FK locks on Products, acquired in cart order, versus writers locking Products `FOR UPDATE` in PK order | Source fact: delete and bulk-create in cart order; CartItem has a Product FK. Lock interaction unvalidated |
+
+`FOR UPDATE` conflicting with FK `FOR KEY SHARE` follows PostgreSQL documented lock semantics; whether any listed schedule occurs here needs the exact relevant runtime evidence.
+
+### LOG-848 omissions made explicit (OPEN)
+
+- **Courier receipt replay E3/E2:** the receipt replay path locks Courier-side evidence (E3) before the exact Store Handover (E2).
+- **Offer acceptance:** acquisition runs C2 (Offer) → D (Assignment) → C2 (competing Offers).
+- **Offer issuance:** ordering is only partially covered; ManifestRevision is not locked and the replay read is unlocked.
+
+Listing these does not close them.
+
+### T12 — evidence contract versus source (policy: LOG-858, OWNER-APPROVED)
+
+Non-handover states a physical fact about one PickupAttempt. It is independent of commercial Authorization/Order state: revocation, unpaid order, non-processing VendorOrder, inactive Store or non-READY readiness do not block it, while it stays bound to the exact original Authorization generation. A later generation is never substituted.
+
+| Aspect | Current source (SRC) | Conformance |
+|---|---|---|
+| Lock prefix | Handover and Non-handover both lock Order → VendorOrder → Store → exact Authorization | Existing |
+| Independence from commercial state | Non-handover service and model `save()` require none of those conditions; positive Handover requires them | Matches |
+| Actor | Active Store membership in any of the three roles | Present; no narrower role decision is recorded here |
+| Binding | Store/VendorOrder/Authorization match is validated; Shipment, PickupAttempt and Courier references are free strings not validated against Logistics at write time; Recovery looks evidence up by exact Store, Authorization, Shipment, PickupAttempt and Courier values | Partial |
+| Reason and replay | Mandatory reason (≤1000); Non-handover replay compares Authorization, three references, actor and reason within the Store key scope | Matches for the assertion itself |
+| Mutual exclusion | Each writer checks only its own table; unique constraints are per table. While Authorization is ACTIVE both can be recorded, in either order; after revocation only Non-handover can. Courier receipt does not check for Non-handover; closure and Recovery fail closed on the evidence they check | **Invariant required; NOT enforced** |
+
+No physical mechanism for the invariant is selected. A common serialized write protocol, database enforcement and bypass-path analysis (model `save()`, bulk operations, Admin, raw SQL) are physical-design work.
+
+### T13 — locked siblings versus late events (direction: LOG-858)
+
+- **Locked sibling:** an eligible sibling event inside Recovery's fixed, locked candidate set is resolved by the existing full-manifest path (SRC). Current resolution covers only sibling codes `REVOCATION_AFTER_ASSIGNMENT` / `REVOCATION_AFTER_PICKUP_ARRIVAL` after the two closing outcomes.
+- **Late event:** one arriving after Recovery commits is a distinct case requiring a new authorized, attributable, event-specific audited action bound to the exact source generation, manifest revision and prior evidence item; the closed Assignment/Mission are not reopened and Offer history is not rewritten. NOT IMPLEMENTED.
+- **Current behavior (SRC/INF):** after a closing Recovery, a late revocation for a sibling can be classified `REVOCATION_OFFER_ACCEPTANCE_UNCERTAIN` from the historical ACCEPTED Offer. That code is not proof of physical Custody and is not eligible for the current Recovery path, so the event stays unresolved. A sibling that commits between the candidate query and lock acquisition stays outside the locked set.
+- **Late events and Custody (architect review clarification, 2026-12-05):** existing Custody is preserved; a late event never releases, transfers or rewrites it. `CUSTODY_PRESERVED` alone does not prove that a late event tied to a prior Recovery is resolved. A late sibling from that Recovery's manifest must not become PROCESSED merely because ShipmentCustody exists; it needs an authorized Operations action (actor, reason) with an independent audit traceable to the prior Recovery, without reopening a closed Assignment/Mission or changing Offer history. If the relationship or required evidence cannot be proven, it stays unresolved (fail closed).
+- **Custody path versus that clarification (SRC):** the consumer's revocation path finishes any event that passes the earlier source checks as PROCESSED with result `CUSTODY_PRESERVED` when ShipmentCustody exists for the Shipment, without checking for a prior Recovery or manifest relationship. This does not conform for a late sibling (GAP, NOT IMPLEMENTED). The general path for other events is not to be changed without an impact analysis.
+- **Physical-design dependencies:** no prior-audit relation on `LogisticsOperationsRecoveryAudit`; the current evidence manifest records assignment, manifest revision, item positions, Shipment references and per-attempt Courier/Store evidence references, but no explicit Receipt/Custody facts or per-item source generation. Whether it is sufficient for T13 matching is OPEN.
+
+T9–T13 remain specifications only. LOG-858 defines the policy expectation for T12/T13 but selects no mechanism and runs no scenario.
+
+### Recovery custody branch (INF)
+
+`RECOVERED_COURIER_CUSTODY_CONFIRMED` needs a revocation event together with a positive Store Handover. A recorded Handover blocks authorization revocation and VendorOrder cancellation, the two service callers of revocation, and Handover requires an ACTIVE Authorization. The combination therefore does not appear reachable through normal service paths. This source-level inference does not show the branch is useless; it is preserved as protective.
+
+### Handoff replay and REVIEW_REQUIRED (rules: LOG-858)
+
+- **Replay identity:** Shipment, initiating actor, receiving Assignment, key. Current initiation replay compares only Shipment and initiator and returns before the receiver is resolved, so a different receiver is not rejected (gap). Returning the original result regardless of current Handoff status matches the rule. The authenticated, active actor Account check that precedes replay is a retained Identity/Security gate, not an operational-eligibility rejection (clarification 2026-12-05); after it, a match of actor, Shipment, receiving Assignment and key returns the original result, and changed Handoff status or Assignment eligibility does not make it a new operation. Assertion replay compares Handoff, kind, principal and digest.
+- **REVIEW_REQUIRED:** durable only with an auditable OP-18 Case. Current source (SRC): the conflicting-assertion branch saves the status then raises, so nothing persists; the predecessor-changed path raises without a state change; the completion mismatch branch can save REVIEW_REQUIRED without a Case (appears practically unreachable, INF) and does not conform. Until OP-18 exists, low-level paths must fail closed and keep the recognized Custody holder.
+- **Related OPEN observation (SRC/INF):** Assignment closure does not check for a PENDING Handoff and no cancel path exists, so a receiver's closure can leave a Handoff PENDING indefinitely.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work.

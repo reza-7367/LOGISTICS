@@ -48,7 +48,7 @@ For each batch, report:
 
 ## 6. Scope and ownership
 
-- The active project scope must be taken from the owner's latest instruction. For Logistics work, the canonical repository is reza-bagheri66/LOGISTICS, branch main, unless the owner explicitly selects another branch for a bounded task.
+- The active project scope must be taken from the owner's latest instruction. For Logistics work, the canonical repository is reza-7367/LOGISTICS, branch main, unless the owner explicitly selects another branch for a bounded task.
 - Orders owns commercial orders, status and fulfillment authorization.
 - Stores owns Store records, Store authority, readiness and Store handover evidence.
 - Accounts owns identity and login.
@@ -59,7 +59,7 @@ For each batch, report:
 
 ## 7. Logistics Cloud handoff
 
-For Cloud-agent work in this repository, also read LOGISTICS_CLOUD_HANDOFF.md. It defines the current WP-01 read-only task and does not override the owner's explicit approvals or the rules in this file.
+For Cloud-agent work in this repository, also read LOGISTICS_CLOUD_HANDOFF.md. It defines the current baseline, active task and restrictions and does not override the owner's explicit approvals or the rules in this file.
 
 ## 8. Current owner-controlled CI instruction
 

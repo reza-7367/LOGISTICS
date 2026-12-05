@@ -2,7 +2,7 @@
 
 **Status:** Owner-approved target structure for the bounded Logistics implementation  
 **Decision:** LOG-717  
-**Repository:** `reza-bagheri66/LOGISTICS` / `main`  
+**Repository:** `reza-7367/LOGISTICS` / `main`  
 **Django application boundary:** one app, `logistics`  
 **Latest implementation boundary — LOG-857:** no new Django app or internal package was introduced; LOG-855/LOG-856 changes remain within existing Logistics and Orders modules. The current lock-graph work does not authorize a structure change.
 

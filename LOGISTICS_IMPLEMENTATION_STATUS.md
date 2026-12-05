@@ -1,3 +1,5 @@
+> **CURRENT STATUS — 2026-12-05 / LOG-858:** documentation reconciliation only. T12, the T13 direction, Handoff replay and REVIEW_REQUIRED rules are approved policy and are NOT recorded as implemented; OP-18 remains unimplemented/unqualified. Source-confirmed gaps are listed in the LOG-858 section at the end. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
+>
 > **CURRENT STATUS — 2026-12-03 / LOG-857:** LOG-855 full-manifest Shipment-first locking and LOG-856 Orders lock-target hardening are implemented, merged and qualified on their exact tested revisions. Local PostgreSQL 18.6/PostGIS 3.6.2 catalog and exact Orders SQL qualification are complete for the inspected development database. Remaining: Recovery/Courier A0-I serialization, consolidated per-writer wait-for graph, FK KEY SHARE/unique-index/trigger wait edges, Handoff SQL/phase qualification, Mission creation PK ordering, adversarial two-connection matrix and trigger-behavior tests. OP-18 remains unimplemented/unqualified. CI is manual-only and owner-controlled; no test/CI run without explicit approval. Baseline HEAD before this documentation cleanup: 723c9178c2cf2f5902d7fb8e1511081edd6a8635; no test is claimed on that HEAD. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated work. See LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md and LOG-857 below.
 > **LOG-822 update (2026-12-03):** REVIEW_REQUIRED lacks a qualified Case-opening command; model and DB currently permit unpaired PENDING→REVIEW_REQUIRED, and one conflict branch rolls back its own status change. Require sole authorized Shipment-locked command creating Case + status atomically. Current Operations permission map lacks OP-18 keys. Existing MediaAsset pipeline is incompatible with Custody evidence; separate byte-preserving private stream/access-audit capability is required. Documentation-only source review; no code/tests changed/run.
 > **LOG-821 update (2026-12-03):** Proposed physical contract now specifies one source-discriminated Transfer ledger, exact-source XOR, distinct RESOLVED Handoff state, outcome-specific transfer count, deferred commit-time constraints and unified holder/Assignment lineage. Existing rows backfill NORMAL_HANDOFF. This remains design only; exact PostgreSQL trigger SQL, permission wiring and private evidence recovery/retention remain open. No code/migration/API/test changed or executed.
@@ -7,7 +9,7 @@
 # ممیزی وضعیت پیاده‌سازی و کارهای باقی‌مانده Logistics V1
 
 - تاریخ ممیزی: 2026-12-02
-- مخزن: `reza-bagheri66/LOGISTICS`
+- مخزن: `reza-7367/LOGISTICS` (مخزن مرجع جاری طبق LOG-858؛ ممیزی تاریخی این سرآیند روی `reza-bagheri66/LOGISTICS` ثبت شده بود)
 - شاخه: `main`
 - HEAD شاخه main در شروع مرحله LOG-785: `27ebe7cb19ab4fca483908edc6a27b000cf6ef60`؛ ممیزی source و مستندسازی انجام شد؛ هیچ کد، تست، migration یا CI تغییر نکرد.
 - مبنای کد/قرارداد LOG-770: `4149462cf0101021eac47fb6b54799d9f3e0044e`
@@ -157,7 +159,7 @@ V1 فقط وقتی «کامل» اعلام می‌شود که تمام موار�
 
 ## 8. قواعد ادامه کار
 
-- کار در مخزن `reza-bagheri66/LOGISTICS` و شاخه `main` ادامه می‌یابد، مگر آنکه برای یک برش نیاز به branch/PR مشخص باشد.
+- کار در مخزن `reza-7367/LOGISTICS` و شاخه `main` ادامه می‌یابد، مگر آنکه برای یک برش نیاز به branch/PR مشخص باشد.
 - Orders و Stores در همین مخزن و در مالکیت دامنه خودشان باقی می‌مانند؛ تغییر آن‌ها فقط برای قراردادهای موردنیاز و با حفظ مرز مالکیت انجام می‌شود.
 - Catalog، Accounting و Inventory به‌عنوان پروژه‌های مستقل یا خارج از محدوده Logistics وارد این ممیزی نمی‌شوند؛ اگر مرز مشترکی لازم باشد فقط قرارداد و مالکیت آن ثبت می‌شود.
 - برای تغییر کوچک، فقط تست‌های مرتبط اجرا می‌شود؛ Full Suite در نقاط پذیرش مناسب و نه برای هر تغییر جزئی اجرا خواهد شد.
@@ -1428,3 +1430,42 @@ logistics/pickup/services.py imports the private helper _lock_assignment_scope_f
 ### Cleanup disposition
 
 No source file was proven unused or safe to delete from this read-only inventory. No application code, model, migration, test or workflow was changed. No tests, Django checks, migration checks or CI were run. The next code-cleanup pass must use an explicit import/call-site and migration-reference proof before any deletion.
+
+
+## LOG-858 — Approved policy versus implemented behavior (2026-12-05)
+
+**Repository:** `reza-7367/LOGISTICS`, branch `main`. **Source baseline:** `53ee352320f37653d9c60be1615a21e6f59d5a7a`. Source inspection only; no code, schema or test change and no test, SQL, Django or CI execution.
+
+| Approved policy (LOG-858) | Source-confirmed behavior | Status |
+|---|---|---|
+| T12: Non-handover independent of commercial state, recordable after revocation | Existing Non-handover writer imposes no paid/processing/ACTIVE/active-Store/READY condition | Present in source; not newly qualified |
+| T12: exact binding | Store/VendorOrder/Authorization validated; Shipment/PickupAttempt/Courier references not validated at write time; Recovery matches evidence by exact values | PARTIAL |
+| T12: Handover and Non-handover mutually exclusive per PickupAttempt | Separate tables, per-table uniqueness, no cross-table check; Courier receipt does not check Non-handover | **GAP — not implemented**; mechanism not selected |
+| T12: full-request replay | Both Store writers compare their original request fields within the Store key scope | Present in source for each table; not cross-table |
+| T12 contract as a whole | — | **NOT IMPLEMENTED** |
+| T13: locked sibling resolution | Existing full-manifest path | Implemented (LOG-855/LOG-757 scope) |
+| T13: late sibling event resolution | No late-event action, no event-specific audit lineage, no prior-audit relation | **NOT IMPLEMENTED** |
+| T13: late sibling not PROCESSED merely because Custody exists (clarification 2026-12-05) | Consumer revocation path marks any event that passes the earlier source checks PROCESSED / `CUSTODY_PRESERVED` when ShipmentCustody exists, with no prior-Recovery or manifest check; it leaves Custody in place | **GAP — not implemented**; general path unchanged pending impact analysis |
+| Handoff replay requires an authenticated, active actor Account (security gate) | Actor check precedes replay | Present in source; not newly qualified |
+| Handoff replay identity includes receiving Assignment | Replay compares Shipment and initiator only | **GAP — not implemented** |
+| REVIEW_REQUIRED only with an OP-18 Case | No Case capability; completion mismatch branch can save the state without a Case | **NOT IMPLEMENTED** (OP-18) |
+| Preserve `RECOVERED_COURIER_CUSTODY_CONFIRMED` | Branch exists; normal-path reachability not evident (INF) | Retained |
+
+### Source-confirmed gaps
+
+1. Recovery lacks A0-U and exact Authorization A0-I and takes Operations Membership late (A0-M); Recovery takes E3 before E2 and re-locks evidence in the manifest builder.
+2. Courier reconciliation attestation lacks A0-U/A0-I and relies on a late non-locking Inbox existence check.
+3. LOG-848 omissions, still open: Courier receipt replay E3/E2 ordering; Offer acceptance C2→D→C2 ordering; Offer issuance leaves ManifestRevision unlocked and reads replay unlocked.
+4. Handoff joined lock scopes and phase order are unqualified; initiation replay omits the receiving Assignment.
+5. Mission creation does not lock Shipments in explicit PK order (P3).
+6. Multi-order checkout cancellation does not revalidate paid state under lock (P4).
+7. Store Handover/Non-handover cross-table exclusion is absent.
+8. `LogisticsOperationsRecoveryAudit` has no prior-audit relation. An existing audit is returned before actor/reason/membership checks and is not rechecked after locking (SRC).
+9. SRC/INF: Assignment closure before pickup leaves the Mission ASSIGNED, and a later revocation can reach `REVOCATION_ASSIGNMENT_MISSION_STATE_CONFLICT` with no current recovery path.
+10. INF: a non-revoked sibling with an open PickupAttempt can block full-manifest closure, because the Courier attestation requires that Shipment's revocation event.
+11. SRC/INF: a PENDING Handoff has no cancel path and can persist after the receiving Assignment closes.
+12. SRC: the `CUSTODY_PRESERVED` consumer path does not distinguish a late sibling of a prior Recovery, so it can mark such an event PROCESSED without the required Operations action and traceable audit. T12, T13 and OP-18 remain open at physical-design level.
+
+Concurrency items P1, P2, P2b, P3, P4 and P5 are classified in the LOG-858 section of `LOGISTICS_ARCHITECTURE.md`. Their concurrency outcomes are HYPOTHESIS; items 5 and 6 above are only the source facts. No deadlock has been reproduced.
+
+Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated code/schema work. No V1, Pilot or Production readiness claim.
