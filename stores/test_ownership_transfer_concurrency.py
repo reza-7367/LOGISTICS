@@ -1,23 +1,12 @@
-"""LOG-867: C1 two-connection test, first-Store registration vs ownership transfer.
+"""LOG-870: positive C1 two-connection remediation regression.
 
-Specification: LOGISTICS_ARCHITECTURE.md, LOG-865 S.1. Test-only; it changes no
-application behaviour. It is meant for a disposable PostgreSQL 18 database whose
-server runs with ``log_lock_waits=on`` and a long ``deadlock_timeout`` (the
-workflow ``c1-registration-vs-transfer.yml`` arranges this).
+Preserves the LOG-867 schedule: registration R pauses after its final weekly-hours
+INSERT; transfer T runs against the same target user and reaches the Vendor
+unique-key wait. With the approved FOR NO KEY UPDATE lock, R must commit and T
+must resume. The test asserts the emitted lock SQL, both commits, absence of
+40P01/55P03/57014, and final Vendor/Store/OWNER-membership invariants.
 
-R   the real ``stores.views.store_register`` view, called with a valid POST, as
-    user N (who has no Vendor). It is paused after its final
-    ``stores_storeweeklyhours`` INSERT and before the view's atomic block ends.
-T   the real ``transfer_store_ownership(actor=A, store=S, new_owner=N)``.
-obs a third, independent psycopg connection (autocommit).
-
-The test records what it observes and classifies it. Only harness failures make
-the test fail; "deadlock observed" and "no cycle" are both valid recorded results.
-A harness timeout, 55P03 or 57014 is never classified as a deadlock. The final
-proof of a deadlock additionally needs the PostgreSQL server log (checked by the
-workflow, not by this module).
-
-Run only this label:  python manage.py test stores.test_ownership_transfer_concurrency
+Run only this test: python manage.py test stores.test_ownership_transfer_concurrency
 """
 import json
 import os
