@@ -3,8 +3,9 @@
 **Date:** 2026-12-06  
 **Repository:** `reza-7367/LOGISTICS`  
 **Target branch:** `main`  
-**Working branch:** `docs/log-870-validation-authorization-reconciliation`  
-**Main baseline reviewed:** `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76`  
+**Merged PR:** [#5](https://github.com/reza-7367/LOGISTICS/pull/5)  
+**Merged main HEAD:** `392ca9679dadb7e3886d7124aa1c830dcb6037e5`  
+**Pre-merge main baseline reviewed:** `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76`  
 **Previous checkpoint:** LOG-869 / PR #4 merged; C1 `FOR NO KEY UPDATE` design owner-approved.
 
 ## 1. Owner authorizations
@@ -88,7 +89,7 @@ All changes are on the working branch and are included in the updated PR #5:
 - `.github/workflows/wp02-e0-current-schema-fk-catalog.yml` — production-only baseline guard exclusions;
 - root status, roadmap, decision, handoff, and index documents.
 
-PR #5 remains unmerged. `main` has not been changed by this work. The working branch is ready for review and the two manual validation runs; no success is claimed until their exact run IDs, logs and artifacts are inspected.
+PR #5 was merged by Merge Commit `392ca9679dadb7e3886d7124aa1c830dcb6037e5`; GitHub confirms `main` points to that SHA and PR #5 is closed/merged. The changes are now present on `main`. E0 and C1 runtime validation remain pending; no success is claimed until their exact run IDs, logs and artifacts are inspected.
 
 ## 5. Remaining gates
 
@@ -103,7 +104,7 @@ PR #5 remains unmerged. `main` has not been changed by this work. The working br
 
 ## 6. Next execution sequence
 
-1. Review and merge PR #5 when approved.
-2. Dispatch the manual E0 workflow once; inspect its artifact and verify it contains only the authorized Vendor FK and unique index, with exact run commit and migration manifest.
-3. Dispatch the manual C1 workflow once; inspect the exact run commit, job logs, test evidence, PostgreSQL log, and final classifier.
+1. **Completed:** PR #5 merged to `main` at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`.
+2. Dispatch the manual E0 workflow once on that exact main SHA; inspect its artifact and verify it contains only the authorized Vendor FK and unique index, with exact run commit and migration manifest.
+3. Dispatch the manual C1 workflow once on that exact main SHA; inspect the exact run commit, job logs, test evidence, PostgreSQL log, and final classifier.
 4. Only if both evidence sets satisfy their acceptance contracts, update the status and determine the next gate. Do not run Full Suite or unrelated workflows.
