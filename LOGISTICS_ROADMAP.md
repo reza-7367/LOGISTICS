@@ -1927,3 +1927,16 @@ The connected GitHub integration does not expose `workflow_dispatch`; no correct
 - [ ] Review O1 SQL/plan before deciding whether A5 runtime lock probes are justified.
 
 LOG-872 is a documentation/specification checkpoint only. No SQL, Django command, test, workflow or CI was run. C2/C3/C4/O1 remain open; global writer inventory remains incomplete; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO** outside C1. See `LOG-872_BOUNDED_FK_TRIGGER_AND_O1_EVIDENCE_PLAN.md`.
+
+
+## LOG-873 — E1 tooling merge and next action (2026-12-06)
+
+- [x] Review PR #7 against LOG-872 scope and confirm the exact four-file change set.
+- [x] Obtain Product Owner approval for merge.
+- [x] Merge PR #7 to `main` at `86295b4ba1a26dc110360b22ce7aef9f354575b2`.
+- [ ] Dispatch the manual-only E1 workflow exactly once from `main` at the merged commit.
+- [ ] Inspect the exact E1 artifact, run context, pinned migration manifest, five FK/RI-trigger captures, O1 SQL/EXPLAIN output and SHA-256 manifest.
+- [ ] Reconcile actual output against LOG-872 acceptance criteria and update implementation status with run/artifact evidence.
+- [ ] Keep A4, A5 lock probes, C3 S.2, C4 S.3 and Full Suite gated by separate explicit authorization.
+
+**Current disposition:** E1 tooling is implemented and merged, but runtime evidence is pending. The prior pre-merge HTTP 404 created no workflow run. Do not dispatch a second time or infer PASS from local/synthetic checks. C2/C3/C4/O1 remain open; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices. Detailed record: [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md).
