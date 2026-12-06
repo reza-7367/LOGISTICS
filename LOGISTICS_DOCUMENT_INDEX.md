@@ -178,3 +178,9 @@ If records conflict, do not silently choose an older proposal. Apply the current
 All current Logistics architecture and its directly referenced supporting specifications are maintained as top-level repository files. No current Logistics document depends on a file under `معماری/لجستیک/`. The former working-set directory is not a current documentation location.
 
 Historical and superseded material is not promoted merely to preserve obsolete proposals or duplicate session notes. Its original content remains recoverable from Git history. The root files listed above are the complete maintained documentation surface for the current Logistics workstream.
+
+
+## 1B. LOG-873 E1 tooling merge and execution status
+
+- [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) — exact PR/merge identity, four-file scope, pre-merge validation limits, pending one-time E1 dispatch, artifact acceptance requirements and unchanged authorization gates.
+- E1 tooling is merged at `86295b4ba1a26dc110360b22ce7aef9f354575b2`; runtime evidence is **pending**, not PASS.
