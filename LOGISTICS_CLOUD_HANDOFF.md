@@ -119,7 +119,7 @@ This policy is binding:
 - Do not push directly to main or merge your own PR.
 - Keep the PR documentation-only.
 - Do not begin C1 implementation, SQL/catalog qualification, test execution or another Work Package.
-- After opening the LOG-869 documentation PR, stop and wait for owner review/decision.
+- After updating the LOG-869 documentation PR with the owner-approved design disposition, stop and wait for the owner's explicit merge decision. Do not merge it autonomously.
 
 ## 10. Required final report format
 
