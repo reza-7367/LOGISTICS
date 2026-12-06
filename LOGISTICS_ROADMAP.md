@@ -1782,15 +1782,17 @@ No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **P
 **Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated changes.
 
 
-## LOG-869 — C1 remediation architecture review (2026-12-06)
+## LOG-869 — بررسی معماری و تصمیم مالک درباره C1 (2026-12-06؛ ادغام‌شده در main)
 
-**وضعیت:** بررسی source-only تکمیل شد؛ هیچ تغییر تولیدی یا اجرای تست/SQL/CI انجام نشد.
+**وضعیت:** بررسی معماری تکمیل و تصمیم مالک ثبت شده است. PR شمارهٔ ۴ در commit `837fcf14a9a2ec4dc59501d0292daef4de6c71a9` در شاخهٔ `main` ادغام شد.
 
-**پیشنهاد معماری برای تصمیم مالک:** فقط قفل User مقصد در `transfer_store_ownership` از `FOR UPDATE` به `FOR NO KEY UPDATE` تغییر کند (Django: `select_for_update(no_key=True)`). دلیل: FK deferred در ثبت فروشگاه در زمان commit به User `KEY SHARE` نیاز دارد؛ این lock با `NO KEY UPDATE` سازگار است، در حالی که قفل همچنان با UPDATE معمولی `is_active` تعارض دارد. Store/Membership locks و transaction boundary دست‌نخورده می‌مانند.
+**تصمیم قطعی مالک:** فقط قفل بازخوانی User مقصد در `transfer_store_ownership` از `FOR UPDATE` به `FOR NO KEY UPDATE` تغییر کند (Django: `select_for_update(no_key=True)`). شرط `is_active=True`، مرز تراکنش، ترتیب قفل Store/Membership، اعتبارسنجی مالکیت و رفتار Vendor `get_or_create` باید حفظ شوند.
 
-**پیش‌نیازهای پذیرش:** (1) تأیید صریح مالک؛ (2) مجوز مستقل برای current-schema E0 catalog capture جهت تأیید FK و unique index؛ (3) مجوز مستقل برای تست دقیق C1 با assert موفقیت هر دو تراکنش، نبود `40P01` و صحت نهایی Vendor/Store/OWNER membership. این پیشنهاد C2/C3/C4/O1 را نمی‌بندد؛ به‌ویژه C4 همچنان مستقل و باز است.
+**وضعیت پیاده‌سازی و شواهد:** تصمیم طراحی تأیید شده، اما کد هنوز تغییر نکرده و راهکار runtime-qualified نیست. current-schema E0 catalog capture برای FK و unique index مربوط به `stores_vendor.user_id` و regression دو connection برای schedule دقیق C1 اجرا نشده‌اند و هرکدام مجوز مستقل می‌خواهند.
 
-جزئیات: [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md).
+**گام بعدی:** دریافت مجوز صریح و مستقل برای (1) E0 catalog capture محدود و (2) اصلاح/اجرای regression هدفمند C1 با capture SQL، بررسی انتظارها، موفقیت Commit هر دو تراکنش و assert وضعیت نهایی Vendor/Store/OWNER membership. تا آن زمان هیچ SQL، تست، Django یا CI اجرا نشود.
+
+C2/C3/C4/O1 و inventory سراسری Store/Product همچنان بازند. Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO**.
 
 ## LOG-869 — تصمیم مالک درباره C1 و مرحله بعد (2026-12-06)
 
