@@ -1801,3 +1801,14 @@ C2/C3/C4/O1 و inventory سراسری Store/Product همچنان بازند. Phy
 **گام بعدی:** پیش از هر اجرا، دامنه دقیق دو فعالیت مستقل برای تأیید مالک ارائه شود: (1) current-schema E0 catalog capture برای FK و unique index مربوط به `stores_vendor.user_id`؛ (2) اصلاح و اجرای regression هدفمند C1 با همان دو connection و همان schedule، capture SQL و assertهای commit و final state. تا دریافت مجوز، هیچ SQL، تست، Django یا CI اجرا نشود.
 
 C2/C3/C4/O1 و inventory سراسری Store/Product همچنان بازند. Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO**.
+
+
+## LOG-870 — Owner authorization and validation preflight (2026-12-06)
+
+- Product Owner authorized the exact E0 capture limited to `stores_vendor.user_id → accounts_user.id` and its unique index, plus focused C1 regression/classifier work preserving the LOG-867 two-connection schedule.
+- Rechecked `main` HEAD: `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76`.
+- E0 workflow exists and is manual-only, but its current report script captures additional Store/Product/Accounts/Vendor FKs and StoreMembership indexes beyond the authorized two objects. Do not dispatch unchanged; narrow the report first.
+- C1 production code still uses `select_for_update()` (not `no_key=True`). The current test/classifier remains the LOG-867 deadlock reproducer and does not assert positive post-fix acceptance. Do not rerun it unchanged as a remediation test.
+- The available GitHub connector exposes no workflow-dispatch action; no alternate or redundant run was attempted. No SQL, catalog query, Django command, test or CI ran; no runtime code or workflow changed.
+- Next: narrow E0 report scope; obtain separate authorization for the one-line production C1 lock-mode change; then update and run only the focused positive C1 regression. Details: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+- C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; Implementation Authorization = NO-GO.
