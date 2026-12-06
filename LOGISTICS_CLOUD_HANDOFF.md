@@ -145,17 +145,9 @@ This policy is binding:
 The owner-approved design is limited to the target User re-read lock strength (`select_for_update(no_key=True)`). Cloud must not modify code or tests, run the E0 catalog capture, execute SQL/Django commands or dispatch CI until separate explicit approval identifies the exact activity and scope. The next handoff is to propose the smallest validation plan: current-schema FK/unique-index catalog capture and the existing two-connection C1 regression/classifier. C2/C3/C4/O1 and global Store/Product writer inventory remain open. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
 
 
-## 12. LOG-870 — Owner authorization received; preflight blockers
+## 12. LOG-870 — Initial preflight snapshot (historical; superseded)
 
-The Product Owner has now authorized the exact E0 capture limited to `stores_vendor.user_id → accounts_user.id` and the unique index on `stores_vendor.user_id`, plus focused C1 regression/classifier work preserving the LOG-867 schedule and asserting the positive post-fix contract.
-
-Before dispatch, narrow `.github/scripts/wp02_e0_current_schema_report.sh`: its current output includes additional Store/Product/Accounts FK targets, `orders_order.user_id`, and StoreMembership indexes outside the authorized scope. Do not run the current workflow unchanged. Its baseline drift guard also compares the entire `stores` directory and therefore flags the post-baseline C1 test file `stores/test_ownership_transfer_concurrency.py` as application drift. Narrow the guard to exclude test-only files while preserving fail-closed production-source and migration checks.
-
-C1 source inspection on main `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76` confirms the target User query still uses `select_for_update()` rather than `select_for_update(no_key=True)`. The current test/classifier remains the LOG-867 deadlock reproducer and does not assert both successful commits, the emitted `FOR NO KEY UPDATE` SQL, or final post-fix state. The focused regression/classifier authorization does not silently authorize a production code change: obtain separate explicit owner approval for the single target-User lock-mode edit before implementing it.
-
-No E0, SQL, Django, test or CI execution occurred in this preflight. The GitHub connector available in this session has no `workflow_dispatch` action; do not substitute a rerun of the old LOG-867 execution. No code, test, script, workflow, schema or data changed. Full details: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
-
-C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+This preflight was written before the Product Owner's subsequent explicit authorization of the narrow C1 production edit. Its statements that no code/test/script changes had been made and that separate production authorization was still pending are historical only. The current working branch and exact next validation sequence are recorded in the following LOG-870 section and `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
 
 
 ## 13. LOG-870 — Prepared C1 implementation and exact-scope validation
