@@ -3,7 +3,7 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی:** LOG-869 (2026-12-06) — پیشنهاد محدود `FOR NO KEY UPDATE` برای C1 به‌عنوان تصمیم معماری مالک تأیید شد؛ پیاده‌سازی و اعتبارسنجی هنوز مجوز مستقل ندارند.  
+**آخرین checkpoint مستنداتی و مهندسی:** LOG-870 (2026-12-06) — PR #5 با مجوز مالک و Merge Commit `392ca9679dadb7e3886d7124aa1c830dcb6037e5` در `main` ادغام شد. C1 تغییر محدود `select_for_update(no_key=True)` و آماده‌سازی regression مثبت؛ E0 capture محدود و guard مربوطه وارد main شده‌اند.  
 **آخرین checkpoint مهندسی:** LOG-867 (2026-12-06). Deadlock زمان اجرا فقط برای schedule دقیق آزموده‌شده اثبات شد: Workflow run `47629454612`، Job `146018383186`، Artifact `15979535392`، SQLSTATE `40P01` و لاگ انتظار متقابل دو backend.  
 **وضعیت اصلاح C1:** تصمیم معماری مالک تأیید می‌کند فقط قفل User مقصد در `transfer_store_ownership` به `select_for_update(no_key=True)` تغییر کند. کد تغییر نکرده؛ current-schema E0 catalog و regression هدفمند همچنان نیازمند مجوز اجرایی جداگانه‌اند.  
 **کار باز:** دریافت مجوز جداگانه برای catalog capture محدود FK/unique-index و اصلاح/اجرای تست C1؛ سپس بررسی شواهد دقیق. C2، C3، C4 و O1 باز؛ فهرست سراسری writerهای Store/Product ناقص؛ A0-I، Handoff، ترتیب PK در Mission creation و OP-18 نیز باز هستند.  
@@ -1818,3 +1818,14 @@ E0 report capture is now limited to the Vendor-to-User FK and the immediate uniq
 Neither E0 nor C1 has been run after these changes: the available GitHub connector has no workflow-dispatch action. No SQL, Django command, test, or Actions run was executed. PR #5 contains the changes; `main` remains unchanged. Do not treat source preparation as runtime validation. Exact change list and next execution sequence: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
 
 C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; global Implementation Authorization remains NO-GO outside this specifically authorized C1 slice.
+
+
+## LOG-870 — Post-merge checkpoint (2026-12-06)
+
+- PR #5 (`LOG-870: implement approved C1 lock fix and narrow E0/C1 validation`) با روش Merge Commit ادغام شد: `392ca9679dadb7e3886d7124aa1c830dcb6037e5`.
+- `main` پس از بررسی GitHub روی همین SHA قرار دارد؛ PR #5 بسته و merged است.
+- C1 production edit فقط target User re-read در `stores.services.transfer_store_ownership` را به `select_for_update(no_key=True)` تغییر داده است؛ predicate فعال‌بودن، مرز تراکنش، ترتیب قفل Store/Membership، اعتبارسنجی مالکیت و Vendor `get_or_create` حفظ شده‌اند.
+- E0 report/guard و C1 regression/classifier محدود به scope مجاز نیز merge شده‌اند.
+- **اعتبارسنجی runtime هنوز انجام نشده است:** E0 workflow و C1 focused workflow اجرا نشده‌اند؛ هیچ SQL، Django command، migration، test یا Actions run پس از این تغییرات انجام نشده است. بنابراین C1 هنوز runtime-qualified نیست و E0 catalog evidence جدید در دست نیست.
+- گام بعدی: dispatch هر دو workflow دستی، دقیقاً یک‌بار و فقط روی همین main SHA، سپس بررسی run ID، job logs و artifacts. ابزار متصل فعلی `workflow_dispatch` را ارائه نمی‌کند؛ اجرای Cloud لازم است. Full Suite و CI نامرتبط اجرا نشود.
+- C2/C3/C4/O1 و global Store/Product writer inventory همچنان باز؛ Physical Design Freeze = **NO**؛ global Implementation Authorization = **NO-GO** خارج از برش محدود C1.
