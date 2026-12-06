@@ -1619,3 +1619,20 @@ The LOG-860 evidence for the three originally inspected constraints is unchanged
 | Current-schema E0 | Proposal only: 47 migrations; not implemented, not executed |
 
 No runtime code, model, migration, workflow or script change; no tests, SQL, Django command, database access, CI or workflow run. **Physical Design Freeze = NO; Implementation Authorization = NO-GO.**
+
+
+## LOG-865 — Test specifications and current-schema E0 workflow (2026-12-06)
+
+| Item | Status |
+|---|---|
+| C1, C3, C4 | Architect disposition: candidates; two-connection **specifications written** (Architecture LOG-865 S.0–S.3); no test implemented or run |
+| C2, O1 | Evidence-first; required evidence identified; no concurrency test written |
+| 47-migration closure | Decided; recomputed statically; pinned in a dedicated manifest |
+| Current-schema E0 workflow | **Implemented, not executed**; manual-only; separate database, artifact, scripts |
+| FK / unique-index scope | `stores_store`, `stores_product`, `accounts_user`, `stores_vendor` FKs; unique indexes of those plus `stores_storemembership` |
+| Known scope gap | `accounts_user` references from catalog, logistics, measurement, media_assets and admin are outside the closure |
+| Historical E0 workflow, 18-migration closure, evidence | Unchanged |
+| LOG-863 extended capture | Still not executed |
+| Global Store/Product writer inventory | **Incomplete** |
+
+Implementation authorization of a workflow is separate from authorization to execute it; **execution is not authorized**. Static checks only (syntax and format); the report SQL has not been parsed by PostgreSQL. **Physical Design Freeze = NO; Implementation Authorization = NO-GO.**

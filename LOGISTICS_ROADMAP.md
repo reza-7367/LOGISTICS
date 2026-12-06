@@ -1728,3 +1728,27 @@ No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **P
 4. Any lock-order or locking-mechanism change only after an approved decision.
 
 **Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO**.
+
+
+## LOG-865 — WP-02 specifications and current-schema E0 (2026-12-06)
+
+### Done
+
+- Two-connection specifications for C1, C3 and C4 (candidates, per architect disposition).
+- Evidence requirements for C2 (deferred-check order) and O1 (joined row locks), both evidence-first.
+- Separate manual-only current-schema E0 workflow on the decided 47-migration closure, with expanded FK and unique-index capture.
+
+### Not done
+
+- No workflow dispatch, test, SQL or database access.
+- No deadlock is proven. Global Store/Product writer inventory is incomplete.
+
+### Next bounded steps (each needs separate authorization)
+
+1. Dispatch the current-schema E0 once, then verify the artifact independently.
+2. Decide on the LOG-863 extended historical-closure capture.
+3. Authorize implementation and execution of S.1–S.3 tests.
+4. Authorize the C2 ordering probe and the O1 SQL / plan / lock observation.
+5. Decide whether the `accounts_user` references outside the closure need a wider capture.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO**. (The latter is not lifted by the separately authorized E0 tooling.)

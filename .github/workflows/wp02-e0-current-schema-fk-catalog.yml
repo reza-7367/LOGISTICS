@@ -1,0 +1,115 @@
+name: wp02-e0-current-schema-fk-catalog
+
+# LOG-865 / WP-02-A E0, current schema. Independent of wp02-e0-fk-catalog (the
+# historical 18-migration closure). Manual only: no push or pull_request trigger.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp02-e0-current-schema-fk-catalog
+  cancel-in-progress: false
+
+jobs:
+  current-schema-catalog:
+    name: E0 current-schema foreign key and unique index catalog
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_pinmarket_wp02_current_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_pinmarket_wp02_current_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    # Every connection value is a literal that points at the job-local service.
+    # No repository secret or external database is referenced.
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_NAME: test_pinmarket_wp02_current_disposable
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGDATABASE: test_pinmarket_wp02_current_disposable
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      E0_BASELINE: 53ee352320f37653d9c60be1615a21e6f59d5a7a
+      E0_OUTPUT_DIR: e0-current-schema-output
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify no application or migration drift from the pinned baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "commit=$(git rev-parse HEAD) baseline=$E0_BASELINE"
+          git merge-base --is-ancestor "$E0_BASELINE" HEAD \
+            || { echo "::error::Baseline is missing or is not an ancestor of HEAD"; exit 1; }
+          app_paths=(
+            FreshMarket accounts cart catalog common geo logistics
+            measurement media_assets orders stores manage.py requirements.txt
+          )
+          # A misspelled path would silently match nothing, so each must exist.
+          for path in "${app_paths[@]}"; do
+            git cat-file -e "$E0_BASELINE:$path" \
+              || { echo "::error::Guarded path is absent at the baseline: $path"; exit 1; }
+          done
+          # The two globs also catch Python or migration files in a new location.
+          # .github holds the E0 tooling itself, which postdates the baseline.
+          drift="$(git diff --no-renames --name-status "$E0_BASELINE" HEAD -- \
+            "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            ':(exclude).github')"
+          if [[ -n "$drift" ]]; then
+            echo "$drift"
+            echo "::error::Application source or migrations drifted from the pinned E0 baseline"
+            exit 1
+          fi
+          echo "No application or migration drift."
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Prove the target is the fresh disposable database
+        run: bash .github/scripts/wp02_e0_current_schema_report.sh preflight
+      - name: Apply only the pinned current-schema manifest to the disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$E0_OUTPUT_DIR"
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "run_id=$GITHUB_RUN_ID run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "image=postgis/postgis:18-3.6"
+          } > "$E0_OUTPUT_DIR/run-context.txt"
+          python .github/scripts/wp02_e0_current_schema_migrate.py 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
+      - name: Report foreign keys and unique indexes of the current-schema targets
+        run: bash .github/scripts/wp02_e0_current_schema_report.sh report
+      - name: Upload current-schema E0 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp02-e0-current-schema-fk-catalog
+          path: e0-current-schema-output/
+          if-no-files-found: warn

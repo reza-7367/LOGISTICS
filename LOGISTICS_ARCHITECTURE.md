@@ -3789,3 +3789,185 @@ Extensions: PostGIS is required (`stores.0015` generated geography column and Gi
 | Current-schema E0 (LOG-864) | 47 as listed | proposal only |
 
 The proposal would use separate files and names so that neither historical evidence nor the 18-migration pin changes: a new manual-only workflow (for example `wp02-e0-current-schema-fk-catalog.yml`), its own pinned list, its own disposable database name, artifact name and `schema_scope` text, and the LOG-863 query. It needs explicit approval before implementation and again before execution.
+
+
+## LOG-865 — Two-connection test specifications (2026-12-06; SPECIFICATION ONLY)
+
+Nothing below is implemented or executed. Architect disposition: **C1, C3 and C4 are candidates for two-connection specifications; C2 and O1 are evidence-first.** Implementing or running any test needs separate authorization. No deadlock is proven.
+
+### S.0 Common harness requirements
+
+- Disposable PostgreSQL 18 / PostGIS database only, with the target database name verified from the server before any statement.
+- Real commits (`TransactionTestCase` or equivalent), one thread and one database connection per transaction, plus an observer connection. `READ COMMITTED` (confirm in evidence).
+- Application code is not modified. Pauses are made with a test-side `connection.execute_wrapper` on the paused thread: run the matched statement, set an event, wait for release. A pause "before COMMIT" is placed after the last statement of the transaction body.
+- Record each connection's `pg_backend_pid()` and all statements actually issued. The SQL shapes below are derived from source and must be confirmed from that capture.
+- Observer, before releasing a pause: `pg_stat_activity` (`state`, `wait_event_type`, `wait_event`, `query`), `pg_blocking_pids(pid)` for both backends, and `pg_locks` rows for both.
+- Server evidence: `log_lock_waits = on`; a `deadlock_timeout` long enough to sample both wait edges (setting it needs the corresponding server privilege); the server log.
+- Every wait has a bounded harness timeout. A harness, `lock_timeout` (`55P03`) or `statement_timeout` (`57014`) expiry is **inconclusive**, never a deadlock.
+
+**Evidence that establishes a deadlock:** SQLSTATE `40P01` raised in exactly one of the two threads, and a server-log `deadlock detected` DETAIL naming both recorded backends, each blocked by the other, with their statements. A sampled mutual `pg_blocking_pids` relation corroborates it. The victim is not to be asserted.
+
+**Ordinary blocking:** only one backend appears in the other's `pg_blocking_pids`; it resumes when the blocker commits or rolls back; no `40P01`. A domain error or `IntegrityError` without `40P01` is not a deadlock. A schedule that completes without a cycle rejects the cycle **for that schedule only**.
+
+### S.1 C1 — first-Store registration (R) versus ownership transfer (T)
+
+**State (committed):** active users A and N; Vendor(A); Store S with `vendor = Vendor(A)`; one active OWNER membership (S, A); no Vendor for N; no membership (S, N); an active StoreCategory for R's form. Assert all of these before starting.
+
+**R** = `stores.views.store_register` POST by N with a valid form (invoking the view keeps the real transaction boundary). Expected statements: `SELECT` Vendor by `user_id = N`; (savepoint) `INSERT stores_vendor`; category `SELECT`s; `INSERT stores_store`; category join rows; `INSERT stores_storemembership` (new Store, N, OWNER); `INSERT stores_storeweeklyhours`; `COMMIT`.
+
+**T** = `transfer_store_ownership(actor=A, store=S, new_owner=N)`. Expected: Store S `FOR UPDATE`; membership (S, A) `FOR UPDATE`; Vendor(A) `SELECT`; User N `FOR UPDATE`; OWNER memberships of S `FOR UPDATE`; membership (S, N) `FOR UPDATE`; `SELECT` Vendor by `user_id = N`; `INSERT stores_vendor`; membership writes; `UPDATE stores_store`; `COMMIT`.
+
+**Schedule:**
+1. R runs and pauses after the weekly-hours `INSERT`, before `COMMIT`.
+2. T runs. Expected: acquires S and User N, sees no Vendor(N), blocks in `INSERT stores_vendor`.
+3. Observer confirms R ∈ `pg_blocking_pids(T)` and that T's current statement is that `INSERT`.
+4. Release R. Expected: R blocks at `COMMIT` in the deferred FK check (`FOR KEY SHARE` on User N), while T still waits on R.
+
+**Expected graph:** T → R (uncommitted unique key `user_id = N`); R → T (User N row).
+
+**Possible outcomes:** `40P01` in R (registration rolls back; T's insert then proceeds); `40P01` in T (transfer rolls back; R commits); no cycle — R commits, T receives a unique violation which `get_or_create` should resolve by re-reading, or another error to be recorded. If instead T blocks at the User lock in step 2, the FK took an immediate lock: the premise is false and C1 is rejected as stated.
+
+**Prerequisite evidence:** current-schema capture of `stores_vendor.user_id → accounts_user` (deferrability) and of the unique index on `stores_vendor.user_id`.
+
+### S.2 C3 — StoreAdmin deletion (D) versus a membership service (M)
+
+**State:** superuser P (admin); Vendor(A); Store S; active OWNER membership (S, A); active STAFF membership (S, B). S has **no** direct PROTECT dependant (`StoreCourierNomination`, `StoreOrderReadiness`, `StorePackageHandover`, `StoreReturnReceipt`, `StorePackageNonHandoverAttestation`) and, in this minimal fixture, **no Product and no VendorOrder**, so no transitive PROTECT path (for example VendorOrder → fulfillment authorization) can exist. Precondition check inside the test: the admin's `get_deleted_objects([S], request)` returns empty `protected` and empty `perms_needed`, and `model_count` lists only the expected rows. The scenario says nothing about Stores that cannot be deleted.
+
+**D** = POST to the `StoreAdmin` delete view by P (the view is one transaction). Django 6.1.3 order: `get_object`; `get_deleted_objects` (reads); `log_deletions` (`INSERT django_admin_log`); `delete_model` → `Collector.delete`: fast deletes of rows without further dependants (including `DELETE FROM stores_storemembership WHERE store_id IN (S)`, also category join rows and other empty child sets), then field updates, then instance deletes ending in `DELETE FROM stores_store`. The exact statement list must be taken from the capture.
+
+**M** = `update_store_member_role(actor=A, store=S, member_user=B, role=MANAGER)`: Store S `FOR UPDATE`; membership (S, A) `FOR UPDATE`; membership (S, B) `FOR UPDATE`; `UPDATE`; `COMMIT`.
+
+**Schedule:**
+1. D pauses immediately after the membership `DELETE`. Verify from the capture that no earlier statement of D locked the Store row.
+2. M runs. Expected: gets S, blocks on the owner membership row.
+3. Observer confirms D ∈ `pg_blocking_pids(M)`.
+4. Release D. Expected: D's `DELETE FROM stores_store` (or an earlier statement needing S) blocks on M.
+
+**Expected graph:** M → D (membership row); D → M (Store row).
+
+**Establish:** `40P01` plus the two-sided log DETAIL. **Reject for this schedule:** M does not block at step 2, or D completes after release while M still waits (M then finds no owner membership and should raise `PermissionDenied`). Also record if D had locked S before step 1, which would make M block on S: ordinary blocking.
+
+### S.3 C4 — Accounts admin deletion of N (D) versus transfer to N (T)
+
+**State, built explicitly:** superuser P ≠ N; users A and N (N active, newly created, no groups or permissions); Vendor(A), Store S, OWNER membership (S, A); `Vendor(user=N)` created directly through the ORM with nothing else. This does not rely on any particular user journey having produced the state. Assert before the race: zero Stores with `vendor = Vendor(N)`; zero StoreMembership rows for N; and the Accounts admin's `get_deleted_objects([N], request)` returns empty `protected` (covers direct and transitive PROTECT), empty `perms_needed`, and a `model_count` containing only the User and the Vendor. Any other CASCADE row (Order, Cart, UserAddress, admin log entries of N) must be absent.
+
+**D** = POST to the `UserAdmin` delete view by P: reads; `INSERT django_admin_log` (user = P); `Collector.delete`: any fast deletes / `SET NULL` updates over empty sets; `DELETE FROM stores_vendor` (Vendor N); `DELETE FROM accounts_user` (N); `COMMIT` with deferred checks.
+
+**T** = transfer (A, S, N). Its dependency on D: `get_or_create` reads Vendor(N) (still visible while D is uncommitted), `UPDATE stores_store SET vendor_id = Vendor(N)`, and the deferred FK check at `COMMIT` takes `FOR KEY SHARE` on that Vendor row.
+
+**Schedule:**
+1. T pauses immediately after User N `FOR UPDATE`.
+2. D runs. Expected: deletes the Vendor row, then blocks in `DELETE FROM accounts_user`.
+3. Observer confirms T ∈ `pg_blocking_pids(D)` and D's current statement; the capture shows the Vendor delete already executed.
+4. Release T. Expected: T completes its writes and blocks at `COMMIT` on D.
+
+**Expected graph:** D → T (User N row); T → D (Vendor N row, deferred FK check).
+
+**Possible outcomes:** `40P01` in D (user and vendor survive; T commits) or in T (transfer rolls back; D completes); no cycle, with whatever FK or domain error results, recorded verbatim. If D blocks before the Vendor delete, or T's `SELECT` does not see the Vendor, C4 is rejected for this schedule.
+
+**Prerequisite evidence:** current-schema capture of `stores_store.vendor_id → stores_vendor` and `stores_vendor.user_id → accounts_user`.
+
+## LOG-865 — Evidence-first items
+
+### A4. C2 — deferred FK order at Checkout (no concurrency test written)
+
+Source: the first transaction of `orders.views.order_create` inserts `UserAddress` (optional), `Order`, then per Store `VendorOrder` and `OrderItem`; it issues no explicit lock.
+
+**Condition to establish:** while Checkout's `COMMIT` is waiting for Store S, its backend **already holds** `KEY SHARE` on User N. If the Store check runs and waits first, this reverse edge does not exist.
+
+| Evidence | Establishes | Sufficient alone |
+|---|---|---|
+| FK catalog (`condeferrable`, `condeferred`) for `orders_order.user_id`, `accounts_useraddress.user_id`, `orders_vendororder.store_id` (in the LOG-865 capture) | the checks wait until commit | no |
+| Trigger catalog (`pg_trigger` rows of the RI constraints: name, function, `tgdeferrable`, `tginitdeferred`) | which triggers exist | no; **not** in the LOG-865 capture scope |
+| Generated SQL of a real Checkout | the actual insert order | no |
+| Runtime observation | order of deferred checks | **required** |
+
+Proposed observation (needs separate authorization; it is an ordering probe, not a deadlock test): a holder connection locks Store S `FOR UPDATE`; Checkout runs to `COMMIT` and is observed waiting on the holder; a third connection tries `SELECT … FROM accounts_user WHERE id = N FOR UPDATE NOWAIT` and rolls back. `55P03` (with the holder not touching User N and no other session) shows Checkout already holds a lock on N; success shows it does not. Repeat with and without the saved-address insert. Only if the condition holds should a C2 two-connection test be proposed.
+
+### A5. O1 — `review_store_edit_request`
+
+Source (`stores/review_services.py`, function at line 195): `StoreEditRequest.objects.select_for_update().select_related("store", "submitted_by").get(pk=…)`, no `of=`; then Store `FOR UPDATE`. `submit_store_edit_request` accepts an active OWNER **or MANAGER**, so a pending request on S submitted by the transfer target N is an ordinary state.
+
+Needed, in this order:
+1. **Generated SQL** (captured): confirm one statement joining the three tables, bare `FOR UPDATE`, and any `LIMIT`.
+2. **Query plan** (`EXPLAIN (VERBOSE)` on the disposable database): where `LockRows` sits and which row marks it carries. A plan depends on data and statistics and does not by itself prove acquisition order.
+3. **Database-level observation** (required): (a) holder locks Store S; run the review; while it waits, probe User N and the request row with `FOR UPDATE NOWAIT` from a third connection; (b) holder locks User N; probe Store S likewise. Record `pg_locks` / `pg_stat_activity`.
+
+**Concrete reverse dependency** = the review is observed waiting for Store S while holding User N (T holds S and then wants N). Only then write a two-connection specification. The ORM expression and join order are not evidence of row-lock order.
+
+## LOG-865 — Current-schema E0 (implemented, NOT executed)
+
+Architect decision: the **47-migration** closure. Files: `.github/workflows/wp02-e0-current-schema-fk-catalog.yml` (`workflow_dispatch` only), `.github/scripts/wp02_e0_current_schema_manifest.json`, `…_migrate.py`, `…_report.sh`. Database `test_pinmarket_wp02_current_disposable`; artifact `wp02-e0-current-schema-fk-catalog`; image `postgis/postgis:18-3.6`. The drift guard uses the same application baseline `53ee352…` as the historical workflow.
+
+The closure was recomputed independently from migration `dependencies` (same set and count, 47, as LOG-864) and ordered with Django 6.1.3's forward-plan algorithm. The job fails if the targets are no longer app heads or if Django's plan differs from the manifest in content **or order**. Django applies the planned set in its full-graph order, so the apply order recorded from `django_migrations` is reported separately and compared as a set.
+
+Pinned manifest (plan order):
+
+1. `contenttypes.0001_initial`
+2. `contenttypes.0002_remove_content_type_name`
+3. `auth.0001_initial`
+4. `auth.0002_alter_permission_name_max_length`
+5. `auth.0003_alter_user_email_max_length`
+6. `auth.0004_alter_user_username_opts`
+7. `auth.0005_alter_user_last_login_null`
+8. `auth.0006_require_contenttypes_0002`
+9. `auth.0007_alter_validators_add_error_messages`
+10. `auth.0008_alter_user_username_max_length`
+11. `auth.0009_alter_user_last_name_max_length`
+12. `auth.0010_alter_group_name_max_length`
+13. `auth.0011_update_proxy_permissions`
+14. `auth.0012_alter_user_first_name_max_length`
+15. `accounts.0001_initial`
+16. `stores.0001_initial`
+17. `stores.0002_store_hours_location`
+18. `stores.0003_alter_store_options`
+19. `stores.0004_store_delivery_settings`
+20. `stores.0005_store_second_shift`
+21. `stores.0006_category_unit`
+22. `stores.0007_store_delivery_mode`
+23. `stores.0008_remove_store_owner_vendor_store_vendor`
+24. `stores.0009_alter_store_vendor`
+25. `stores.0010_storemembership`
+26. `stores.0011_remove_storemembership_unique_store_owner_and_more`
+27. `stores.0012_storecategory_store_categories_and_more`
+28. `stores.0013_storeweeklyhours`
+29. `stores.0014_storeeditrequest`
+30. `stores.0015_store_location_generated`
+31. `stores.0016_store_coordinates_check_not_valid`
+32. `stores.0017_store_preparation_and_courier_responsibility`
+33. `stores.0018_storecouriernomination`
+34. `stores.0019_storepackagehandover`
+35. `orders.0001_initial`
+36. `orders.0002_vendororder_deliver_at_opening`
+37. `orders.0003_delivery_fields`
+38. `orders.0004_address_title_status_log`
+39. `orders.0005_vendororder_cancel_reason`
+40. `orders.0006_vendororderfulfillmentauthorization`
+41. `stores.0020_storehandover_fulfillment_authorization`
+42. `stores.0021_storeorderreadiness`
+43. `stores.0022_store_operating_hours_revision`
+44. `stores.0023_storereturnreceipt_storereturninspection`
+45. `stores.0024_store_nonhandover_attestation`
+46. `orders.0007_authorization_reference_and_outbox`
+47. `cart.0001_initial`
+
+### Capture scope
+
+- Every inbound and outbound FK of `stores_store`, `stores_product`, `accounts_user`, `stores_vendor`, with constraint name, schemas, tables, ordered columns, definition, deferrable / initially deferred, validated, enforced, match type, update and delete actions. No count is asserted.
+- `required_relationships`: `stores_vendor.user_id → accounts_user.id` and `orders_order.user_id → accounts_user.id`; the job fails if either is not found.
+- Every unique or exclusion index of those four tables and `stores_storemembership`, from `pg_index`: key and included columns, predicate, definition, validity flags, `NULLS NOT DISTINCT`, and any backing constraint. The job fails if the unique index on `stores_vendor(user_id)`, `unique_store_membership` or the partial `unique_store_owner` is not found.
+- PostgreSQL version, PostGIS extension and full version, all installed extensions, commit and run identifiers.
+
+### Scope limitation — "every FK" means every FK in this 47-migration database
+
+By static reading of migrations, **inbound references to `accounts_user` from apps outside the closure will be absent**: catalog 47, logistics 7, measurement 2, media_assets 3 and `django.contrib.admin` 1 (60 fields; raw-SQL constraints were only searched textually). No such outside reference to `stores_store`, `stores_product` or `stores_vendor` was found. The `accounts_user` capture is therefore **not** complete for the repository head schema. `accounts` is applied only to `0001`; `accounts.0002`–`0005` change only `UserAddress` columns and a check constraint.
+
+### Evidence separation
+
+| Evidence | Schema | State |
+|---|---|---|
+| Historical E0 (LOG-860) | 18 migrations, three FKs | executed; unchanged |
+| Extended historical-closure capture (LOG-863) | same 18, all Store/Product FKs | implemented, not executed |
+| Current-schema E0 (LOG-865) | 47 migrations, four relations plus unique indexes | implemented, **not executed** |
+
+A catalog capture cannot prove a runtime deadlock, a lock schedule or trigger execution order. The global Store/Product writer inventory remains **incomplete**.
