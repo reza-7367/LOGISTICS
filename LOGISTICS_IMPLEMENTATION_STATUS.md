@@ -1713,7 +1713,7 @@ This initial checkpoint predates the Product Owner's subsequent explicit authori
 
 **Scope and limits.** The C1 pass covers the exact two-connection schedule above only; it does not show that other registration or ownership-transfer interleavings are safe. The earlier LOG-867 deadlock remains historical evidence for the pre-change code. The new test records only T's own wait observation (the evidence has no `t_pid` field); the first wait edge is nevertheless shown by `pg_blocking_pids = [193]` for the T backend in the snapshot.
 
-**E0 is not validated.** Per the task, neither workflow was repeated and no script was changed. A correction of the report script (for example building the JSON comparison values with `jsonb_build_array` instead of quoted literals) and a single re-dispatch need separate owner authorization.
+**E0 is not validated.** The Product Owner has explicitly authorized the three-literal `jsonb_build_array` repair, now proposed on the LOG-870 repair branch, and exactly one E0 re-dispatch after merge. C1 must not be rerun.
 
 C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
 
