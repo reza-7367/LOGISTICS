@@ -3,13 +3,13 @@
 **Canonical repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance only)  
 **Canonical branch:** main  
 **Scope:** Logistics only, with read-only inspection of shared-domain source where needed to understand ownership and lock interactions.  
-**Latest verified main baseline after LOG-869 / PR #4 merge:** `837fcf14a9a2ec4dc59501d0292daef4de6c71a9`. PR #4 merged as a documentation-only change. At every new task start, record actual main HEAD; do not assume this remains current.
+**Latest verified main HEAD:** `392ca9679dadb7e3886d7124aa1c830dcb6037e5` (LOG-870 / PR #5 merge commit, 2026-12-06). PR #5 is merged. C1 narrow production edit and E0/C1 validation preparation are in main; E0 and C1 runtime validation remain pending. At every new task start, record actual main HEAD; do not assume this remains current.
 
 ## 1. Mission
 
 Act as the implementation engineer under the repository owner's decisions and the architecture/Work Package plan. Do not redesign approved boundaries, reopen closed decisions, infer external contracts, or claim capabilities are complete without acceptance evidence.
 
-The active checkpoint is LOG-869: the Product Owner has approved the narrow C1 design to use `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE` for only the target User re-read in `transfer_store_ownership`. This is design approval only. Do not implement it, alter tests/workflows, run SQL/catalog capture or dispatch CI until separate explicit authorization is granted for each exact activity.
+The active checkpoint is LOG-870. The owner-authorized narrow C1 edit, focused positive regression/classifier and exact-scope E0 capture/guard have been merged in PR #5 at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`. E0 and C1 runtime workflows have NOT run after the merge. The next bounded task is to dispatch each manual workflow exactly once on this exact main SHA and inspect its logs/artifacts. Do not run Full Suite or unrelated CI; the current ChatGPT GitHub connector does not expose `workflow_dispatch`, so Cloud must perform those dispatches.
 
 ## 2. Required reading order
 
