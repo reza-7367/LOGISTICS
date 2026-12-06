@@ -249,12 +249,11 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
 
         evidence = {
             "test": "stores.test_ownership_transfer_concurrency.C1RegistrationVersusTransferTests",
-            "spec": "LOGISTICS_ARCHITECTURE.md LOG-865 S.1",
-            "snapshots": [], "probes": [], "notes": [],
+            "spec": "LOGISTICS_ARCHITECTURE.md LOG-865 S.1; LOG-869 owner-approved remediation",
+            "schedule": "R pauses after final weekly-hours INSERT; T transfers S to N and waits at Vendor unique insert; R commits; T resumes",
+            "snapshots": [],
         }
-        outcome = "INCONCLUSIVE"
-        reason = "harness did not reach a classification"
-
+        failures = []
         R, T = Party("R"), Party("T")
         paused = threading.Event()
         release = threading.Event()
@@ -262,7 +261,7 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
 
         def r_after(sql):
             if WEEKLY_INSERT in sql and not paused.is_set():
-                R.log("pause", sql, "R paused after final weekly-hours INSERT, before the view's atomic block ends")
+                R.log("pause", sql, "R paused after final weekly-hours INSERT, before its atomic block commits")
                 paused.set()
                 if not release.wait(timeout=THREAD_JOIN_TIMEOUT):
                     R.log("pause-timeout", sql)
@@ -276,14 +275,11 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
                 R.pid_ready.set()
                 request = factory.post(reverse("stores:store_register"), self.post_data())
                 request.user = User.objects.get(pk=self.user_n.pk)
-                R.started_at = time.monotonic()
                 with connection.execute_wrapper(R.wrapper(after=r_after)):
                     R.result = views.store_register(request).status_code
             except BaseException as exc:
                 R.record_failure(exc)
             finally:
-                R.finished_at = time.monotonic()
-                R.pid_ready.set()
                 R.finished.set()
                 connection.close()
 
@@ -294,195 +290,202 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
                     T.pid = cur.fetchone()[0]
                     cur.execute(f"SET lock_timeout = '{SESSION_LOCK_TIMEOUT}'")
                 T.pid_ready.set()
-                T.started_at = time.monotonic()
                 with connection.execute_wrapper(T.wrapper()):
                     T.result = transfer_store_ownership(
-                        actor=self.user_a, store=self.store_s, new_owner=self.user_n).pk
+                        actor=self.user_a, store=self.store_s, new_owner=self.user_n
+                    ).pk
             except BaseException as exc:
                 T.record_failure(exc)
             finally:
-                T.finished_at = time.monotonic()
-                T.pid_ready.set()
                 T.finished.set()
                 connection.close()
 
-        threads = [threading.Thread(target=run_r, name="R", daemon=True),
-                   threading.Thread(target=run_t, name="T", daemon=True)]
+        threads = [
+            threading.Thread(target=run_r, name="R", daemon=True),
+            threading.Thread(target=run_t, name="T", daemon=True),
+        ]
         obs = self.observer_connect()
         try:
             with obs.cursor() as cur:
                 settings = {}
-                for name in ("deadlock_timeout", "log_lock_waits", "default_transaction_isolation",
-                             "server_version", "lock_timeout"):
+                for name in ("deadlock_timeout", "log_lock_waits", "default_transaction_isolation", "server_version"):
                     cur.execute(f"SHOW {name}")
                     settings[name] = cur.fetchone()[0]
                 cur.execute("SELECT current_database(), postgis_lib_version()")
                 settings["database"], settings["postgis_lib_version"] = cur.fetchone()
-                cur.execute("SELECT current_setting('deadlock_timeout', true), "
-                            "(SELECT setting::int FROM pg_settings WHERE name = 'deadlock_timeout')")
-                settings["deadlock_timeout_ms"] = cur.fetchone()[1]
+                cur.execute("SELECT setting::int FROM pg_settings WHERE name = 'deadlock_timeout'")
+                settings["deadlock_timeout_ms"] = cur.fetchone()[0]
             evidence["server_settings"] = settings
             if settings["log_lock_waits"] != "on" or settings["deadlock_timeout_ms"] < MIN_DEADLOCK_TIMEOUT_MS:
-                reason = f"server not configured for observation: {settings}"
-                raise AssertionError(reason)
+                failures.append(f"server is not configured for lock observation: {settings}")
 
-            # --- R: start, wait for the pause -------------------------------
-            threads[0].start()
-            if not R.pid_ready.wait(STEP_TIMEOUT):
-                raise AssertionError("R did not start")
-            if not self.wait_for(lambda: paused.is_set() or R.finished.is_set(), STEP_TIMEOUT) \
-                    or not paused.is_set():
-                reason = f"R never reached the pause point (R error: {R.error})"
-                raise AssertionError(reason)
-            evidence["r_pid"] = R.pid
+            if not failures:
+                threads[0].start()
+                if not R.pid_ready.wait(STEP_TIMEOUT):
+                    failures.append("R did not establish its backend")
+                elif not self.wait_for(lambda: paused.is_set() or R.finished.is_set(), STEP_TIMEOUT) or not paused.is_set():
+                    failures.append(f"R did not reach the intended pause point; error={R.error}")
 
-            # --- T: start, wait until it blocks -----------------------------
-            threads[1].start()
-            if not T.pid_ready.wait(STEP_TIMEOUT):
-                raise AssertionError("T did not start")
-            evidence["t_pid"] = T.pid
+            if not failures:
+                evidence["r_pid"] = R.pid
+                threads[1].start()
+                if not T.pid_ready.wait(STEP_TIMEOUT):
+                    failures.append("T did not establish its backend")
 
-            def t_waiting():
-                if T.finished.is_set():
-                    return {"finished": True}
-                with obs.cursor() as cur:
-                    cur.execute(
-                        "SELECT wait_event_type, wait_event, left(query, 400), pg_blocking_pids(pid) "
-                        "FROM pg_stat_activity WHERE pid = %s", (T.pid,))
-                    row = cur.fetchone()
-                if row and row[0] == "Lock":
-                    return {"type": row[0], "event": row[1],
-                            "query": " ".join(row[2].split()), "blocking": list(row[3])}
-                return None
+            if not failures:
+                def t_waiting():
+                    if T.finished.is_set():
+                        return {"finished": True}
+                    with obs.cursor() as cur:
+                        cur.execute(
+                            "SELECT wait_event_type, wait_event, left(query, 400), pg_blocking_pids(pid) "
+                            "FROM pg_stat_activity WHERE pid = %s", (T.pid,)
+                        )
+                        row = cur.fetchone()
+                    if row and row[0] == "Lock":
+                        return {
+                            "type": row[0], "event": row[1],
+                            "query": " ".join((row[2] or "").split()),
+                            "blocking": list(row[3]),
+                        }
+                    return None
 
-            first = self.wait_for(t_waiting, STEP_TIMEOUT)
-            snap1 = self.snapshot(obs, "edge-1: T waiting", [R.pid, T.pid])
-            evidence["snapshots"].append(snap1)
-            if first is None:
-                reason = "T never entered a lock wait within the harness timeout"
-                raise AssertionError(reason)
-            if first.get("finished"):
-                outcome = "NOT_PROVEN"
-                reason = "T finished without waiting on R"
-                raise StopIteration
-            evidence["edge1"] = first
-            evidence["t_statements_before_block"] = [
-                s["sql"] for s in T.statements if s["phase"] == "done"]
-            evidence["probes"].append(self.probe_row_lock(obs, "stores_store", self.store_s.pk))
-            evidence["probes"].append(self.probe_row_lock(obs, "accounts_user", self.user_n.pk))
-            if VENDOR_INSERT not in first["query"]:
-                outcome = "PREMISE_REJECTED"
-                reason = f"T blocked before the Vendor INSERT, on: {first['query']}"
-                release.set()
-                raise StopIteration
-            edge1_ok = R.pid in first["blocking"]
-            evidence["edge1_T_blocked_by_R"] = edge1_ok
-            if not edge1_ok:
-                reason = f"T waits on the Vendor INSERT but not on R: blocking={first['blocking']}"
-                release.set()
-                raise AssertionError(reason)
+                first = self.wait_for(t_waiting, STEP_TIMEOUT)
+                evidence["t_wait_observation"] = first
+                evidence["snapshots"].append(self.snapshot(obs, "T waiting at Vendor unique insert", [R.pid, T.pid]))
+                if first is None:
+                    failures.append("T did not reach a lock wait within the harness timeout")
+                elif first.get("finished"):
+                    failures.append(f"T finished before the expected Vendor unique-key wait; error={T.error}")
+                elif VENDOR_INSERT not in first.get("query", ""):
+                    failures.append(f"T waited before the expected Vendor INSERT: {first.get('query')}")
+                elif R.pid not in first.get("blocking", []):
+                    failures.append(f"T's Vendor INSERT was not blocked by R: blockers={first.get('blocking')}")
 
-            # --- release R, look for the second edge ------------------------
-            release.set()
-            evidence["released_at"] = round(time.monotonic(), 3)
-
-            def r_waiting():
-                if R.finished.is_set():
-                    return {"finished": True}
-                with obs.cursor() as cur:
-                    cur.execute(
-                        "SELECT wait_event_type, wait_event, left(query, 400), pg_blocking_pids(pid) "
-                        "FROM pg_stat_activity WHERE pid = %s", (R.pid,))
-                    row = cur.fetchone()
-                if row and row[0] == "Lock":
-                    return {"type": row[0], "event": row[1],
-                            "query": " ".join(row[2].split()), "blocking": list(row[3])}
-                return None
-
-            second = self.wait_for(r_waiting, STEP_TIMEOUT)
-            snap2 = self.snapshot(obs, "edge-2: R waiting", [R.pid, T.pid])
-            evidence["snapshots"].append(snap2)
-            evidence["edge2"] = second
-            mutual = bool(
-                second and not second.get("finished")
-                and T.pid in second["blocking"]
-                and any(a["pid"] == T.pid and R.pid in a["blocking_pids"]
-                        for a in snap2["pg_stat_activity"]))
-            evidence["mutual_wait_sampled"] = mutual
-        except StopIteration:
-            pass
-        except AssertionError as exc:
-            reason = str(exc)
-            release.set()
-            evidence["harness_error"] = reason
+            evidence["t_statements_before_release"] = [
+                item["sql"] for item in T.statements if item["phase"] == "done"
+            ]
         except Exception as exc:
-            reason = f"harness exception: {_chain(exc)}"
-            release.set()
-            evidence["harness_error"] = reason
+            failures.append(f"harness exception: {_chain(exc)}")
             evidence["harness_traceback"] = traceback.format_exc()[-3000:]
         finally:
             release.set()
-            for th in threads:
-                if th.is_alive():
-                    th.join(THREAD_JOIN_TIMEOUT)
+            for thread in threads:
+                if thread.is_alive():
+                    thread.join(THREAD_JOIN_TIMEOUT)
 
-        stuck = [th.name for th in threads if th.is_alive()]
+        stuck = [thread.name for thread in threads if thread.is_alive()]
+        evidence["threads_still_running"] = stuck
         for party in (R, T):
             evidence[party.name.lower()] = {
                 "pid": party.pid, "result": party.result,
                 "sqlstate": party.sqlstate, "error": party.error,
                 "statements": party.statements,
             }
-        evidence["threads_still_running"] = stuck
 
-        # --- final database state -------------------------------------------
         final = {}
         try:
             with obs.cursor() as cur:
                 def rows(sql, params=()):
                     cur.execute(sql, params)
-                    return [list(r) for r in cur.fetchall()]
-                final["vendors"] = rows("SELECT id, user_id, name FROM stores_vendor ORDER BY id")
-                final["stores"] = rows("SELECT id, slug, vendor_id FROM stores_store ORDER BY id")
-                final["memberships"] = rows(
+                    return [list(row) for row in cur.fetchall()]
+
+                final["vendors_for_n"] = rows(
+                    "SELECT id, user_id, name FROM stores_vendor WHERE user_id = %s ORDER BY id",
+                    (self.user_n.pk,),
+                )
+                final["stores_under_test"] = rows(
+                    "SELECT id, slug, vendor_id FROM stores_store "
+                    "WHERE id = %s OR slug = %s ORDER BY id",
+                    (self.store_s.pk, "c1-store-r"),
+                )
+                final["memberships_under_test"] = rows(
                     "SELECT store_id, user_id, role, is_active FROM stores_storemembership "
-                    "ORDER BY store_id, user_id")
-                final["users"] = rows("SELECT id, mobile FROM accounts_user ORDER BY id")
-                final["weekly_hours_per_store"] = rows(
-                    "SELECT store_id, count(*) FROM stores_storeweeklyhours GROUP BY 1 ORDER BY 1")
+                    "WHERE store_id = %s OR store_id IN "
+                    "(SELECT id FROM stores_store WHERE slug = %s) ORDER BY store_id, user_id",
+                    (self.store_s.pk, "c1-store-r"),
+                )
+                final["weekly_hours_for_registered_store"] = rows(
+                    "SELECT store_id, count(*) FROM stores_storeweeklyhours "
+                    "WHERE store_id IN (SELECT id FROM stores_store WHERE slug = %s) GROUP BY 1",
+                    ("c1-store-r",),
+                )
         except Exception as exc:
-            final["error"] = repr(exc)
+            final["read_error"] = repr(exc)
         evidence["final_state"] = final
         evidence["ids"] = {"A": self.user_a.pk, "N": self.user_n.pk, "S": self.store_s.pk}
         obs.close()
 
-        # --- classification (server-log confirmation is a separate step) ----
         sqlstates = {"R": R.sqlstate, "T": T.sqlstate}
-        timeouts = {k: v for k, v in sqlstates.items() if v in ("55P03", "57014")}
-        deadlocked = [k for k, v in sqlstates.items() if v == "40P01"]
-        if outcome not in ("PREMISE_REJECTED", "NOT_PROVEN") and "harness_error" not in evidence and not stuck:
-            if (len(deadlocked) == 1 and evidence.get("edge1_T_blocked_by_R")
-                    and evidence.get("mutual_wait_sampled") and not timeouts):
-                outcome = "DEADLOCK_SQLSTATE_OBSERVED_PENDING_SERVER_LOG"
-                reason = (f"40P01 in {deadlocked[0]} with both wait edges sampled; "
-                          "a deadlock is proven only if the server log DETAIL names both backends")
-            elif timeouts:
-                outcome = "INCONCLUSIVE"
-                reason = f"timeout SQLSTATE seen: {timeouts}"
-            elif len(deadlocked) == 0 and evidence.get("edge1_T_blocked_by_R") \
-                    and not evidence.get("mutual_wait_sampled"):
-                outcome = "NOT_PROVEN"
-                reason = ("first edge observed; the second edge was not sampled and no 40P01 "
-                          f"occurred (R sqlstate={R.sqlstate}, T sqlstate={T.sqlstate})")
-            elif len(deadlocked) == 0 and evidence.get("mutual_wait_sampled"):
-                outcome = "INCONCLUSIVE"
-                reason = "mutual wait sampled but no 40P01 was raised; check the server log"
-            else:
-                outcome = "INCONCLUSIVE"
-                reason = f"unexpected combination: sqlstates={sqlstates}, deadlocked={deadlocked}"
-        elif stuck:
-            outcome, reason = "INCONCLUSIVE", f"threads still running: {stuck}"
-        evidence["test_classification"] = {"outcome": outcome, "reason": reason, "sqlstates": sqlstates}
+        forbidden = {"40P01", "55P03", "57014"}
+        bad_states = {name: state for name, state in sqlstates.items() if state in forbidden}
+        t_lock_sql = [
+            sql for sql in evidence.get("t_statements_before_release", [])
+            if "accounts_user" in sql and "FOR NO KEY UPDATE" in sql.upper()
+        ]
+        if not t_lock_sql:
+            failures.append("T did not emit the target accounts_user FOR NO KEY UPDATE query")
+        if R.error or T.error or R.sqlstate or T.sqlstate:
+            failures.append(f"transaction error observed: R={R.error or R.sqlstate}; T={T.error or T.sqlstate}")
+        if bad_states:
+            failures.append(f"forbidden SQLSTATE observed: {bad_states}")
+        if stuck:
+            failures.append(f"transaction threads did not finish: {stuck}")
+        if R.result != 302:
+            failures.append(f"registration did not return the expected redirect (302): {R.result}")
+        if T.result != self.store_s.pk:
+            failures.append(f"ownership transfer did not return Store S: {T.result}")
+
+        vendor_rows = final.get("vendors_for_n", [])
+        if len(vendor_rows) != 1:
+            failures.append(f"expected exactly one Vendor for N; got {vendor_rows}")
+        vendor_n_id = vendor_rows[0][0] if len(vendor_rows) == 1 else None
+        store_rows = {row[1]: row for row in final.get("stores_under_test", [])}
+        if set(store_rows) != {self.store_s.slug, "c1-store-r"}:
+            failures.append(f"expected Store S and newly registered Store R; got {store_rows}")
+        elif vendor_n_id is not None and any(row[2] != vendor_n_id for row in store_rows.values()):
+            failures.append(f"both stores must reference N's single Vendor: {store_rows}")
+
+        membership_rows = final.get("memberships_under_test", [])
+        for slug, store_row in store_rows.items():
+            active_owners = [
+                row for row in membership_rows
+                if row[0] == store_row[0] and row[2] == StoreMembership.Role.OWNER and row[3]
+            ]
+            if len(active_owners) != 1 or active_owners[0][1] != self.user_n.pk:
+                failures.append(f"{slug} must have exactly one active OWNER membership for N")
+
+        old_owner_rows = [
+            row for row in membership_rows
+            if row[0] == self.store_s.pk and row[1] == self.user_a.pk
+        ]
+        if len(old_owner_rows) != 1 or old_owner_rows[0][3]:
+            failures.append(f"old OWNER membership for A must remain but be inactive: {old_owner_rows}")
+
+        registered_store = store_rows.get("c1-store-r")
+        expected_hours = [[registered_store[0], 7]] if registered_store else []
+        if final.get("weekly_hours_for_registered_store") != expected_hours:
+            failures.append(
+                "registered Store R must have seven weekly-hours rows: "
+                f"{final.get('weekly_hours_for_registered_store')}"
+            )
+
+        outcome = "C1_REMEDIATION_PASSED" if not failures else "C1_REMEDIATION_FAILED"
+        evidence["test_classification"] = {
+            "outcome": outcome,
+            "reason": "all positive C1 remediation assertions passed" if not failures else "; ".join(failures),
+            "sqlstates": sqlstates,
+            "acceptance": {
+                "target_user_for_no_key_update_sql": t_lock_sql,
+                "both_transactions_committed": not R.error and not T.error and not stuck
+                    and R.result == 302 and T.result == self.store_s.pk,
+                "forbidden_sqlstates_absent": not bad_states,
+                "vendor_and_store_membership_invariants": not any(
+                    "Vendor" in failure or "Store " in failure or "OWNER membership" in failure
+                    for failure in failures
+                ),
+            },
+        }
 
         directory = Path(os.environ.get("C1_EVIDENCE_DIR", "c1-evidence"))
         directory.mkdir(parents=True, exist_ok=True)
@@ -492,9 +495,4 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
         print(text)
         print("C1_EVIDENCE_END")
 
-        # Harness failures fail the test; both valid scientific outcomes pass.
-        self.assertIn(
-            outcome,
-            ("DEADLOCK_SQLSTATE_OBSERVED_PENDING_SERVER_LOG", "NOT_PROVEN", "PREMISE_REJECTED"),
-            f"{outcome}: {reason}",
-        )
+        self.assertFalse(failures, "; ".join(failures))
