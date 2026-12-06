@@ -167,3 +167,18 @@ Do not dispatch C1 again. Do not use `rerun_failed_workflow_run_jobs` on the pri
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO** outside the explicitly approved narrow C1 implementation.
 - LOG-870 cannot be closed until the one corrected E0 run succeeds and its artifact is independently verified.
+
+
+## LOG-870 — corrected E0 runtime evidence (2026-12-06)
+
+**Result: PASS for the exact authorized E0 scope.** Workflow run [47670969718](https://github.com/reza-7367/LOGISTICS/actions/runs/47670969718), attempt 1, was manually dispatched on `main` at commit `14ae0899ccdef18480813affb5ca3462b85aac26`. Job `146149744885` completed successfully; all workflow steps passed, including baseline-drift guard, PostgreSQL preflight, pinned migration application, report generation, and artifact upload.
+
+**Artifact:** [`wp02-e0-current-schema-fk-catalog`](https://github.com/reza-7367/LOGISTICS/actions/runs/47670969718#artifacts) — artifact ID `15996627652`, 4,090 bytes, SHA-256 `36d6603f0ac90601653d9ce54fc51e98dc59a0920ebcc2bb2ffb4bb79a365fc0`. The downloaded ZIP was inspected directly; its `run-context.txt` identifies the same commit/run and `postgis/postgis:18-3.6` image.
+
+**Provisioning evidence:** `pinned-manifest.json` and `migrate.log` agree on exactly 47 migrations, with Django 6.1.3 reporting “Applied exactly 47 migrations”. PostgreSQL reports version 18.6; PostGIS extension version is 3.6.4.
+
+**FK evidence (only authorized relationship):** exactly one matching FK, `stores_vendor.user_id → accounts_user.id`, constraint `stores_vendor_user_id_fcfb54cc_fk_accounts_user_id`; one referencing and referenced column; `convalidated=true`, `conenforced=true`, `condeferrable=true`, `condeferred=true`, MATCH SIMPLE, and NO ACTION for update/delete. Definition: `FOREIGN KEY (user_id) REFERENCES accounts_user(id) DEFERRABLE INITIALLY DEFERRED`.
+
+**Unique-index evidence (only authorized index):** `stores_vendor_user_id_key`, unique B-tree on `stores_vendor(user_id)`; one key column, no included columns, no predicate; `indisvalid=true`, `indisready=true`, `indislive=true`, `indimmediate=true`, not primary/exclusion, NULLS DISTINCT; backing constraint is validated, enforced, non-deferrable UNIQUE(user_id).
+
+**Scope boundary:** this qualifies only the Vendor-to-User FK and Vendor.user_id unique index in the pinned disposable current-schema database. It does not capture Product.store_id, other FK/index relations, or prove the global Store/Product lock graph. C1 remains passed only for its exact tested schedule. C2, C3, C4 and O1 remain open; global writer inventory remains incomplete. Physical Design Freeze remains **NO** and global Implementation Authorization remains **NO-GO** outside the approved C1 slice. No additional tests or workflows were run.
