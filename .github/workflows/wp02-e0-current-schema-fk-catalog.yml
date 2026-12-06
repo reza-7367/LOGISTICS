@@ -77,13 +77,28 @@ jobs:
             ':(exclude,glob)**/test_*.py' \
             ':(exclude,glob)**/*_tests.py' \
             ':(exclude,glob)**/tests/**' \
+            ':(exclude)stores/services.py' \
             ':(exclude).github')"
           if [[ -n "$drift" ]]; then
             echo "$drift"
-            echo "::error::Application source or migrations drifted from the pinned E0 baseline"
+            echo "::error::Production application source or migrations drifted from the pinned E0 baseline"
             exit 1
           fi
-          echo "No application or migration drift."
+
+          # The sole production-source exception is the exact, owner-authorized
+          # LOG-870 C1 lock-strength edit. Any additional change in this file fails.
+          service_changes="$(git diff --no-ext-diff --no-renames --unified=0 \
+            "$E0_BASELINE" HEAD -- stores/services.py \
+            | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' || true)"
+          expected_service_changes="$(printf '%s\n' \
+            '-        new_owner = User.objects.select_for_update().get(' \
+            '+        new_owner = User.objects.select_for_update(no_key=True).get(')"
+          if [[ "$service_changes" != "$expected_service_changes" ]]; then
+            echo "$service_changes"
+            echo "::error::stores/services.py contains changes beyond the exact approved LOG-870 C1 lock edit"
+            exit 1
+          fi
+          echo "Only the approved C1 production edit and test-only files differ from the pinned baseline."
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
