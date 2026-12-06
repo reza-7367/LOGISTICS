@@ -1,0 +1,133 @@
+name: c1-registration-vs-transfer
+
+# LOG-867. Focused C1 two-connection test: first-Store registration versus
+# ownership transfer. Manual only: no push or pull_request trigger. Runs exactly
+# one test module against a job-local disposable PostgreSQL 18 / PostGIS 3.6
+# service. No secret, external or persistent database is referenced.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c1-registration-vs-transfer
+  cancel-in-progress: false
+
+jobs:
+  c1:
+    name: C1 registration versus ownership transfer
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pinmarket_wp02_c1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pinmarket_wp02_c1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_NAME: pinmarket_wp02_c1
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGDATABASE: pinmarket_wp02_c1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      C1_EVIDENCE_DIR: c1-evidence
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Configure and verify the disposable server for lock observation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$C1_EVIDENCE_DIR"
+          [[ "$PGHOST" == "127.0.0.1" ]] || { echo "::error::PGHOST is not the job-local service"; exit 1; }
+          psql -X -v ON_ERROR_STOP=1 -At -c "ALTER SYSTEM SET log_lock_waits = on"
+          psql -X -v ON_ERROR_STOP=1 -At -c "ALTER SYSTEM SET deadlock_timeout = '10s'"
+          psql -X -v ON_ERROR_STOP=1 -At -c "SELECT pg_reload_conf()"
+          sleep 2
+          {
+            psql -X -At -c "SELECT version()"
+            psql -X -At -c "SELECT 'database=' || current_database()"
+            psql -X -At -c "SHOW log_lock_waits"
+            psql -X -At -c "SHOW deadlock_timeout"
+            psql -X -At -c "SHOW default_transaction_isolation"
+            psql -X -At -c "SELECT 'postgis=' || extversion FROM pg_extension WHERE extname = 'postgis'" || true
+          } | tee "$C1_EVIDENCE_DIR/server-settings.txt"
+          [[ "$(psql -X -At -c 'SHOW log_lock_waits')" == "on" ]] || { echo "::error::log_lock_waits is not on"; exit 1; }
+          [[ "$(psql -X -At -c 'SHOW deadlock_timeout')" == "10s" ]] || { echo "::error::deadlock_timeout is not 10s"; exit 1; }
+          echo "commit=$(git rev-parse HEAD) run_id=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT" | tee "$C1_EVIDENCE_DIR/run-context.txt"
+      - name: Run only the C1 test
+        shell: bash
+        run: |
+          set -o pipefail
+          python manage.py test stores.test_ownership_transfer_concurrency \
+            --noinput --verbosity 2 2>&1 | tee "$C1_EVIDENCE_DIR/test-output.log"
+      - name: Collect the PostgreSQL server log
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          id="$(docker ps -q --filter 'ancestor=postgis/postgis:18-3.6' | head -n 1)"
+          echo "service_container=$id" | tee -a "$C1_EVIDENCE_DIR/run-context.txt"
+          docker logs "$id" > "$C1_EVIDENCE_DIR/pg-server.log" 2>&1
+          wc -l "$C1_EVIDENCE_DIR/pg-server.log"
+          echo "::group::deadlock and lock-wait lines"
+          grep -nE "deadlock detected|still waiting for|acquired .* after|DETAIL:|^\s+Process [0-9]+" "$C1_EVIDENCE_DIR/pg-server.log" | tail -n 80
+          echo "::endgroup::"
+          exit 0
+      - name: Classify from test evidence and server log
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$C1_EVIDENCE_DIR/c1-test-evidence.json" ]]; then
+            echo "::error::No test evidence was produced; classification is INCONCLUSIVE"
+            echo '{"final_classification":"INCONCLUSIVE","final_reason":"no test evidence file"}' \
+              | tee "$C1_EVIDENCE_DIR/final-classification.json"
+            exit 1
+          fi
+          python .github/scripts/c1_server_log_check.py \
+            "$C1_EVIDENCE_DIR/c1-test-evidence.json" \
+            "$C1_EVIDENCE_DIR/pg-server.log" \
+            "$C1_EVIDENCE_DIR/final-classification.json" \
+            | tee "$C1_EVIDENCE_DIR/final-classification.out"
+          {
+            echo "## LOG-867 C1 classification"
+            echo '```json'
+            cat "$C1_EVIDENCE_DIR/final-classification.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload C1 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c1-registration-vs-transfer-evidence
+          path: c1-evidence/
+          if-no-files-found: warn
