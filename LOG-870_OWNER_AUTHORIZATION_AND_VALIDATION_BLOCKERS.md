@@ -136,7 +136,7 @@ C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains
 
 ### Remaining blockers
 
-1. E0 report-script quoting defect (above): correction and one re-dispatch need owner authorization.
+1. E0 report-script quoting defect: the owner has authorized the narrow correction and one re-dispatch; the repair PR is awaiting review and separate merge approval.
 2. Closing LOG-870 as a whole needs the E0 evidence; the C1 acceptance evidence has passed for its exact schedule.
 
 
