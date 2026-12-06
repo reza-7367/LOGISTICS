@@ -187,7 +187,7 @@ Sections 12–13 are preserved as historical. Cloud dispatched each workflow exa
 
 C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
 
-Next bounded action for Cloud: wait for owner authorization of the E0 report-script correction and its single re-dispatch; do not start C2/C3/C4/O1.
+Historical next action before owner approval: wait for authorization. **Current action:** review the E0 repair PR; do not merge without separate owner approval. After merge, dispatch only E0 once, inspect its evidence and do not rerun C1 or start C2/C3/C4/O1.
 
 
 ## Current LOG-870 E0 repair instruction — 2026-12-06
