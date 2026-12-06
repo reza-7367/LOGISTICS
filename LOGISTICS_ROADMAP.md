@@ -3,10 +3,10 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی:** LOG-869 (2026-12-06) — بررسی معماری read-only برای اصلاح C1؛ پیشنهاد محدود `FOR NO KEY UPDATE` ثبت شد، اما هنوز به تأیید مالک نرسیده و اجرا نشده است.  
+**آخرین checkpoint مستنداتی:** LOG-869 (2026-12-06) — پیشنهاد محدود `FOR NO KEY UPDATE` برای C1 به‌عنوان تصمیم معماری مالک تأیید شد؛ پیاده‌سازی و اعتبارسنجی هنوز مجوز مستقل ندارند.  
 **آخرین checkpoint مهندسی:** LOG-867 (2026-12-06). Deadlock زمان اجرا فقط برای schedule دقیق آزموده‌شده اثبات شد: Workflow run `47629454612`، Job `146018383186`، Artifact `15979535392`، SQLSTATE `40P01` و لاگ انتظار متقابل دو backend.  
-**وضعیت اصلاح C1:** پیشنهاد معماری LOG-869 استفاده از `select_for_update(no_key=True)` برای قفل User مقصد در `transfer_store_ownership` است. این پیشنهاد owner-approved نیست؛ کد تغییر نکرده؛ current-schema E0 catalog و regression هدفمند هنوز مجوز اجرا ندارند.  
-**کار باز:** تصمیم مالک درباره پیشنهاد C1؛ سپس در صورت تأیید، catalog capture محدود FK/unique-index و اصلاح تست C1 با مجوز جداگانه. C2، C3، C4 و O1 باز؛ فهرست سراسری writerهای Store/Product ناقص؛ A0-I، Handoff، ترتیب PK در Mission creation و OP-18 نیز باز هستند.  
+**وضعیت اصلاح C1:** تصمیم معماری مالک تأیید می‌کند فقط قفل User مقصد در `transfer_store_ownership` به `select_for_update(no_key=True)` تغییر کند. کد تغییر نکرده؛ current-schema E0 catalog و regression هدفمند همچنان نیازمند مجوز اجرایی جداگانه‌اند.  
+**کار باز:** دریافت مجوز جداگانه برای catalog capture محدود FK/unique-index و اصلاح/اجرای تست C1؛ سپس بررسی شواهد دقیق. C2، C3، C4 و O1 باز؛ فهرست سراسری writerهای Store/Product ناقص؛ A0-I، Handoff، ترتیب PK در Mission creation و OP-18 نیز باز هستند.  
 **checkpoint تاریخی (LOG-861، 2026-12-05 — حفظ‌شده، جایگزین‌شده توسط LOG-867):**  
 - مستنداتی: LOG-861 (2026-12-05) — تکمیل caller و Store/Product writer inventory در E1؛ فقط source review و بدون تغییر کد/Schema، تست یا SQL concurrency.  
 - مهندسی: LOG-861 (2026-12-05). E0 سه FK deferred را در دیتابیس disposable PostgreSQL 18.6 qualification کرد؛ E1 callerهای cancellation و writerهای Store/Product را source-review کرد. هیچ چرخهٔ wait-for یا Deadlock اثبات نشده و FK مربوط به Product.store_id خارج از E0 باقی است.  
@@ -1791,3 +1791,11 @@ No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **P
 **پیش‌نیازهای پذیرش:** (1) تأیید صریح مالک؛ (2) مجوز مستقل برای current-schema E0 catalog capture جهت تأیید FK و unique index؛ (3) مجوز مستقل برای تست دقیق C1 با assert موفقیت هر دو تراکنش، نبود `40P01` و صحت نهایی Vendor/Store/OWNER membership. این پیشنهاد C2/C3/C4/O1 را نمی‌بندد؛ به‌ویژه C4 همچنان مستقل و باز است.
 
 جزئیات: [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md).
+
+## LOG-869 — تصمیم مالک درباره C1 و مرحله بعد (2026-12-06)
+
+**وضعیت:** تصمیم معماری `FOR NO KEY UPDATE` برای قفل User مقصد در `transfer_store_ownership` تأیید شد؛ این تأیید فقط طراحی را می‌بندد، نه اجرای کد را.
+
+**گام بعدی:** پیش از هر اجرا، دامنه دقیق دو فعالیت مستقل برای تأیید مالک ارائه شود: (1) current-schema E0 catalog capture برای FK و unique index مربوط به `stores_vendor.user_id`؛ (2) اصلاح و اجرای regression هدفمند C1 با همان دو connection و همان schedule، capture SQL و assertهای commit و final state. تا دریافت مجوز، هیچ SQL، تست، Django یا CI اجرا نشود.
+
+C2/C3/C4/O1 و inventory سراسری Store/Product همچنان بازند. Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO**.
