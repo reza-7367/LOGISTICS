@@ -1,4 +1,6 @@
-> **CURRENT STATUS — 2026-12-06 / LOG-870:** PR #5 is merged to `main` at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`. The narrowly authorized C1 production edit (`select_for_update(no_key=True)` for only the target User re-read), focused positive regression/classifier, and exact-scope E0 capture/guard are now in main. **E0 and C1 runtime validation have NOT been executed** after these changes; no new SQL, Django command, migration, test or Actions run is claimed. C1 is implemented but not runtime-qualified. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; global Implementation Authorization = NO-GO outside this bounded C1 slice.
+> **CURRENT STATUS — 2026-12-06 / LOG-870 post-merge validation:** C1 test run `47668831836` (job `146142945654`, artifact `15995553079`) passed for its exact schedule: target-User SQL `FOR NO KEY UPDATE`, both transactions committed, no `40P01`/`55P03`/`57014`, invariants satisfied, no deadlock marker in the server log, classifier `C1_REMEDIATION_PASSED`. E0 run `47668662236` (job `146142406654`) failed in its report step (shell-quoting defect in the report SQL) and produced no Vendor FK or unique-index evidence; E0 is not validated. C2/C3/C4/O1 remain open; writer inventory incomplete. Physical Design Freeze = NO; Implementation Authorization = NO-GO outside the C1 slice.
+>
+> **PRECEDING STATUS (before the runs; preserved) — 2026-12-06 / LOG-870:** PR #5 is merged to `main` at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`. The narrowly authorized C1 production edit (`select_for_update(no_key=True)` for only the target User re-read), focused positive regression/classifier, and exact-scope E0 capture/guard are now in main. **E0 and C1 runtime validation have NOT been executed** after these changes; no new SQL, Django command, migration, test or Actions run is claimed. C1 is implemented but not runtime-qualified. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; global Implementation Authorization = NO-GO outside this bounded C1 slice.
 >
 > **HISTORICAL STATUS — 2026-12-05 / LOG-861 (superseded by LOG-867; preserved):** WP-02-A E0 remains qualified for its exact 18-migration closure and three deferred FKs. E1 source review identified one paid cancellation caller per VendorOrder, confirmed Checkout replacement is unpaid-only, and found no Store↔Product wait-for cycle in inspected writers. Product.store_id FK is outside E0 and remains uncaptured. No Deadlock is proven; OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
 >
@@ -1691,3 +1693,26 @@ This initial checkpoint predates the Product Owner's subsequent explicit authori
 **Validation:** no E0 capture, C1 test, SQL, Django command, or GitHub Actions workflow has run after these changes. The connected GitHub toolset in this session has no manual workflow-dispatch action. This is prepared implementation, not runtime proof.
 
 **Remaining:** review/merge PR #5; run the manual E0 workflow once and inspect the exact artifact; run the focused C1 workflow once and inspect the exact run commit, logs, evidence JSON, PostgreSQL log and classifier. No Full Suite or unrelated workflow. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; global Implementation Authorization = NO-GO outside this narrow owner-authorized C1 slice.
+
+
+## LOG-870 — Post-merge runtime validation results (2026-12-06)
+
+| Item | Result |
+|---|---|
+| Main HEAD used by both runs | `c0b777504e5d8af1902d67ad365c1fbdb96a0d7c` (differs from merged implementation commit `392ca96…` only in documentation files) |
+| **E0 run** | `47668662236`, job `146142406654`, conclusion **failure**; artifact `15995329812` (`wp02-e0-current-schema-fk-catalog`, 2,140 bytes; contents not downloadable from the execution environment) |
+| E0 steps that passed | baseline-drift guard ("Only the approved C1 production edit and test-only files differ from the pinned baseline"), preflight on PostgreSQL 18.6, migration of exactly 47 migrations with Django 6.1.3 |
+| E0 failing step | report: `ERROR: invalid input syntax for type json … LINE 44: AND k.referencing_columns = '[user_id]'::jsonb … Token "user_id" is invalid`. Cause (source reading): the report SQL is inside a bash double-quoted string, so the double quotes of the literals `'["user_id"]'` / `'["id"]'` / `'["user_id"]'` were removed by the shell. This is a defect in the report script, not a database finding |
+| E0 evidence obtained | **none** for the Vendor FK or the unique index; the report emitted no JSON |
+| **C1 run** | `47668831836`, job `146142945654`, conclusion **success**; artifact `15995553079` (`c1-registration-vs-transfer-evidence`, 12,752 bytes; evidence read from the job log, which prints the evidence JSON and the classifier output) |
+| C1 schedule | unchanged from LOG-867: R (real `store_register`) paused after its final weekly-hours INSERT; T (real transfer) blocked at `INSERT INTO "stores_vendor"` with `pg_blocking_pids = [R]`; R released |
+| C1 target-User SQL | `… FROM "accounts_user" WHERE ("accounts_user"."is_active" AND "accounts_user"."id" = %s) LIMIT 21 FOR NO KEY UPDATE` |
+| C1 outcome | R returned 302 and T returned Store S; SQLSTATEs of both are none (no `40P01`, `55P03`, `57014`, no other error); `Ran 1 test … OK` |
+| C1 final state | one Vendor for N; Stores S and the registered Store both reference it; each has exactly one active OWNER membership for N; A's OWNER membership on S present and inactive; seven weekly-hours rows for the registered Store |
+| C1 server log / classifier | no `deadlock detected` marker in the PostgreSQL server log; all seven acceptance checks true; `final_classification = C1_REMEDIATION_PASSED` |
+
+**Scope and limits.** The C1 pass covers the exact two-connection schedule above only; it does not show that other registration or ownership-transfer interleavings are safe. The earlier LOG-867 deadlock remains historical evidence for the pre-change code. The new test records only T's own wait observation (the evidence has no `t_pid` field); the first wait edge is nevertheless shown by `pg_blocking_pids = [193]` for the T backend in the snapshot.
+
+**E0 is not validated.** Per the task, neither workflow was repeated and no script was changed. A correction of the report script (for example building the JSON comparison values with `jsonb_build_array` instead of quoted literals) and a single re-dispatch need separate owner authorization.
+
+C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
