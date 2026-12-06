@@ -6,8 +6,8 @@
 **آخرین checkpoint مستنداتی و مهندسی:** LOG-870 — اعتبارسنجی پس از merge (2026-12-06): تست C1 برای schedule دقیق خود **موفق** شد (run `47668831836`، job `146142945654`، artifact `15995553079`؛ SQL قفل User شامل `FOR NO KEY UPDATE`، هر دو تراکنش commit، بدون `40P01`/`55P03`/`57014`، بدون deadlock در لاگ سرور، classifier = `C1_REMEDIATION_PASSED`). E0 (run `47668662236`، job `146142406654`) در مرحله report به‌خاطر نقص quoting در اسکریپت **شکست خورد** و هیچ شواهدی از FK/unique-index نداد؛ E0 تأیید نشده است. C2، C3، C4، O1 باز؛ Physical Design Freeze = NO؛ Implementation Authorization = NO-GO بیرون از همین برش C1. جزئیات: انتهای همین سند.  
 **checkpoint قبلی (پیش از اجرای runها):** LOG-870 (2026-12-06) — PR #5 با مجوز مالک و Merge Commit `392ca9679dadb7e3886d7124aa1c830dcb6037e5` در `main` ادغام شد. C1 تغییر محدود `select_for_update(no_key=True)` و آماده‌سازی regression مثبت؛ E0 capture محدود و guard مربوطه وارد main شده‌اند.  
 **آخرین checkpoint مهندسی:** LOG-867 (2026-12-06). Deadlock زمان اجرا فقط برای schedule دقیق آزموده‌شده اثبات شد: Workflow run `47629454612`، Job `146018383186`، Artifact `15979535392`، SQLSTATE `40P01` و لاگ انتظار متقابل دو backend.  
-**وضعیت اصلاح C1:** تصمیم معماری مالک تأیید می‌کند فقط قفل User مقصد در `transfer_store_ownership` به `select_for_update(no_key=True)` تغییر کند. کد تغییر نکرده؛ current-schema E0 catalog و regression هدفمند همچنان نیازمند مجوز اجرایی جداگانه‌اند.  
-**کار باز:** دریافت مجوز جداگانه برای catalog capture محدود FK/unique-index و اصلاح/اجرای تست C1؛ سپس بررسی شواهد دقیق. C2، C3، C4 و O1 باز؛ فهرست سراسری writerهای Store/Product ناقص؛ A0-I، Handoff، ترتیب PK در Mission creation و OP-18 نیز باز هستند.  
+**وضعیت C1:** اصلاح محدود `select_for_update(no_key=True)` در main ادغام و برای schedule دقیق LOG-867 با run `47668831836` موفقیت‌آمیز اعتبارسنجی شد. این نتیجه به interleavingهای دیگر تعمیم داده نمی‌شود.  
+**کار باز LOG-870:** E0 run `47668662236` در report step به‌دلیل quoting شکست خورد و هیچ FK/unique-index evidence تولید نکرد. Product Owner اصلاح سه مقایسه JSON با `jsonb_build_array` و یک dispatch مجدد E0 را مجاز کرده است؛ C1 دوباره اجرا نمی‌شود. C2، C3، C4 و O1 باز؛ فهرست سراسری writerهای Store/Product ناقص؛ A0-I، Handoff، ترتیب PK در Mission creation و OP-18 نیز باز هستند.  
 **checkpoint تاریخی (LOG-861، 2026-12-05 — حفظ‌شده، جایگزین‌شده توسط LOG-867):**  
 - مستنداتی: LOG-861 (2026-12-05) — تکمیل caller و Store/Product writer inventory در E1؛ فقط source review و بدون تغییر کد/Schema، تست یا SQL concurrency.  
 - مهندسی: LOG-861 (2026-12-05). E0 سه FK deferred را در دیتابیس disposable PostgreSQL 18.6 qualification کرد؛ E1 callerهای cancellation و writerهای Store/Product را source-review کرد. هیچ چرخهٔ wait-for یا Deadlock اثبات نشده و FK مربوط به Product.store_id خارج از E0 باقی است.  
@@ -1858,3 +1858,12 @@ C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains
 
 1. Correct the E0 report-script quoting and dispatch E0 once.
 2. After E0 passes, decide on closing LOG-870 and the next gate.
+
+
+## LOG-870 — E0 report repair (2026-12-06)
+
+- **C1:** runtime regression/classifier passed for the exact two-connection schedule only: run `47668831836`, job `146142945654`, artifact `15995553079`. The expected `23505` unique-key race in Vendor `get_or_create` was handled; both transactions committed and final transaction SQLSTATEs were null. Do not characterize this as absence of every SQL error.
+- **E0:** run `47668662236`, job `146142406654`, failed only at report generation after the baseline guard, PostgreSQL 18.6 preflight and all 47 pinned migrations succeeded. No authorized FK/index evidence was emitted.
+- **Authorized repair:** replace the three shell-sensitive JSON array literals in the report query with `jsonb_build_array('user_id')`, `jsonb_build_array('id')`, and `jsonb_build_array('user_id')`. No other SQL scope, workflow, migration or application source change is permitted in this repair.
+- **Next:** merge the repair PR with separate owner approval, then dispatch only the E0 workflow exactly once and inspect the run commit, job logs, artifact JSON and manifest. C1 must not be rerun. The ChatGPT GitHub connector has no workflow_dispatch operation; Cloud performs the one dispatch.
+- **Gates:** C2/C3/C4/O1 open; global Store/Product writer inventory incomplete; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** beyond the approved C1 slice.
