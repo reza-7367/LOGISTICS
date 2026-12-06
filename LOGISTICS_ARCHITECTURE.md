@@ -4026,3 +4026,8 @@ LOG-867 proves the reciprocal wait and SQLSTATE `40P01` for its exact tested reg
 ## LOG-869 owner decision addendum — C1 target-User lock strength (2026-12-06)
 
 The Product Owner approved the narrow design to change only the target-User re-read in `transfer_store_ownership` to Django `select_for_update(no_key=True)` (PostgreSQL `FOR NO KEY UPDATE`). Preserve the `is_active=True` predicate, transaction boundary, Store/Membership lock ordering and Vendor uniqueness behavior. The decision addresses the exact C1 lock edge; it is not proof for all schedules and does not close C2/C3/C4/O1. Implementation, current-schema catalog capture, SQL, tests and CI remain unauthorized pending separate approval. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-870 follow-up — C1 implementation authorization (2026-12-06)
+
+The LOG-869 approval above was design-only at the time it was recorded. The Product Owner subsequently gave separate explicit authorization for the single target-User query change and the bounded E0/C1 validation work. Accordingly, the one-line `select_for_update(no_key=True)` implementation and positive C1 regression are now prepared on PR #5, not yet merged or runtime-qualified. The E0 report is narrowed to the Vendor-to-User FK and Vendor user unique index. This later authorization does not alter the LOG-869 design constraints, resolve C2/C3/C4/O1, or approve Physical Design Freeze. Current implementation and execution status: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
