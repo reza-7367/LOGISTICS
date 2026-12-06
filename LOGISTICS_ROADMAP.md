@@ -3,9 +3,13 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی:** LOG-861 (2026-12-05) — تکمیل caller و Store/Product writer inventory در E1؛ فقط source review و بدون تغییر کد/Schema، تست یا SQL concurrency.  
-**آخرین checkpoint مهندسی:** LOG-861 (2026-12-05). E0 سه FK deferred را در دیتابیس disposable PostgreSQL 18.6 qualification کرد؛ E1 callerهای cancellation و writerهای Store/Product را source-review کرد. هیچ چرخهٔ wait-for یا Deadlock اثبات نشده و FK مربوط به Product.store_id خارج از E0 باقی است.  
-**کار باز:** Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ تکمیل qualification اثر FK KEY SHARE در کنار unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. E1 فعلاً source-level و read-only است؛ concurrency proof اجرا نشده است. OP-18 هنوز unimplemented/unqualified است.  
+**آخرین checkpoint مستنداتی:** LOG-867 (2026-12-06) — نتیجهٔ runtime تست C1 (ثبت اولین فروشگاه در برابر انتقال مالکیت) ثبت شد. جزئیات: بخش‌های LOG-864 تا LOG-867 در انتهای همین سند.  
+**آخرین checkpoint مهندسی:** LOG-867 (2026-12-06). **Deadlock زمان اجرا برای همان schedule دقیقاً آزموده‌شده اثبات شد:** Workflow run `47629454612`، Job `146018383186`، Artifact `15979535392`؛ SQLSTATE `40P01` در تراکنش انتقال مالکیت (T) و DETAIL لاگ PostgreSQL که دو backend ثبت‌شده را با انتظار متقابل نام می‌برد. این نتیجه فقط برای همان زمان‌بندی معتبر است و دربارهٔ همهٔ زمان‌بندی‌های ثبت فروشگاه یا انتقال مالکیت ادعایی نمی‌کند.  
+**کار باز:** C2، C3، C4 و O1 باز و بدون شواهد runtime هستند؛ فهرست سراسری writerهای Store/Product کامل نیست؛ هیچ طراحی اصلاحی تولیدی تأیید یا پیاده‌سازی نشده است؛ OP-18 هنوز unimplemented/unqualified است؛ سایر موارد LOG-857 (A0-I، Handoff، ترتیب PK در Mission creation) باز است.  
+**checkpoint تاریخی (LOG-861، 2026-12-05 — حفظ‌شده، جایگزین‌شده توسط LOG-867):**  
+- مستنداتی: LOG-861 (2026-12-05) — تکمیل caller و Store/Product writer inventory در E1؛ فقط source review و بدون تغییر کد/Schema، تست یا SQL concurrency.  
+- مهندسی: LOG-861 (2026-12-05). E0 سه FK deferred را در دیتابیس disposable PostgreSQL 18.6 qualification کرد؛ E1 callerهای cancellation و writerهای Store/Product را source-review کرد. هیچ چرخهٔ wait-for یا Deadlock اثبات نشده و FK مربوط به Product.store_id خارج از E0 باقی است.  
+- کار باز: Recovery/Courier A0-I؛ wait-for graph یکپارچه و per-writer؛ تکمیل qualification اثر FK KEY SHARE در کنار unique-index و trigger waits؛ Handoff joined-lock SQL و phase order؛ ترتیب PK در Mission creation؛ ماتریس adversarial دو connection و trigger-behavior tests. E1 فعلاً source-level و read-only است؛ concurrency proof اجرا نشده است. OP-18 هنوز unimplemented/unqualified است.  
 **وضعیت Gate:** Physical Design Freeze = **NO**؛ Implementation Authorization = **NO-GO** برای کارهای gated؛ V1 کامل یا Production-ready نیست.
 
 ## آخرین شواهد و سیاست CI
