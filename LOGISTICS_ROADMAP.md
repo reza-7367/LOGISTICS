@@ -1809,13 +1809,13 @@ This was the initial read-only checkpoint before the Product Owner's subsequent 
 
 ## LOG-870 — C1 implementation and E0/C1 validation preparation (2026-12-06)
 
-The Product Owner subsequently authorized the single production edit already approved in LOG-869: the target User re-read in `stores.services.transfer_store_ownership` now uses `select_for_update(no_key=True)`, preserving `is_active=True` and all surrounding transaction/lock/ownership/Vendor behavior. The edit is prepared on the LOG-870 PR branch, not yet merged to `main`.
+The Product Owner subsequently authorized the single production edit already approved in LOG-869: the target User re-read in `stores.services.transfer_store_ownership` now uses `select_for_update(no_key=True)`, preserving `is_active=True` and all surrounding transaction/lock/ownership/Vendor behavior. At the time this preparation note was written, the edit was still on the LOG-870 PR branch; PR #5 was subsequently merged to `main` at `392ca9679dadb7e3886d7124aa1c830dcb6037e5` (see the post-merge checkpoint below).
 
 The LOG-867 two-connection test has been converted into a positive regression for the same schedule. It requires the emitted `FOR NO KEY UPDATE` SQL, both transaction commits, no `40P01`/`55P03`/`57014`, one Vendor for N, both Stores referencing that Vendor, exactly one active OWNER membership for N on each Store, the old OWNER membership retained inactive, and seven weekly-hours rows for the newly registered Store. The server-log classifier fails closed on missing evidence or any deadlock marker.
 
 E0 report capture is now limited to the Vendor-to-User FK and the immediate unique index on `stores_vendor(user_id)`. The baseline guard excludes test-only Python files but continues to guard production source and migrations. It also permits exactly the single authorized `stores/services.py` lock-strength line change and verifies the complete changed-line set; any other production change still fails. The pinned 47-migration disposable schema is retained only as the provisioning context.
 
-Neither E0 nor C1 has been run after these changes: the available GitHub connector has no workflow-dispatch action. No SQL, Django command, test, or Actions run was executed. PR #5 contains the changes; `main` remains unchanged. Do not treat source preparation as runtime validation. Exact change list and next execution sequence: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+At the time this preparation note was written, neither E0 nor C1 had run and PR #5 had not yet merged. This paragraph is historical; PR #5 is now merged. The runtime-validation statement remains current: neither E0 nor C1 has run after these changes, and no SQL, Django command, test, or Actions run is claimed. Do not treat source preparation as runtime validation. Exact change list and next execution sequence: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
 
 C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; global Implementation Authorization remains NO-GO outside this specifically authorized C1 slice.
 
