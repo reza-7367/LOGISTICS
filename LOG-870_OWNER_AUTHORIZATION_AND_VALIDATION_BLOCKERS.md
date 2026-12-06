@@ -67,7 +67,7 @@ The existing manual E0 workflow remains pinned to its disposable PostgreSQL 18/P
 
 No other FK or index relation is emitted. The migration manifest remains as the schema-provisioning dependency, not as permission to broaden catalog capture.
 
-The E0 baseline drift guard still protects production application files and migrations, including newly located Python/migration paths, but now excludes test-only files (`test_*.py`, `*_tests.py`, and `tests/` trees). This prevents the post-baseline C1 test module from being misclassified as production-source drift while retaining the production/migration guard.
+The E0 baseline drift guard still protects production application files and migrations, including newly located Python/migration paths. It excludes test-only files (`test_*.py`, `*_tests.py`, and `tests/` trees) and allows exactly one production-source difference in `stores/services.py`: the approved `select_for_update()` → `select_for_update(no_key=True)` target-User lock edit. It verifies the changed lines exactly; any additional change in that file or any other production/migration drift fails the guard.
 
 ## 3. Execution disposition
 
