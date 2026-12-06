@@ -3105,3 +3105,12 @@ The exact source paths, lock dependencies, evidence requirements and preconditio
 ## LOG-872 — E1 evidence package design (2026-12-06)
 
 LOG-872 defines, but does not authorize implementation or execution of, a separate manual-only E1 current-schema package. Scope is limited to the three C2 Checkout FKs, the C4 Store→Vendor FK, the C3 StoreMembership→Store FK, and RI trigger metadata for those exact constraints. LOG-870 E0 remains unchanged and is the evidence source for Vendor→User FK and Vendor.user_id unique index. O1 is a separate generated-SQL/EXPLAIN evidence section. Catalog metadata alone does not prove deferred-trigger firing order or row-lock acquisition order. No workflow, script, SQL, Django command, test or CI was created/run. Creating E1 requires separate explicit owner approval naming its artifact/scope; A4/A5 observations and S.2/S.3 concurrency tests each require their own authorization. Full scope and acceptance criteria: `LOG-872_BOUNDED_FK_TRIGGER_AND_O1_EVIDENCE_PLAN.md`.
+
+
+## OWNER DECISION — LOG-873 / merge E1 evidence tooling (2026-12-06)
+
+**Product Owner approval received:** merge PR #7 at the exact reviewed head `0df999b7846776348bad4a450ea5fa1c1d8f6323` into `main`. GitHub confirms squash merge commit `86295b4ba1a26dc110360b22ce7aef9f354575b2`. Scope is limited to the four manual-only E1 tooling files; no production application/model/migration/schema change and no E0 modification.
+
+This approval includes the one-time E1 workflow dispatch and artifact verification as the next evidence step, but does not approve A4/A5 lock probes, C3 S.2, C4 S.3, Full Suite or unrelated workflows. E1 must not be called passed until the run on the merged `main` commit and its artifact are independently inspected. The connected GitHub integration in the review session has no workflow-dispatch operation; the dispatch remains pending Cloud execution. See [LOG-873 execution record](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md).
+
+**Gates unchanged:** C2/C3/C4/O1 remain open; global writer inventory incomplete; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside previously approved narrow slices.
