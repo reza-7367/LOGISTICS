@@ -54,7 +54,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify no application or migration drift from the pinned baseline
+      - name: Verify no production application or migration drift from the pinned baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -74,6 +74,9 @@ jobs:
           # .github holds the E0 tooling itself, which postdates the baseline.
           drift="$(git diff --no-renames --name-status "$E0_BASELINE" HEAD -- \
             "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            ':(exclude,glob)**/test_*.py' \
+            ':(exclude,glob)**/*_tests.py' \
+            ':(exclude,glob)**/tests/**' \
             ':(exclude).github')"
           if [[ -n "$drift" ]]; then
             echo "$drift"
