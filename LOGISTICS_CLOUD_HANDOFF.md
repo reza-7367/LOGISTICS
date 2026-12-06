@@ -3,7 +3,7 @@
 **Canonical repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance only)  
 **Canonical branch:** main  
 **Scope:** Logistics only, with read-only inspection of shared-domain source where needed to understand ownership and lock interactions.  
-**Baseline after LOG-868 merge:** `2a88229eef4485c8d54d090f71aadddb8aecdfca` (LOG-868 merged through PR #3). At task start, record actual main HEAD; if it differs from the instructed baseline, stop and report.
+**Latest verified main baseline after LOG-869 / PR #4 merge:** `837fcf14a9a2ec4dc59501d0292daef4de6c71a9`. PR #4 merged as a documentation-only change. At every new task start, record actual main HEAD; do not assume this remains current.
 
 ## 1. Mission
 
@@ -64,6 +64,7 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 - WP-01 (LOG-857 read-only lock graph) and the WP-01A corrections are delivered and architect-reviewed; reconciled findings are in the LOG-858 sections of the Architecture and Implementation Status. P1/P2/P2b/P3/P4/P5 remain hypotheses.
 - LOG-867 proves C1 deadlock only for its exact tested registration/transfer schedule (run 47629454612; SQLSTATE 40P01); no production lock change was included.
 - LOG-868 documentation reconciliation was merged by PR #3; merge commit 2a88229eef4485c8d54d090f71aadddb8aecdfca.
+- LOG-869 owner-approved C1 design documentation was merged by PR #4; merge commit 837fcf14a9a2ec4dc59501d0292daef4de6c71a9.
 - LOG-869's narrow `FOR NO KEY UPDATE` design for the target User lock in `transfer_store_ownership` is Product Owner-approved; implementation and validation are not authorized.
 - LOG-858 approved dispositions (T12, T13 direction, Handoff replay, REVIEW_REQUIRED) are in the Decision Log; none is implemented.
 - LOG-855 full-manifest Shipment-first locking is implemented, merged and CI-qualified. Preserve the existing full-manifest locking and already-locked closure helper.
@@ -90,16 +91,16 @@ The Product Owner approved the narrow design: only the target User re-read in `t
 - Do not execute SQL, DML, catalog queries, concurrency experiments or Django management commands.
 - Do not run tests, Django checks, migration checks, GitHub Actions or Full Suite without a separate explicit owner approval for the exact scope.
 - Do not change Accounts or Stores ownership boundaries or infer that LOG-843 lifecycle is implemented.
-- Do not claim the proposed lock mode resolves C2/C3/C4/O1 or all schedules.
+- Do not claim the approved lock mode is runtime-qualified or resolves C2/C3/C4/O1 or all schedules.
 - Do not repeat LOG-855, LOG-856, WP-01/WP-01A or LOG-867 evidence collection absent contradictory evidence.
 
 ### Required next authorization
 
 Before implementation or validation, obtain separate explicit owner authorization for (a) the existing manual current-schema E0 catalog capture and (b) the revised focused C1 regression/classifier and its execution. The design approval does not authorize either activity. The proposed regression must assert both transactions commit, no deadlock/timeout SQLSTATE occurs, captured SQL uses `FOR NO KEY UPDATE`, and final Vendor/Store/OWNER-membership invariants hold.
 
-## 7. Required LOG-869 deliverables
+## 7. LOG-869 documentation deliverables — COMPLETE
 
-This documentation-only PR records the C1 diagnosis, alternatives, invariants and subsequent owner-approved design. Do not include application or test changes. Do not merge the PR as implementer; stop for owner review/merge decision.
+The documentation-only PR #4 records the C1 diagnosis, alternatives, invariants and Product Owner-approved design. It was merged to `main` as commit `837fcf14a9a2ec4dc59501d0292daef4de6c71a9`. No application or test changes were included.
 
 ## 8. Test and CI policy
 
@@ -115,11 +116,11 @@ This policy is binding:
 ## 9. Git workflow and stopping point
 
 - Record the actual main HEAD at task start and verify it against the instructed baseline.
-- Branch for this documentation review: architecture/log-869-c1-remediation-review.
-- Do not push directly to main or merge your own PR.
-- Keep the PR documentation-only.
+- Historical documentation branch: `architecture/log-869-c1-remediation-review` (PR #4 merged; closed workstream).
+- Do not push directly to main. Use a focused branch and PR for future changes; do not merge without explicit owner approval.
+- Keep documentation-only and implementation changes in separately reviewable scopes.
 - Do not begin C1 implementation, SQL/catalog qualification, test execution or another Work Package.
-- After updating the LOG-869 documentation PR with the owner-approved design disposition, stop and wait for the owner's explicit merge decision. Do not merge it autonomously.
+- LOG-869 PR #4 is merged. Stop before any C1 implementation, SQL/catalog qualification, test execution or new Work Package until the owner explicitly authorizes the exact next scope.
 
 ## 10. Required final report format
 
