@@ -232,8 +232,8 @@ report() {
        then "postgis extension version was not recorded" else empty end),
     (if (.applied_migrations_in_apply_order | sort) != ($manifest[0].migrations | sort)
        then "django_migrations differs from the pinned manifest" else empty end),
-    (if .foreign_key_count != (.foreign_keys | length)
-       then "catalog has \(.foreign_key_count) foreign keys but the report lists \(.foreign_keys | length)"
+    (if .foreign_key_count != 1 or (.foreign_keys | length) != 1
+       then "expected exactly one authorized Vendor-to-User foreign key"
        else empty end),
     (.foreign_keys[]
       | select((.referencing.columns | length) != .column_count
@@ -242,12 +242,10 @@ report() {
     (.required_relationships[]
       | select((.matching_constraints | length) == 0)
       | "required relationship not found: \(.relationship)"),
-    (if [unique_index("stores_vendor"; ["user_id"]) | select(.predicate == null)] | length == 0
-       then "no valid non-partial unique index on stores_vendor(user_id)" else empty end),
     (if [unique_index("stores_vendor"; ["user_id"])
           | select(.predicate == null and .indnkeyatts == 1 and .indnatts == 1
-                   and .indisready and .indislive)] | length == 0
-       then "no ready/live immediate unique index on stores_vendor(user_id)" else empty end)
+                   and .indimmediate and .indisready and .indislive)] | length == 0
+       then "no valid, ready, live, immediate unique index on stores_vendor(user_id)" else empty end)
   ' "$output")"
   if [[ -n "$problems" ]]; then
     while IFS= read -r line; do echo "::error::$line"; done <<< "$problems"
