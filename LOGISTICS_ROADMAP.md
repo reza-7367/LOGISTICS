@@ -1914,3 +1914,16 @@ The connected GitHub integration does not expose `workflow_dispatch`; no correct
 - [ ] تکمیل inventory مسیرهای indirect شامل signals، management commands و integrations؛ تا آن زمان WP-02 و global writer inventory بسته نیستند.
 
 **هیچ تست، SQL، Django command یا CI در LOG-871 اجرا نشد.** Physical Design Freeze = **NO**؛ Global Implementation Authorization = **NO-GO** خارج از برش محدود C1.
+
+
+## LOG-872 — Bounded evidence package design (2026-12-06)
+
+- [x] Define exact FK and RI-trigger capture scope for C2/C3/C4; reuse LOG-870 E0 evidence without changing it.
+- [x] Define separate O1 generated-SQL/EXPLAIN evidence requirements.
+- [ ] Obtain explicit approval to create the separate manual-only E1 workflow/script/artifact.
+- [ ] After E1 approval, create and review the evidence tooling; no automatic trigger, no production/shared DB, and no modification of E0.
+- [ ] Obtain separate authorization for C2 A4 runtime lock observation.
+- [ ] Obtain separate authorization for C3 S.2 and C4 S.3 two-connection tests.
+- [ ] Review O1 SQL/plan before deciding whether A5 runtime lock probes are justified.
+
+LOG-872 is a documentation/specification checkpoint only. No SQL, Django command, test, workflow or CI was run. C2/C3/C4/O1 remain open; global writer inventory remains incomplete; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO** outside C1. See `LOG-872_BOUNDED_FK_TRIGGER_AND_O1_EVIDENCE_PLAN.md`.
