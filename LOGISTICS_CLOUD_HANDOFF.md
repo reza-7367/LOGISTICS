@@ -143,3 +143,16 @@ This policy is binding:
 ## 11. LOG-869 owner decision and next gate
 
 The owner-approved design is limited to the target User re-read lock strength (`select_for_update(no_key=True)`). Cloud must not modify code or tests, run the E0 catalog capture, execute SQL/Django commands or dispatch CI until separate explicit approval identifies the exact activity and scope. The next handoff is to propose the smallest validation plan: current-schema FK/unique-index catalog capture and the existing two-connection C1 regression/classifier. C2/C3/C4/O1 and global Store/Product writer inventory remain open. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## 12. LOG-870 — Owner authorization received; preflight blockers
+
+The Product Owner has now authorized the exact E0 capture limited to `stores_vendor.user_id → accounts_user.id` and the unique index on `stores_vendor.user_id`, plus focused C1 regression/classifier work preserving the LOG-867 schedule and asserting the positive post-fix contract.
+
+Before dispatch, narrow `.github/scripts/wp02_e0_current_schema_report.sh`: its current output includes additional Store/Product/Accounts FK targets, `orders_order.user_id`, and StoreMembership indexes outside the authorized scope. Do not run the current workflow unchanged.
+
+C1 source inspection on main `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76` confirms the target User query still uses `select_for_update()` rather than `select_for_update(no_key=True)`. The current test/classifier remains the LOG-867 deadlock reproducer and does not assert both successful commits, the emitted `FOR NO KEY UPDATE` SQL, or final post-fix state. The focused regression/classifier authorization does not silently authorize a production code change: obtain separate explicit owner approval for the single target-User lock-mode edit before implementing it.
+
+No E0, SQL, Django, test or CI execution occurred in this preflight. The GitHub connector available in this session has no `workflow_dispatch` action; do not substitute a rerun of the old LOG-867 execution. No code, test, script, workflow, schema or data changed. Full details: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+
+C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; Implementation Authorization = NO-GO.
