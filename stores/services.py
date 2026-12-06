@@ -505,7 +505,7 @@ def transfer_store_ownership(*, actor, store, new_owner):
     # شیء کاربر ورودی ممکن است قدیمی باشد؛ وضعیت حساب را
     # داخل همین تراکنش و با قفل دیتابیس دوباره بررسی می‌کنیم.
     try:
-        new_owner = User.objects.select_for_update().get(
+        new_owner = User.objects.select_for_update(no_key=True).get(
             pk=new_owner.pk,
             is_active=True,
         )

@@ -143,3 +143,21 @@ This policy is binding:
 ## 11. LOG-869 owner decision and next gate
 
 The owner-approved design is limited to the target User re-read lock strength (`select_for_update(no_key=True)`). Cloud must not modify code or tests, run the E0 catalog capture, execute SQL/Django commands or dispatch CI until separate explicit approval identifies the exact activity and scope. The next handoff is to propose the smallest validation plan: current-schema FK/unique-index catalog capture and the existing two-connection C1 regression/classifier. C2/C3/C4/O1 and global Store/Product writer inventory remain open. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## 12. LOG-870 — Initial preflight snapshot (historical; superseded)
+
+This preflight was written before the Product Owner's subsequent explicit authorization of the narrow C1 production edit. Its statements that no code/test/script changes had been made and that separate production authorization was still pending are historical only. The current working branch and exact next validation sequence are recorded in the following LOG-870 section and `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+
+
+## 13. LOG-870 — Prepared C1 implementation and exact-scope validation
+
+The Product Owner has now explicitly authorized the single C1 production edit. On the LOG-870 PR branch, `stores.services.transfer_store_ownership` changes only the target User re-read to `select_for_update(no_key=True)`; preserve `is_active=True`, the existing transaction boundary, Store/Membership lock order, ownership checks and Vendor `get_or_create` behavior. No other production behavior is intended to change.
+
+The existing C1 two-connection test is now a positive regression preserving the LOG-867 schedule. It must prove the target `accounts_user` SQL includes `FOR NO KEY UPDATE`; R registration and T transfer both commit; neither transaction has an error or SQLSTATE `40P01`, `55P03`, or `57014`; exactly one Vendor exists for N; both Stores point to that Vendor; each Store has exactly one active OWNER membership for N; A's old OWNER membership on S remains but inactive; and the newly registered Store has seven weekly-hours rows. The classifier must return `C1_REMEDIATION_PASSED` only with all acceptance evidence and no PostgreSQL deadlock marker/DETAIL.
+
+E0's report now captures only `stores_vendor.user_id → accounts_user.id` and the valid/ready/live/immediate one-column unique index on `stores_vendor(user_id)`. Its baseline guard excludes only test-only Python files and continues protecting production application files and migrations. The only production-source exception is the exact approved target-User line change in `stores/services.py`; the guard compares its changed lines against that two-line old/new pair and fails on any additional diff. The pinned disposable PostgreSQL 18/PostGIS 3.6 setup and 47-migration manifest remain.
+
+**Execution is still pending.** No E0 or C1 workflow, SQL, Django command or test has run after these edits. The current ChatGPT GitHub connector does not expose `workflow_dispatch`; do not report the checks as passed. After PR review/merge, dispatch each manual workflow exactly once, then inspect the run's exact commit, ID, job logs and artifact. Do not run Full Suite or other CI. Update Roadmap, Implementation Status and this handoff from the actual results. Full record: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+
+C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; global Implementation Authorization remains NO-GO outside this bounded C1 change.

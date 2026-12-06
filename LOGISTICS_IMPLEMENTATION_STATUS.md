@@ -1672,3 +1672,22 @@ Test implementation and runtime proof are distinct: the commit above implements 
 - This is design approval only. No application code, test, SQL, catalog query, Django command, migration or workflow was changed or executed.
 - Current-schema E0 catalog capture and the focused C1 regression/classifier require separate explicit authorization.
 - C2/C3/C4/O1 remain open; global Store/Product writer inventory remains incomplete. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## LOG-870 — Initial preflight snapshot (historical; superseded)
+
+This initial checkpoint predates the Product Owner's subsequent explicit authorization and the implementation now prepared on PR #5. Its statements that the C1 source was unchanged and that a separate production-edit authorization was still required are historical only. See the following current-state section and the LOG-870 report.
+
+## LOG-870 — Current implementation and validation state (2026-12-06)
+
+**Owner authorization:** the Product Owner explicitly authorized the single C1 production edit to use `select_for_update(no_key=True)` for the target User re-read in `transfer_store_ownership`, with all surrounding behavior preserved.
+
+**Prepared on PR #5 branch (not yet merged):**
+- `stores/services.py`: the one approved target-User lock-strength edit.
+- `stores/test_ownership_transfer_concurrency.py`: positive two-connection regression preserving the LOG-867 schedule and asserting lock SQL, both commits, forbidden SQLSTATE absence, and final Vendor/Store/OWNER-membership invariants.
+- `.github/scripts/c1_server_log_check.py`: positive classifier that fails closed on missing evidence or any PostgreSQL deadlock marker.
+- E0 report: exact Vendor FK and unique-index capture only; E0 drift guard excludes test-only files while preserving production-source/migration checks. It also allowlists only the exact approved `stores/services.py` `select_for_update()` → `select_for_update(no_key=True)` line and rejects any additional diff in that file.
+
+**Validation:** no E0 capture, C1 test, SQL, Django command, or GitHub Actions workflow has run after these changes. The connected GitHub toolset in this session has no manual workflow-dispatch action. This is prepared implementation, not runtime proof.
+
+**Remaining:** review/merge PR #5; run the manual E0 workflow once and inspect the exact artifact; run the focused C1 workflow once and inspect the exact run commit, logs, evidence JSON, PostgreSQL log and classifier. No Full Suite or unrelated workflow. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; global Implementation Authorization = NO-GO outside this narrow owner-authorized C1 slice.

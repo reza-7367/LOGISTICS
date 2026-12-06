@@ -3053,3 +3053,14 @@ No code, model, migration, SQL, test or workflow changed; no catalog query, test
 
 No catalog capture, test, SQL, Django command or CI run is authorized by this decision. Full rationale: [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md).
 
+
+
+## LOG-870 — Initial preflight disposition (historical; superseded)
+
+The initial checkpoint recorded the E0 scope mismatch and C1 implementation/test gaps before the subsequent explicit owner authorization. Its statement that the production edit was still unauthorized and that no code changes had occurred is superseded by the following owner-authorization decision and the current implementation status in `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+
+## LOG-870 — Owner authorization for the narrow C1 implementation (2026-12-06)
+
+After the earlier E0/C1 validation authorization, the Product Owner explicitly authorized the one-line C1 production implementation: in `stores.services.transfer_store_ownership`, change only the target User re-read to Django `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE`. Preserve the `is_active=True` predicate, transaction boundary, Store/Membership lock order, ownership validation, and Vendor `get_or_create` behavior. The change is now prepared on the LOG-870 PR branch and is not yet merged or runtime-qualified.
+
+The E0 capture and C1 regression were narrowed/prepared under their existing authorizations. E0 emits only the Vendor-to-User FK and Vendor user unique index. C1 asserts the same LOG-867 schedule's positive post-fix contract. Neither validation has run; no runtime success is claimed. The exact status and evidence requirements are in `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.

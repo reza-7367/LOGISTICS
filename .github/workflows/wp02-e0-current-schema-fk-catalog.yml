@@ -54,7 +54,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify no application or migration drift from the pinned baseline
+      - name: Verify no production application or migration drift from the pinned baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -70,17 +70,35 @@ jobs:
             git cat-file -e "$E0_BASELINE:$path" \
               || { echo "::error::Guarded path is absent at the baseline: $path"; exit 1; }
           done
-          # The two globs also catch Python or migration files in a new location.
-          # .github holds the E0 tooling itself, which postdates the baseline.
+          # Guard production source and migrations, including newly located Python files.
+          # Test-only files are excluded; .github contains this post-baseline evidence tooling.
           drift="$(git diff --no-renames --name-status "$E0_BASELINE" HEAD -- \
             "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            ':(exclude,glob)**/test_*.py' \
+            ':(exclude,glob)**/*_tests.py' \
+            ':(exclude,glob)**/tests/**' \
+            ':(exclude)stores/services.py' \
             ':(exclude).github')"
           if [[ -n "$drift" ]]; then
             echo "$drift"
-            echo "::error::Application source or migrations drifted from the pinned E0 baseline"
+            echo "::error::Production application source or migrations drifted from the pinned E0 baseline"
             exit 1
           fi
-          echo "No application or migration drift."
+
+          # The sole production-source exception is the exact, owner-authorized
+          # LOG-870 C1 lock-strength edit. Any additional change in this file fails.
+          service_changes="$(git diff --no-ext-diff --no-renames --unified=0 \
+            "$E0_BASELINE" HEAD -- stores/services.py \
+            | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' || true)"
+          expected_service_changes="$(printf '%s\n' \
+            '-        new_owner = User.objects.select_for_update().get(' \
+            '+        new_owner = User.objects.select_for_update(no_key=True).get(')"
+          if [[ "$service_changes" != "$expected_service_changes" ]]; then
+            echo "$service_changes"
+            echo "::error::stores/services.py contains changes beyond the exact approved LOG-870 C1 lock edit"
+            exit 1
+          fi
+          echo "Only the approved C1 production edit and test-only files differ from the pinned baseline."
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -104,7 +122,7 @@ jobs:
             echo "image=postgis/postgis:18-3.6"
           } > "$E0_OUTPUT_DIR/run-context.txt"
           python .github/scripts/wp02_e0_current_schema_migrate.py 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
-      - name: Report foreign keys and unique indexes of the current-schema targets
+      - name: Report only the authorized Vendor-to-User FK and Vendor.user_id unique index
         run: bash .github/scripts/wp02_e0_current_schema_report.sh report
       - name: Upload current-schema E0 evidence
         if: always()
