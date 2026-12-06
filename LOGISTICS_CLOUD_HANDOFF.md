@@ -9,7 +9,7 @@
 
 Act as the implementation engineer under the repository owner's decisions and the architecture/Work Package plan. Do not redesign approved boundaries, reopen closed decisions, infer external contracts, or claim capabilities are complete without acceptance evidence.
 
-The active checkpoint is LOG-869: a read-only architecture review of the C1 runtime deadlock and a proposed target-User lock-strength correction. The proposal is not owner-approved. Do not implement it, alter tests/workflows, run SQL/catalog capture or dispatch CI until the owner explicitly approves the exact design and the smallest validation scope.
+The active checkpoint is LOG-869: the Product Owner has approved the narrow C1 design to use `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE` for only the target User re-read in `transfer_store_ownership`. This is design approval only. Do not implement it, alter tests/workflows, run SQL/catalog capture or dispatch CI until separate explicit authorization is granted for each exact activity.
 
 ## 2. Required reading order
 
@@ -64,7 +64,7 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 - WP-01 (LOG-857 read-only lock graph) and the WP-01A corrections are delivered and architect-reviewed; reconciled findings are in the LOG-858 sections of the Architecture and Implementation Status. P1/P2/P2b/P3/P4/P5 remain hypotheses.
 - LOG-867 proves C1 deadlock only for its exact tested registration/transfer schedule (run 47629454612; SQLSTATE 40P01); no production lock change was included.
 - LOG-868 documentation reconciliation was merged by PR #3; merge commit 2a88229eef4485c8d54d090f71aadddb8aecdfca.
-- LOG-869 recommends evaluating `FOR NO KEY UPDATE` for the target User lock in `transfer_store_ownership`; this is a proposal only, not an owner-approved design.
+- LOG-869's narrow `FOR NO KEY UPDATE` design for the target User lock in `transfer_store_ownership` is Product Owner-approved; implementation and validation are not authorized.
 - LOG-858 approved dispositions (T12, T13 direction, Handoff replay, REVIEW_REQUIRED) are in the Decision Log; none is implemented.
 - LOG-855 full-manifest Shipment-first locking is implemented, merged and CI-qualified. Preserve the existing full-manifest locking and already-locked closure helper.
 - LOG-856 Orders CANCELLED/SHIPPED lock-target hardening is merged and regression-qualified on its exact tested revision.
@@ -72,14 +72,14 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 - Do not repeat the completed catalog capture or Orders CANCELLED/SHIPPED SQL compilation absent contradictory evidence.
 - The last historical successful CI runs do not establish that the current main HEAD was tested. Always record the exact tested commit and run ID.
 
-## 6. Current task — LOG-869 C1 remediation architecture review
+## 6. Current task — LOG-869 C1 design approved; validation authorization pending
 
-Scope: source/evidence review only. The architect has recorded a proposed narrow lock-strength correction in `LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md`. It is not approved for implementation.
+The Product Owner approved the narrow design: only the target User re-read in `transfer_store_ownership` changes to Django `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE`. Preserve the `is_active=True` predicate, transaction boundary, Store/Membership lock order and Vendor uniqueness behavior. This does not authorize implementation or validation.
 
 ### Current technical disposition
 
 - C1: runtime deadlock proven for the exact LOG-867 schedule.
-- Preferred candidate for owner review: target User re-read in `transfer_store_ownership` uses Django `select_for_update(no_key=True)` (PostgreSQL `FOR NO KEY UPDATE`), preserving the `is_active=True` predicate and current transaction boundary.
+- Owner-approved design: target User re-read in `transfer_store_ownership` uses Django `select_for_update(no_key=True)` (PostgreSQL `FOR NO KEY UPDATE`), preserving the `is_active=True` predicate, transaction boundary and Store/Membership lock order.
 - Current-schema E0 FK/unique-index catalog capture is implemented but not executed.
 - C2, C3, C4 and O1 remain open; global Store/Product writer inventory remains incomplete.
 - Physical Design Freeze = NO; Implementation Authorization = NO-GO.
@@ -95,11 +95,11 @@ Scope: source/evidence review only. The architect has recorded a proposed narrow
 
 ### Required next authorization
 
-Before implementation, obtain explicit owner approval for the `FOR NO KEY UPDATE` candidate. Separately request authorization for (a) the existing manual current-schema E0 catalog capture and (b) the revised focused C1 regression/classifier. The proposed regression must assert both transactions commit, no deadlock/timeout SQLSTATE occurs, captured SQL uses `FOR NO KEY UPDATE`, and final Vendor/Store/OWNER-membership invariants hold.
+Before implementation or validation, obtain separate explicit owner authorization for (a) the existing manual current-schema E0 catalog capture and (b) the revised focused C1 regression/classifier and its execution. The design approval does not authorize either activity. The proposed regression must assert both transactions commit, no deadlock/timeout SQLSTATE occurs, captured SQL uses `FOR NO KEY UPDATE`, and final Vendor/Store/OWNER-membership invariants hold.
 
 ## 7. Required LOG-869 deliverables
 
-One focused documentation-only PR against main containing the C1 diagnosis, proposed lock-strength remediation, alternatives, invariants and explicit non-authorization. Do not include application or test changes. Do not merge the PR as implementer; stop for architect/owner review.
+This documentation-only PR records the C1 diagnosis, alternatives, invariants and subsequent owner-approved design. Do not include application or test changes. Do not merge the PR as implementer; stop for owner review/merge decision.
 
 ## 8. Test and CI policy
 
@@ -128,7 +128,7 @@ This policy is binding:
 - PR number and URL:
 - Files changed:
 - C1 diagnosis and proposed lock mode:
-- Owner approval status: NOT APPROVED unless separately recorded
+- Owner approval status: C1 `FOR NO KEY UPDATE` design APPROVED; implementation/validation NOT AUTHORIZED
 - Catalog/test/SQL/Django/CI executed: NONE unless separately authorized and evidenced
 - C2/C3/C4/O1 status:
 - Physical Design Freeze: NO
@@ -137,3 +137,8 @@ This policy is binding:
 - Recommended next bounded stage:
 
 **Global gate at handoff:** Physical Design Freeze = NO. Implementation Authorization = NO-GO for gated code/schema work. This handoff grants no additional authorization.
+
+
+## 11. LOG-869 owner decision and next gate
+
+The owner-approved design is limited to the target User re-read lock strength (`select_for_update(no_key=True)`). Cloud must not modify code or tests, run the E0 catalog capture, execute SQL/Django commands or dispatch CI until separate explicit approval identifies the exact activity and scope. The next handoff is to propose the smallest validation plan: current-schema FK/unique-index catalog capture and the existing two-connection C1 regression/classifier. C2/C3/C4/O1 and global Store/Product writer inventory remain open. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
