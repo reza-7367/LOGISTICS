@@ -138,3 +138,32 @@ C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains
 
 1. E0 report-script quoting defect (above): correction and one re-dispatch need owner authorization.
 2. Closing LOG-870 as a whole needs the E0 evidence; the C1 acceptance evidence has passed for its exact schedule.
+
+## 8. LOG-870 E0 report correction — owner-authorized follow-up (2026-12-06)
+
+The Product Owner explicitly authorized (a) correction of the E0 report script, (b) reconciliation of contradictory LOG-870 status documentation, and (c) exactly one subsequent E0 execution. C1 must not be dispatched again; no C1/C3/C4 tests or Full Suite are authorized.
+
+### Script correction committed
+
+- Corrected `.github/scripts/wp02_e0_current_schema_report.sh` on `main`.
+- Replaced the three JSON-text comparisons for ordered FK/index column arrays with PostgreSQL-native constructors:
+  - `k.referencing_columns = jsonb_build_array('user_id')`
+  - `k.referenced_columns = jsonb_build_array('id')`
+  - `k.key_columns = jsonb_build_array('user_id')`
+- This removes dependence on JSON double-quote characters surviving the Bash double-quoted SQL argument. It does not change catalog scope, migrations, schema, production application code, or the E0 assertions.
+- Correction commit: `8f18659252c2fa7880ae6aeb51b816f1d6fc808b`.
+
+### Execution status and hard boundary
+
+The connected GitHub integration exposes read operations and repository-file writes, but no Actions `workflow_dispatch` operation. Therefore this session has **not** dispatched E0 and has not claimed a rerun. The authorized one-time rerun remains pending a manual dispatch of `.github/workflows/wp02-e0-current-schema-fk-catalog.yml` on `main` at the corrected commit (or its documentation-only descendant), followed by independent inspection of that single run's job log and artifact.
+
+Do not dispatch C1 again. Do not use `rerun_failed_workflow_run_jobs` on the prior E0 run: that would rerun the old commit and would not test the corrected script. Do not start a second E0 attempt if the one authorized attempt has already been dispatched elsewhere.
+
+### Current classification
+
+- E0 script: **CORRECTED; NOT RUNTIME-REVALIDATED**.
+- Prior E0 run `47668662236`: remains a failed historical run caused by report serialization/quoting; it produced no valid FK/index evidence.
+- C1 run `47668831836`: remains **PASSED for its exact tested schedule**; no rerun authorized.
+- Physical Design Freeze: **NO**.
+- Global Implementation Authorization: **NO-GO** outside the explicitly approved narrow C1 implementation.
+- LOG-870 cannot be closed until the one corrected E0 run succeeds and its artifact is independently verified.
