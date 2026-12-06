@@ -12,7 +12,7 @@
 - [LOGISTICS_ROADMAP.md](LOGISTICS_ROADMAP.md) — current gates, execution sequence and next bounded work package.
 - [LOGISTICS_ARCHITECTURE.md](LOGISTICS_ARCHITECTURE.md) — domain boundaries, ownership and invariants.
 - [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md) — C1 deadlock diagnosis, Product Owner-approved narrow `FOR NO KEY UPDATE` design, and separate implementation/validation gates.
-- [LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md](LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md) — owner authorizations, narrow C1 implementation, positive regression/classifier, exact E0 catalog scope, and pending runtime validation.
+- [LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md](LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md) — owner authorizations, merged narrow C1 implementation (PR #5), positive regression/classifier, exact E0 catalog scope, and pending E0/C1 runtime validation.
 - [LOGISTICS_DATA_MODEL.md](LOGISTICS_DATA_MODEL.md) — logical entities, relationships and data invariants.
 - [LOGISTICS_INTEGRATION_CONTRACTS.md](LOGISTICS_INTEGRATION_CONTRACTS.md) — cross-domain contracts and ownership.
 - [LOGISTICS_PROJECT_STRUCTURE.md](LOGISTICS_PROJECT_STRUCTURE.md) — approved one-app modular-monolith structure.
