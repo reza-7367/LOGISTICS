@@ -182,3 +182,21 @@ Do not dispatch C1 again. Do not use `rerun_failed_workflow_run_jobs` on the pri
 **Unique-index evidence (only authorized index):** `stores_vendor_user_id_key`, unique B-tree on `stores_vendor(user_id)`; one key column, no included columns, no predicate; `indisvalid=true`, `indisready=true`, `indislive=true`, `indimmediate=true`, not primary/exclusion, NULLS DISTINCT; backing constraint is validated, enforced, non-deferrable UNIQUE(user_id).
 
 **Scope boundary:** this qualifies only the Vendor-to-User FK and Vendor.user_id unique index in the pinned disposable current-schema database. It does not capture Product.store_id, other FK/index relations, or prove the global Store/Product lock graph. C1 remains passed only for its exact tested schedule. C2, C3, C4 and O1 remain open; global writer inventory remains incomplete. Physical Design Freeze remains **NO** and global Implementation Authorization remains **NO-GO** outside the approved C1 slice. No additional tests or workflows were run.
+
+
+## 10. Final disposition — LOG-870 bounded scope closed (2026-12-06)
+
+**Status: CLOSED for the explicitly authorized C1 + E0 scope.**
+
+- C1 positive regression: PASS for the exact LOG-867 two-connection schedule, run `47668831836`, job `146142945654`, classifier `C1_REMEDIATION_PASSED`.
+- Corrected E0 current-schema catalog capture: PASS, exactly once, run `47670969718`, attempt 1, job `146149744885`, artifact `15996627652`.
+- E0 artifact SHA-256: `36d6603f0ac90601653d9ce54fc51e98dc59a0920ebcc2bb2ffb4bb79a365fc0`.
+- E0 provisioned exactly the pinned 47-migration manifest with Django 6.1.3 on PostgreSQL 18.6 / PostGIS 3.6.4.
+- Verified FK: `stores_vendor.user_id → accounts_user.id`, validated, enforced, DEFERRABLE INITIALLY DEFERRED, MATCH SIMPLE, NO ACTION on update/delete.
+- Verified unique index: `stores_vendor_user_id_key` on `stores_vendor(user_id)`, unique B-tree, valid/ready/live, immediate, one key column, no predicate or included columns; backing UNIQUE constraint validated, enforced and non-deferrable.
+
+The earlier E0 run `47668662236` is retained as a failed historical attempt and is superseded by the successful corrected run. No second E0 run was dispatched; C1 was not rerun. No Full Suite or unrelated workflow was run.
+
+**Not implied by closure:** WP-02 and the global Store/Product writer inventory remain incomplete; C2, C3, C4 and O1 remain open; Recovery/Courier A0-I, Handoff, deterministic Mission Shipment lock ordering and OP-18 remain unresolved. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the approved C1 slice.
+
+**Next bounded stage:** read-only architect reconciliation of C2/C3/C4/O1, identifying source paths, exact lock edges and minimum evidence per candidate. No SQL/probe/test/CI is authorized by this closure; request separate owner approval before execution.
