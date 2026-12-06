@@ -3,13 +3,13 @@
 **Canonical repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance only)  
 **Canonical branch:** main  
 **Scope:** Logistics only, with read-only inspection of shared-domain source where needed to understand ownership and lock interactions.  
-**Baseline of the current update (LOG-858):** 53ee352320f37653d9c60be1615a21e6f59d5a7a. At task start, record the actual current main HEAD; do not assume the baseline remains HEAD after this document is merged. If an instruction names a baseline and main differs, stop and report.
+**Baseline after LOG-868 merge:** `2a88229eef4485c8d54d090f71aadddb8aecdfca` (LOG-868 merged through PR #3). At task start, record actual main HEAD; if it differs from the instructed baseline, stop and report.
 
 ## 1. Mission
 
 Act as the implementation engineer under the repository owner's decisions and the architecture/Work Package plan. Do not redesign approved boundaries, reopen closed decisions, infer external contracts, or claim capabilities are complete without acceptance evidence.
 
-The active task is LOG-858: documentation-only reconciliation of the WP-01A Addendum and recording of the approved dispositions, delivered as one PR for architect review. The WP-01 report and WP-01A Addendum have been submitted and architect-reviewed. After the LOG-858 PR, stop: no implementation, WP-02 or other Work Package is authorized.
+The active checkpoint is LOG-869: a read-only architecture review of the C1 runtime deadlock and a proposed target-User lock-strength correction. The proposal is not owner-approved. Do not implement it, alter tests/workflows, run SQL/catalog capture or dispatch CI until the owner explicitly approves the exact design and the smallest validation scope.
 
 ## 2. Required reading order
 
@@ -62,6 +62,9 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 ## 5. Current verified work — do not repeat
 
 - WP-01 (LOG-857 read-only lock graph) and the WP-01A corrections are delivered and architect-reviewed; reconciled findings are in the LOG-858 sections of the Architecture and Implementation Status. P1/P2/P2b/P3/P4/P5 remain hypotheses.
+- LOG-867 proves C1 deadlock only for its exact tested registration/transfer schedule (run 47629454612; SQLSTATE 40P01); no production lock change was included.
+- LOG-868 documentation reconciliation was merged by PR #3; merge commit 2a88229eef4485c8d54d090f71aadddb8aecdfca.
+- LOG-869 recommends evaluating `FOR NO KEY UPDATE` for the target User lock in `transfer_store_ownership`; this is a proposal only, not an owner-approved design.
 - LOG-858 approved dispositions (T12, T13 direction, Handoff replay, REVIEW_REQUIRED) are in the Decision Log; none is implemented.
 - LOG-855 full-manifest Shipment-first locking is implemented, merged and CI-qualified. Preserve the existing full-manifest locking and already-locked closure helper.
 - LOG-856 Orders CANCELLED/SHIPPED lock-target hardening is merged and regression-qualified on its exact tested revision.
@@ -69,25 +72,34 @@ If two documents appear inconsistent, prefer the latest explicit owner decision 
 - Do not repeat the completed catalog capture or Orders CANCELLED/SHIPPED SQL compilation absent contradictory evidence.
 - The last historical successful CI runs do not establish that the current main HEAD was tested. Always record the exact tested commit and run ID.
 
-## 6. Current task — LOG-858 documentation reconciliation
+## 6. Current task — LOG-869 C1 remediation architecture review
 
-Scope: update only the existing root canonical documents (Decision Log, Architecture, Implementation Status, Roadmap, this handoff, AGENTS.md) and correct operational repository identity references in root control documents. Preserve historical provenance. Do not repeat WP-01, WP-01A, LOG-855 or LOG-856.
+Scope: source/evidence review only. The architect has recorded a proposed narrow lock-strength correction in `LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md`. It is not approved for implementation.
 
-Open technical gates carried forward: Recovery A0-U/A0-M/A0-I and E2/E3; Courier attestation A0-U/A0-I; LOG-848 omissions (receipt replay E3/E2, Offer issuance/acceptance ordering); Handoff joined-lock SQL/phase order and replay identity; Mission Shipment PK ordering; P1–P5 runtime qualification; trigger behavior; three non-Logistics unvalidated constraints; T12 mutual-exclusion physical design; T13 late-event path and audit lineage; OP-18.
+### Current technical disposition
+
+- C1: runtime deadlock proven for the exact LOG-867 schedule.
+- Preferred candidate for owner review: target User re-read in `transfer_store_ownership` uses Django `select_for_update(no_key=True)` (PostgreSQL `FOR NO KEY UPDATE`), preserving the `is_active=True` predicate and current transaction boundary.
+- Current-schema E0 FK/unique-index catalog capture is implemented but not executed.
+- C2, C3, C4 and O1 remain open; global Store/Product writer inventory remains incomplete.
+- Physical Design Freeze = NO; Implementation Authorization = NO-GO.
 
 ### Do not do
 
 - Do not modify application code, models, migrations, SQL, database objects, tests, workflows, settings or dependencies.
 - Do not execute SQL, DML, catalog queries, concurrency experiments or Django management commands.
-- Do not run unit tests, Django checks, migration checks, GitHub Actions or Full Suite.
-- Do not change another domain's code; inspect shared-domain source read-only only.
-- Do not repeat LOG-855 or LOG-856 work.
-- Do not assert a deadlock or actual wait was reproduced unless an authorized two-connection execution proves it.
-- Do not treat source ordering, generated SQL, live catalog facts, executed tests and reproduced waits as interchangeable evidence.
+- Do not run tests, Django checks, migration checks, GitHub Actions or Full Suite without a separate explicit owner approval for the exact scope.
+- Do not change Accounts or Stores ownership boundaries or infer that LOG-843 lifecycle is implemented.
+- Do not claim the proposed lock mode resolves C2/C3/C4/O1 or all schedules.
+- Do not repeat LOG-855, LOG-856, WP-01/WP-01A or LOG-867 evidence collection absent contradictory evidence.
 
-## 7. Required LOG-858 deliverables
+### Required next authorization
 
-One focused documentation PR against main, not merged by the implementer, and the final report in section 10.
+Before implementation, obtain explicit owner approval for the `FOR NO KEY UPDATE` candidate. Separately request authorization for (a) the existing manual current-schema E0 catalog capture and (b) the revised focused C1 regression/classifier. The proposed regression must assert both transactions commit, no deadlock/timeout SQLSTATE occurs, captured SQL uses `FOR NO KEY UPDATE`, and final Vendor/Store/OWNER-membership invariants hold.
+
+## 7. Required LOG-869 deliverables
+
+One focused documentation-only PR against main containing the C1 diagnosis, proposed lock-strength remediation, alternatives, invariants and explicit non-authorization. Do not include application or test changes. Do not merge the PR as implementer; stop for architect/owner review.
 
 ## 8. Test and CI policy
 
@@ -103,11 +115,11 @@ This policy is binding:
 ## 9. Git workflow and stopping point
 
 - Record the actual main HEAD at task start and verify it against the instructed baseline.
-- Branch for this task: cloud/log-858-wp01a-reconciliation.
+- Branch for this documentation review: architecture/log-869-c1-remediation-review.
 - Do not push directly to main or merge your own PR.
 - Keep the PR documentation-only.
-- Do not begin WP-02, implementation, SQL qualification or another Work Package.
-- After opening the PR, stop and wait for architect review.
+- Do not begin C1 implementation, SQL/catalog qualification, test execution or another Work Package.
+- After opening the LOG-869 documentation PR, stop and wait for owner review/decision.
 
 ## 10. Required final report format
 
@@ -115,10 +127,10 @@ This policy is binding:
 - Branch name:
 - PR number and URL:
 - Files changed:
-- Decisions recorded:
-- WP-01A findings reconciled:
-- Old repository references corrected / historical references retained:
-- Tests/SQL/Django/CI executed: NONE
+- C1 diagnosis and proposed lock mode:
+- Owner approval status: NOT APPROVED unless separately recorded
+- Catalog/test/SQL/Django/CI executed: NONE unless separately authorized and evidenced
+- C2/C3/C4/O1 status:
 - Physical Design Freeze: NO
 - Implementation Authorization: NO-GO
 - Remaining technical gates:
