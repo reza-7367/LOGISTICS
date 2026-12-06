@@ -1674,18 +1674,9 @@ Test implementation and runtime proof are distinct: the commit above implements 
 - C2/C3/C4/O1 remain open; global Store/Product writer inventory remains incomplete. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
 
 
-## LOG-870 — Owner authorization and validation preflight (2026-12-06)
+## LOG-870 — Initial preflight snapshot (historical; superseded)
 
-**Authorization:** E0 catalog capture is authorized only for `stores_vendor.user_id → accounts_user.id` and the unique index on `stores_vendor.user_id`. Focused C1 regression/classifier work is authorized with the existing two-connection schedule and post-fix acceptance assertions.
-
-**Verified current-main state:** `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76`. `stores/services.py` still uses `User.objects.select_for_update()` for the target User. The existing C1 test/classifier still implements the LOG-867 deadlock reproduction, not the positive post-fix regression. The current E0 report script captures additional Store/Product/Accounts FKs and StoreMembership indexes outside the newly authorized scope. Its baseline guard also flags the post-baseline test-only file `stores/test_ownership_transfer_concurrency.py` as application drift because it guards the whole `stores` directory. Exclude test-only files while retaining production-source and migration protection.
-
-**Execution:** no E0 capture, SQL, Django command, test or workflow run occurred. The connected GitHub tools in this session do not expose workflow dispatch. No application, test, script, workflow, schema or data change occurred. The unchanged C1 reproducer was not rerun because it cannot qualify the approved remediation.
-
-**Remaining gates:** narrow the E0 report to the two authorized catalog objects; obtain separate authorization for the one-line production change to `select_for_update(no_key=True)`; then update and execute the focused positive C1 regression/classifier. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
-
-See `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md` for exact evidence and scope.
-
+This initial checkpoint predates the Product Owner's subsequent explicit authorization and the implementation now prepared on PR #5. Its statements that the C1 source was unchanged and that a separate production-edit authorization was still required are historical only. See the following current-state section and the LOG-870 report.
 
 ## LOG-870 — Current implementation and validation state (2026-12-06)
 
