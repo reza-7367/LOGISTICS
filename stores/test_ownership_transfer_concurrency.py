@@ -269,6 +269,7 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
             except BaseException as exc:
                 R.record_failure(exc)
             finally:
+                R.pid_ready.set()
                 R.finished.set()
                 connection.close()
 
@@ -286,6 +287,7 @@ class C1RegistrationVersusTransferTests(TransactionTestCase):
             except BaseException as exc:
                 T.record_failure(exc)
             finally:
+                T.pid_ready.set()
                 T.finished.set()
                 connection.close()
 
