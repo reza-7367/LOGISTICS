@@ -1858,3 +1858,23 @@ C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains
 
 1. Correct the E0 report-script quoting and dispatch E0 once.
 2. After E0 passes, decide on closing LOG-870 and the next gate.
+
+## LOG-870 — E0 report correction and validation status (2026-12-06)
+
+### Completed
+
+- Inspected failed E0 run `47668662236` and job `146142406654`: baseline guard, PostgreSQL 18.6 preflight, and all 47 pinned migrations passed; the report step failed while parsing a JSON literal in the SQL passed through Bash.
+- Corrected the three FK/index JSONB array comparisons in `.github/scripts/wp02_e0_current_schema_report.sh` to use `jsonb_build_array(...)`. Commit: `8f18659252c2fa7880ae6aeb51b816f1d6fc808b`.
+- Updated the LOG-870 blocker report and decision/roadmap status to distinguish the failed historical E0 attempt from the pending corrected validation.
+- Preserved C1 run `47668831836` as passed for its exact schedule; no C1 rerun is authorized.
+
+### Pending
+
+- Exactly one manual run of `.github/workflows/wp02-e0-current-schema-fk-catalog.yml` on `main` at the corrected script commit (or documentation-only descendant).
+- Independent verification of that run's exact commit, migration manifest, JSON report, FK attributes, unique-index attributes, and artifact.
+
+### Execution boundary
+
+The connected GitHub integration does not expose `workflow_dispatch`; no corrected E0 run has been started from this session. The previous E0 run must not be retried because it would execute the old script. Do not dispatch C1 again, run C1/C3/C4 tests, or run Full Suite. If the one authorized corrected E0 attempt has already been started manually, inspect that run rather than dispatching another.
+
+**Gates:** E0 = **SCRIPT CORRECTED / RUNTIME EVIDENCE PENDING**. C1 = **PASSED FOR EXACT SCHEDULE**. Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO** outside the narrow approved C1 slice.
