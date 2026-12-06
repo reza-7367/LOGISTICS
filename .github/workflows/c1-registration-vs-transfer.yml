@@ -1,6 +1,6 @@
 name: c1-registration-vs-transfer
 
-# LOG-867. Focused C1 two-connection test: first-Store registration versus
+# LOG-870. Focused positive C1 remediation test: first-Store registration versus
 # ownership transfer. Manual only: no push or pull_request trigger. Runs exactly
 # one test module against a job-local disposable PostgreSQL 18 / PostGIS 3.6
 # service. No secret, external or persistent database is referenced.
@@ -83,7 +83,7 @@ jobs:
           [[ "$(psql -X -At -c 'SHOW log_lock_waits')" == "on" ]] || { echo "::error::log_lock_waits is not on"; exit 1; }
           [[ "$(psql -X -At -c 'SHOW deadlock_timeout')" == "10s" ]] || { echo "::error::deadlock_timeout is not 10s"; exit 1; }
           echo "commit=$(git rev-parse HEAD) run_id=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT" | tee "$C1_EVIDENCE_DIR/run-context.txt"
-      - name: Run only the C1 test
+      - name: Run only the positive C1 remediation test
         shell: bash
         run: |
           set -o pipefail
@@ -119,7 +119,7 @@ jobs:
             "$C1_EVIDENCE_DIR/final-classification.json" \
             | tee "$C1_EVIDENCE_DIR/final-classification.out"
           {
-            echo "## LOG-867 C1 classification"
+            echo "## LOG-870 C1 remediation classification"
             echo '```json'
             cat "$C1_EVIDENCE_DIR/final-classification.json"
             echo '```'
