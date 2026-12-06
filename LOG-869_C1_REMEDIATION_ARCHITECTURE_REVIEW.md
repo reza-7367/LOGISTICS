@@ -120,3 +120,8 @@ This proposal does **not** close C2, C3, C4 or O1. In particular, the User-delet
 ## 8. Product Owner disposition (2026-12-06)
 
 **APPROVED — design only.** The target-User re-read in `transfer_store_ownership` is to use Django `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE`, with the `is_active=True` predicate, transaction boundary, Store/Membership locking and Vendor uniqueness behavior preserved. This decision does not authorize implementation, test changes, catalog/SQL execution, Django commands or CI. C2/C3/C4/O1 remain open; Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## 9. LOG-870 follow-up — subsequent owner authorization (2026-12-06)
+
+The LOG-869 disposition above accurately records the design-only decision at that checkpoint. The Product Owner subsequently authorized the single production lock-strength edit, the positive C1 regression/classifier work, and the exact-scope E0 capture. The implementation and validation preparation are now on PR #5; neither E0 nor C1 has been run after those changes. The later authorization does not broaden the approved source edit, qualify the runtime result, or close C2/C3/C4/O1. Physical Design Freeze remains **NO**. See `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md` for current status.
