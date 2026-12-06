@@ -1695,7 +1695,7 @@ See `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md` for exact evidence 
 - `stores/services.py`: the one approved target-User lock-strength edit.
 - `stores/test_ownership_transfer_concurrency.py`: positive two-connection regression preserving the LOG-867 schedule and asserting lock SQL, both commits, forbidden SQLSTATE absence, and final Vendor/Store/OWNER-membership invariants.
 - `.github/scripts/c1_server_log_check.py`: positive classifier that fails closed on missing evidence or any PostgreSQL deadlock marker.
-- E0 report: exact Vendor FK and unique-index capture only; E0 drift guard excludes test-only files while preserving production-source/migration checks.
+- E0 report: exact Vendor FK and unique-index capture only; E0 drift guard excludes test-only files while preserving production-source/migration checks. It also allowlists only the exact approved `stores/services.py` `select_for_update()` → `select_for_update(no_key=True)` line and rejects any additional diff in that file.
 
 **Validation:** no E0 capture, C1 test, SQL, Django command, or GitHub Actions workflow has run after these changes. The connected GitHub toolset in this session has no manual workflow-dispatch action. This is prepared implementation, not runtime proof.
 
