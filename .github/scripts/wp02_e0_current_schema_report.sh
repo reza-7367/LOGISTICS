@@ -149,7 +149,7 @@ report() {
              'schema_scope',
                'LOG-870 E0: only stores_vendor.user_id FK to accounts_user.id and its unique index',
              'scope_exclusions',
-               'Tables and foreign keys of catalog, logistics, measurement, media_assets and django.contrib.admin are not created; their references to the target relations are absent. accounts is applied at 0001_initial only.',
+               'No other FK or index relation is captured; the pinned 47-migration disposable schema is provisioned only to resolve the authorized Vendor-to-User FK and Vendor.user_id unique index.',
              'fk_target_relations', (
                SELECT jsonb_agg(jsonb_build_object(
                         'relation', relation, 'exists', relation_oid IS NOT NULL)
@@ -211,7 +211,7 @@ report() {
 
   cat "$output"
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    { echo "## WP-02-A E0 current-schema catalog"; echo '```json'; cat "$output"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+    { echo "## LOG-870 E0 authorized Vendor FK and unique index"; echo '```json'; cat "$output"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   fi
 
   # Integrity of the report itself and presence of the relationships that must be
