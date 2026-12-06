@@ -1636,3 +1636,18 @@ No runtime code, model, migration, workflow or script change; no tests, SQL, Dja
 | Global Store/Product writer inventory | **Incomplete** |
 
 Implementation authorization of a workflow is separate from authorization to execute it; **execution is not authorized**. Static checks only (syntax and format); the report SQL has not been parsed by PostgreSQL. **Physical Design Freeze = NO; Implementation Authorization = NO-GO.**
+
+
+## LOG-867 — C1 runtime qualification (2026-12-06)
+
+| Item | Status |
+|---|---|
+| Test implementation | `stores/test_ownership_transfer_concurrency.py` (commit `a11092aa553ae4f4168bcc68bb8eb0a190a046b6`); manual workflow `c1-registration-vs-transfer.yml`; classifier `c1_server_log_check.py` |
+| Execution | one dispatch, run `47629454612`, job `146018383186`, `success`, 1 test OK; artifact `15979535392` |
+| **C1 runtime result** | **RUNTIME DEADLOCK PROVEN for this exact schedule**: `40P01` in T (the transfer), R (registration) committed; server-log DETAIL names backends 190 and 191, each blocked by the other |
+| Scope of the result | this schedule only; no frequency or general claim |
+| C2, C3, C4, O1 | open; no runtime evidence |
+| Application, model, migration | unchanged; no production lock-order change authorized |
+| Global Store/Product writer inventory | incomplete |
+
+Test implementation and runtime proof are distinct: the commit above implements the test; the run above is the proof. Details: Architecture LOG-867. **Physical Design Freeze = NO; Implementation Authorization = NO-GO** for gated changes.

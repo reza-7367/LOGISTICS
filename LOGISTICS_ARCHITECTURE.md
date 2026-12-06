@@ -3971,3 +3971,48 @@ By static reading of migrations, **inbound references to `accounts_user` from ap
 | Current-schema E0 (LOG-865) | 47 migrations, four relations plus unique indexes | implemented, **not executed** |
 
 A catalog capture cannot prove a runtime deadlock, a lock schedule or trigger execution order. The global Store/Product writer inventory remains **incomplete**.
+
+
+## LOG-867 — C1 first-Store registration versus ownership transfer: runtime result (2026-12-06)
+
+Result: **RUNTIME DEADLOCK PROVEN for this exact schedule** (SQLSTATE `40P01` plus a server-log DETAIL naming both recorded backends). LOG-865 S.1 is preserved unchanged as the specification; this section records what was executed.
+
+### Executed artefacts
+
+| Item | Value |
+|---|---|
+| Test | `stores/test_ownership_transfer_concurrency.py`, class `C1RegistrationVersusTransferTests`, one test |
+| Workflow | `.github/workflows/c1-registration-vs-transfer.yml` (`workflow_dispatch` only), classifier `.github/scripts/c1_server_log_check.py` |
+| Commit that contained them | `a11092aa553ae4f4168bcc68bb8eb0a190a046b6` (no application, model or migration change) |
+| Run / job | run `47629454612`, job `146018383186`, conclusion `success`; `Ran 1 test … OK` |
+| Artifact | `c1-registration-vs-transfer-evidence`, id `15979535392` |
+| Server | PostgreSQL 18.6, PostGIS 3.6.4, `log_lock_waits=on`, `deadlock_timeout=10s`, `read committed`; disposable service database, test database `test_pinmarket_wp02_c1` |
+| Schema | all repository migrations applied by the Django test runner (not the 47-migration E0 closure) |
+
+The workflow ran once. Only this test label was run. No other workflow was run.
+
+### What was executed
+
+- Fixture, asserted before either transaction started: active users A (pk 1) and N (pk 2); Vendor(A); Store S owned by Vendor(A) with exactly one active OWNER membership (S, A); no Vendor(N); no membership (S, N); seven weekly-hours rows; one active StoreCategory; the registration form valid.
+- **R** = the real `stores.views.store_register` view called with a valid POST built by `RequestFactory`, `request.user = N` (middleware, session and CSRF were therefore not exercised; the view's own `transaction.atomic()` and `create_store` were).
+- **T** = the real `transfer_store_ownership(actor=A, store=S, new_owner=N)`.
+- Observer = a third independent psycopg connection.
+
+### Observed schedule (pids: R = 190, T = 191)
+
+1. R executed, in order: category reads, Vendor `SELECT` (none), `SAVEPOINT`, `INSERT stores_vendor`, `RELEASE SAVEPOINT`, `SAVEPOINT`, `INSERT stores_store`, category join rows, `INSERT stores_storemembership`, `INSERT stores_storeweeklyhours`. It paused there; the observer saw R `idle in transaction`. `RELEASE SAVEPOINT` and the commit came after the pause.
+2. T executed Store `FOR UPDATE`, owner membership `FOR UPDATE`, Vendor(A) read, **User N `FOR UPDATE`**, owner memberships `FOR UPDATE`, membership (S, N) `FOR UPDATE`, Vendor-by-`user_id` read (none), `SAVEPOINT`, then blocked in `INSERT INTO "stores_vendor" … user_id = 2`. The C1 premise held: T reached the Vendor INSERT after taking the Store and User N locks.
+3. **First edge sampled:** T `active`, `wait_event_type = Lock`, `wait_event = transactionid`, `pg_blocking_pids(191) = [190]`; `pg_locks` shows T with an ungranted `ShareLock` on transaction 1055 (R's). `FOR UPDATE NOWAIT` probes from a separate connection returned `55P03` for `stores_store` id 1 and `accounts_user` id 2.
+4. R was released. **Second edge sampled:** R `active` in `COMMIT`, `Lock` / `transactionid`, `pg_blocking_pids(190) = [191]`; `pg_locks` shows R with an ungranted `ShareLock` on transaction 1058 (T's) and a tuple lock on `accounts_user` (page 0, tuple 2); T still waiting on 1055. Both samples are in the artifact.
+5. PostgreSQL's detector decided about 10 s after T began waiting. **T received `40P01`** (`psycopg.errors.DeadlockDetected`, context `while inserting index tuple in relation "stores_vendor_user_id_key"`); **R committed** (the view returned a 302). The victim was not assumed in advance.
+6. Server log, same record pair: `ERROR: deadlock detected`, DETAIL `Process 191 waits for ShareLock on transaction 1055; blocked by process 190. Process 190 waits for ShareLock on transaction 1058; blocked by process 191. Process 191: INSERT INTO "stores_vendor" …; Process 190: COMMIT`. The classifier required exactly the two recorded backends, each blocked by the other, with a statement for each: satisfied.
+7. Final state: Vendors 1 (user 1) and 2 (user 2); Stores 1 (`c1-store-s`, vendor 1) and 2 (`c1-store-r`, vendor 2); memberships (1, 1, OWNER) and (2, 2, OWNER); seven weekly-hours rows per Store. Store S was **not** transferred; the registration committed.
+
+### Interpretation and limits
+
+- The second wait is consistent with the deferred foreign-key check at commit taking a row lock on User N, which T holds `FOR UPDATE`; the exact lock mode requested by the check was not captured (the sample shows a tuple lock and a wait on T's transaction).
+- The result applies to **this schedule only**: R paused before commit, T already past User N. It does not give a frequency, a victim policy, or any statement about other interleavings.
+- The test does not establish deadlock behaviour of C2, C3, C4 or O1; they remain open and unevidenced.
+- No production lock-order change is made or authorized by this result.
+- The artifact could not be downloaded from the execution environment (the host serving artifact blobs is blocked by the network policy). The same evidence JSON and the classifier output were printed to the job log and read from there; artifact existence and size were confirmed through the API.
+- Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated changes. The global Store/Product writer inventory remains incomplete.

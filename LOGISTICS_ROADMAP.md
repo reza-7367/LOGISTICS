@@ -1752,3 +1752,23 @@ No code, schema, migration, SQL, test or CI change/run was made for LOG-862. **P
 5. Decide whether the `accounts_user` references outside the closure need a wider capture.
 
 **Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO**. (The latter is not lifted by the separately authorized E0 tooling.)
+
+
+## LOG-867 — C1 runtime test (2026-12-06)
+
+### Done (to the extent of the evidence)
+
+- C1 test implemented, run once on a disposable PostgreSQL 18 / PostGIS 3.6 service, and classified **RUNTIME DEADLOCK PROVEN for the exact tested schedule** (run `47629454612`, artifact `15979535392`).
+
+### Not done
+
+- C2, C3, C4 and O1 have no runtime evidence. WP-02 and the global writer inventory are **not** complete.
+- No remediation is designed, decided or authorized.
+
+### Next bounded steps (each needs separate authorization)
+
+1. Architect decision on how C1 is to be handled (a corrective design needs its own decision and authorization; none is made here).
+2. Optionally, further two-connection tests (C3, C4) reusing the same harness, or the evidence-first probes for C2 and O1.
+3. Re-test of C1 after any approved corrective change.
+
+**Gates:** Physical Design Freeze = **NO**. Implementation Authorization = **NO-GO** for gated changes.
