@@ -12,7 +12,7 @@
 - [LOGISTICS_ROADMAP.md](LOGISTICS_ROADMAP.md) — current gates, execution sequence and next bounded work package.
 - [LOGISTICS_ARCHITECTURE.md](LOGISTICS_ARCHITECTURE.md) — domain boundaries, ownership and invariants.
 - [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md) — C1 deadlock diagnosis, Product Owner-approved narrow `FOR NO KEY UPDATE` design, and separate implementation/validation gates.
-- [LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md](LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md) — owner authorizations, merged narrow C1 implementation (PR #5), positive regression/classifier, exact E0 catalog scope, and pending E0/C1 runtime validation.
+- [LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md](LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md) — owner authorizations, merged narrow C1 implementation (PR #5), exact-scope C1/E0 runtime evidence, and remaining LOG-870 blockers.
 - [LOGISTICS_DATA_MODEL.md](LOGISTICS_DATA_MODEL.md) — logical entities, relationships and data invariants.
 - [LOGISTICS_INTEGRATION_CONTRACTS.md](LOGISTICS_INTEGRATION_CONTRACTS.md) — cross-domain contracts and ownership.
 - [LOGISTICS_PROJECT_STRUCTURE.md](LOGISTICS_PROJECT_STRUCTURE.md) — approved one-app modular-monolith structure.
@@ -25,7 +25,7 @@
 - [LOGISTICS_ASSIGNMENT_CLOSURE_CONTRACT.md](LOGISTICS_ASSIGNMENT_CLOSURE_CONTRACT.md) — Assignment closure boundary and constraints.
 - [LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md) — one-time evidence and gate closure record; use the current Roadmap/Cloud Handoff for active work.
 
-## 2. Supporting specifications retained at repository root
+## 1A. Current validation evidence\n\n- LOG-870 C1: run `47668831836`, passed for its exact two-connection schedule.\n- LOG-870 E0: run `47670969718`, passed; artifact `15996627652` records the exact Vendor-to-User FK and Vendor.user_id unique index from the pinned 47-migration disposable schema. Full evidence and limitations are recorded in `LOGISTICS_IMPLEMENTATION_STATUS.md` and `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.\n\n## 2. Supporting specifications retained at repository root
 
 The following records were promoted without content reduction from the former `معماری/لجستیک/آرشیو/2026-12-02-documentation-consolidation/` working set because canonical root documents cite them or depend on their detailed clauses. They are supporting records; they do not supersede later owner decisions, the current Decision Disposition Register, Implementation Status or Roadmap. Point-in-time source audits and session records must be interpreted with their recorded baseline and date.
 
