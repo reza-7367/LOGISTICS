@@ -188,3 +188,37 @@ Sections 12–13 are preserved as historical. Cloud dispatched each workflow exa
 C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
 
 Next bounded action for Cloud: wait for owner authorization of the E0 report-script correction and its single re-dispatch; do not start C2/C3/C4/O1.
+
+
+## 15. LOG-873 — E1 execution result (2026-12-07)
+
+Baseline at task start: `main` = `c38626e9f8088256aa2e44579e323429fb88370f` (latest verified main HEAD for this task; earlier HEAD notes above are historical). E1 workflow dispatched exactly once by Cloud; no code, migration, SQL, E0 or other workflow was changed or run.
+
+**Run:** [`47700284161`](https://github.com/reza-7367/LOGISTICS/actions/runs/47700284161), attempt 1, event `workflow_dispatch`, ref `main`, head SHA `c38626e9f8088256aa2e44579e323429fb88370f` (dispatched exactly once by Cloud; the four E1 files at that commit are byte-identical to the approved PR head `0df999b…`). **Job:** `146242530578`, conclusion **success**; all 14 steps succeeded (guard, preflight, 47-migration provisioning, context, read-only catalog, O1, acceptance, upload).
+**Artifact:** `wp02-e1-c2-c4-fk-trigger-catalog`, id `16008453643`, 16,374 bytes, GitHub zip digest `sha256:f1819b5be39f1119ddc334d6c2a3ac085498e71132b76b92e0195d74a48bbe2f`, not expired.
+
+**Environment (from job log and snapshot):** database `test_pinmarket_wp02_e1_disposable` on `127.0.0.1`; PostgreSQL 18.6 (`server_version_num` 180006); PostGIS 3.6.4; Django 6.1.3; image `postgis/postgis:18-3.6`; manifest SHA-256 `37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943`; "Applied exactly 47 migrations"; the snapshot lists 47 applied migrations. The catalog session was verified read-only.
+
+**Catalog evidence (PostgreSQL catalog evidence, disposable DB).** Exactly five FKs, one match per required relationship, each with exactly four RI triggers (this count is an observation, not an assumed constant):
+
+| # | Cand. | FK (constraint name as found) | Definition |
+|---|---|---|---|
+| 1 | C2 | `orders_order.user_id → accounts_user.id` (`orders_order_user_id_e9b59eb1_fk_accounts_user_id`) | DEFERRABLE INITIALLY DEFERRED |
+| 2 | C2 | `accounts_useraddress.user_id → accounts_user.id` (`accounts_useraddress_user_id_5348f16c_fk_accounts_user_id`) | DEFERRABLE INITIALLY DEFERRED |
+| 3 | C2 | `orders_vendororder.store_id → stores_store.id` (`orders_vendororder_store_id_a2b862ac_fk_stores_store_id`) | DEFERRABLE INITIALLY DEFERRED |
+| 4 | C4 | `stores_store.vendor_id → stores_vendor.id` (`stores_store_vendor_id_670285fa_fk_stores_vendor_id`) | DEFERRABLE INITIALLY DEFERRED |
+| 5 | C3 | `stores_storemembership.store_id → stores_store.id` (`stores_storemembership_store_id_272feb71_fk_stores_store_id`) | DEFERRABLE INITIALLY DEFERRED |
+
+For all five: `condeferrable`, `condeferred`, `convalidated`, `conenforced` = true; `confmatchtype` = `s` (simple); `confupdtype` = `confdeltype` = `a` (NO ACTION) — including the membership→Store FK, so any cascade on Store deletion is Django application-level (Collector), not a database `ON DELETE CASCADE`. Each FK has four internal RI triggers, all enabled (`O`), deferrable and initially deferred: `RI_FKey_check_ins`/`RI_FKey_check_upd` on the referencing table and `RI_FKey_noaction_del`/`RI_FKey_noaction_upd` on the referenced table. No E0 Vendor FK, Product FK or other relation was captured. Catalog metadata does not establish trigger firing order or lock-acquisition order.
+
+**O1 evidence.** Generated SQL (captured from the real `.get()` call without executing the locking query): `SELECT <all StoreEditRequest, Store and User columns> FROM stores_storeeditrequest INNER JOIN stores_store ON … INNER JOIN accounts_user ON (stores_storeeditrequest.submitted_by_id = accounts_user.id) WHERE stores_storeeditrequest.id = %s LIMIT 21 FOR UPDATE` — plain `FOR UPDATE`, no `OF` clause (so, by PostgreSQL semantics, row marks apply to all three joined relations: source inference from the SQL). One integer parameter, recorded by type with the value redacted. `EXPLAIN (VERBOSE, COSTS, SETTINGS)` on the one-row-per-table fixture: `Limit → LockRows → Nested Loop → (Nested Loop → Seq Scan stores_storeeditrequest [Filter id = 1], Seq Scan stores_store), Seq Scan accounts_user`; `Settings: search_path = 'public'`; no index scan was chosen (an artifact of the tiny fixture, not a statement about production plans). No EXPLAIN ANALYZE and no lock probe was run. **EXPLAIN shows plan shape only; it does not prove the order in which row locks are acquired, a wait-for edge or a deadlock.**
+
+**Acceptance (`e1-acceptance.json`):** `overall_passed: true`, 14 of 14 checks passed (identity/PostgreSQL 18; PostGIS recorded; run context complete; exactly 47 migrations equal to the pinned manifest; five relationships with one FK each; five FKs; every FK has ≥1 RI trigger; no out-of-scope relation; split reports consistent; O1 SQL has FOR UPDATE; parameters redacted; EXPLAIN shows LockRows; one StoreEditRequest fixture row; no EXPLAIN ANALYZE or lock probe).
+
+**SHA-256 of output files** (printed by the job from `SHA256SUMS`): `e1-acceptance.json` 7582d13b…850f8; `e1-fk-catalog.json` 79b0798a…dc7; `e1-fk-trigger-snapshot.json` 46b72508…048; `e1-ri-triggers.json` 97d1dcd4…e77; `migrate.log` 2e1b5661…03a; `o1-explain.txt` db430608…a072; `o1-generated-sql.sql` 9040630b…f43b; `o1-parameters-redacted.json` 813e120b…c1b; `o1-report.json` 5bbc9020…b24; `o1-step.log` 1d71ad90…168; `pinned-manifest.json` 37926ce7…e943; `run-context.txt` 4c3b0549…df320 (full values in the run log).
+
+**Verification limit.** The artifact zip could not be downloaded from the Cloud execution environment (the blob host is blocked), so its contents and SHA-256 values were reviewed through the job log, which prints the snapshot, SQL, EXPLAIN, acceptance report and `SHA256SUMS`. The zip digest above comes from the GitHub artifacts API. The `o1-parameters-redacted.json` and `run-context.txt` file bodies are not printed in the log; their content is covered only by the passed acceptance checks. An independent download of the artifact by the owner would complete the file-level hash comparison.
+
+**Status: E1 EXECUTED — RUN SUCCEEDED AND ACCEPTANCE EVIDENCE VERIFIED FROM THE JOB LOG** (artifact zip not independently downloaded). This completes only the bounded FK/RI-trigger catalog and O1 SQL/EXPLAIN evidence. It does not prove or authorize C2 A4, O1 A5, C3 S.2 or C4 S.3, deferred-trigger firing order, any wait-for edge or deadlock, Physical Design Freeze or global Implementation Authorization. C2/C3/C4/O1 remain open; global Store/Product writer inventory remains incomplete; Physical Design Freeze = **NO**; Implementation Authorization = **NO-GO** outside approved narrow slices. No further E1 run is authorized.
+
+Next bounded action for Cloud: wait for the architect's decision; do not start A4/A5/S.2/S.3 or re-run E1.

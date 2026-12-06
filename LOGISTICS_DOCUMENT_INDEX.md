@@ -182,5 +182,5 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 ## 1B. LOG-873 E1 tooling merge and execution status
 
-- [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) — exact PR/merge identity, four-file scope, pre-merge validation limits, pending one-time E1 dispatch, artifact acceptance requirements and unchanged authorization gates.
+- [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) — exact PR/merge identity, four-file scope, pre-merge validation limits, the executed one-time E1 run (run `47700284161`, success) with its artifact identity, evidence summary and verification limits (§5), and unchanged authorization gates.
 - E1 tooling is merged at `86295b4ba1a26dc110360b22ce7aef9f354575b2`; runtime evidence is **pending**, not PASS.

@@ -3114,3 +3114,8 @@ LOG-872 defines, but does not authorize implementation or execution of, a separa
 This approval includes the one-time E1 workflow dispatch and artifact verification as the next evidence step, but does not approve A4/A5 lock probes, C3 S.2, C4 S.3, Full Suite or unrelated workflows. E1 must not be called passed until the run on the merged `main` commit and its artifact are independently inspected. The connected GitHub integration in the review session has no workflow-dispatch operation; the dispatch remains pending Cloud execution. See [LOG-873 execution record](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md).
 
 **Gates unchanged:** C2/C3/C4/O1 remain open; global writer inventory incomplete; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside previously approved narrow slices.
+
+
+## LOG-873 — E1 execution record (2026-12-07; no new binding decision)
+
+E1 was dispatched once on `main` at `c38626e9f8088256aa2e44579e323429fb88370f` (run `47700284161`, job `146242530578`, success; artifact `16008453643`). Its bounded evidence satisfied the LOG-872 acceptance criteria as verified from the job log (14/14 checks; artifact zip not independently downloaded). This records evidence only: no architectural decision changed, and C2 A4, O1 A5, C3 S.2, C4 S.3 and Full Suite remain separately gated. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices. Details: [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) §5.
