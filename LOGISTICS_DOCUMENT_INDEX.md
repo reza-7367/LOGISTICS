@@ -11,7 +11,7 @@
 - [LOGISTICS_IMPLEMENTATION_STATUS.md](LOGISTICS_IMPLEMENTATION_STATUS.md) — implemented behavior, exact evidence, remaining gaps and readiness.
 - [LOGISTICS_ROADMAP.md](LOGISTICS_ROADMAP.md) — current gates, execution sequence and next bounded work package.
 - [LOGISTICS_ARCHITECTURE.md](LOGISTICS_ARCHITECTURE.md) — domain boundaries, ownership and invariants.
-- [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md) — C1 deadlock diagnosis and proposed target-User lock-strength remediation; proposal only, not implementation authorization.
+- [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md) — C1 deadlock diagnosis, Product Owner-approved narrow `FOR NO KEY UPDATE` design, and separate implementation/validation gates.
 - [LOGISTICS_DATA_MODEL.md](LOGISTICS_DATA_MODEL.md) — logical entities, relationships and data invariants.
 - [LOGISTICS_INTEGRATION_CONTRACTS.md](LOGISTICS_INTEGRATION_CONTRACTS.md) — cross-domain contracts and ownership.
 - [LOGISTICS_PROJECT_STRUCTURE.md](LOGISTICS_PROJECT_STRUCTURE.md) — approved one-app modular-monolith structure.
