@@ -156,3 +156,16 @@ C1 source inspection on main `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76` confirms
 No E0, SQL, Django, test or CI execution occurred in this preflight. The GitHub connector available in this session has no `workflow_dispatch` action; do not substitute a rerun of the old LOG-867 execution. No code, test, script, workflow, schema or data changed. Full details: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
 
 C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+
+
+## 13. LOG-870 — Prepared C1 implementation and exact-scope validation
+
+The Product Owner has now explicitly authorized the single C1 production edit. On the LOG-870 PR branch, `stores.services.transfer_store_ownership` changes only the target User re-read to `select_for_update(no_key=True)`; preserve `is_active=True`, the existing transaction boundary, Store/Membership lock order, ownership checks and Vendor `get_or_create` behavior. No other production behavior is intended to change.
+
+The existing C1 two-connection test is now a positive regression preserving the LOG-867 schedule. It must prove the target `accounts_user` SQL includes `FOR NO KEY UPDATE`; R registration and T transfer both commit; neither transaction has an error or SQLSTATE `40P01`, `55P03`, or `57014`; exactly one Vendor exists for N; both Stores point to that Vendor; each Store has exactly one active OWNER membership for N; A's old OWNER membership on S remains but inactive; and the newly registered Store has seven weekly-hours rows. The classifier must return `C1_REMEDIATION_PASSED` only with all acceptance evidence and no PostgreSQL deadlock marker/DETAIL.
+
+E0's report now captures only `stores_vendor.user_id → accounts_user.id` and the valid/ready/live/immediate one-column unique index on `stores_vendor(user_id)`. Its baseline guard excludes only test-only Python files and continues protecting production application files and migrations. The pinned disposable PostgreSQL 18/PostGIS 3.6 setup and 47-migration manifest remain.
+
+**Execution is still pending.** No E0 or C1 workflow, SQL, Django command or test has run after these edits. The current ChatGPT GitHub connector does not expose `workflow_dispatch`; do not report the checks as passed. After PR review/merge, dispatch each manual workflow exactly once, then inspect the run's exact commit, ID, job logs and artifact. Do not run Full Suite or other CI. Update Roadmap, Implementation Status and this handoff from the actual results. Full record: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
+
+C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete; Physical Design Freeze = NO; global Implementation Authorization remains NO-GO outside this bounded C1 change.
