@@ -70,8 +70,8 @@ jobs:
             git cat-file -e "$E0_BASELINE:$path" \
               || { echo "::error::Guarded path is absent at the baseline: $path"; exit 1; }
           done
-          # The two globs also catch Python or migration files in a new location.
-          # .github holds the E0 tooling itself, which postdates the baseline.
+          # Guard production source and migrations, including newly located Python files.
+          # Test-only files are excluded; .github contains this post-baseline evidence tooling.
           drift="$(git diff --no-renames --name-status "$E0_BASELINE" HEAD -- \
             "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
             ':(exclude,glob)**/test_*.py' \
@@ -107,7 +107,7 @@ jobs:
             echo "image=postgis/postgis:18-3.6"
           } > "$E0_OUTPUT_DIR/run-context.txt"
           python .github/scripts/wp02_e0_current_schema_migrate.py 2>&1 | tee "$E0_OUTPUT_DIR/migrate.log"
-      - name: Report foreign keys and unique indexes of the current-schema targets
+      - name: Report only the authorized Vendor-to-User FK and Vendor.user_id unique index
         run: bash .github/scripts/wp02_e0_current_schema_report.sh report
       - name: Upload current-schema E0 evidence
         if: always()
