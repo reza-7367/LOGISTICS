@@ -60,6 +60,11 @@ The existing manual current-schema E0 workflow uses a pinned 47-migration dispos
 
 Only the Vendor-to-User FK and the Vendor user unique index are within the present authorization. Running the workflow unchanged would collect additional catalog evidence outside the approved scope. The report script must first be narrowed to the two authorized objects; the disposable database/migration setup can remain pinned if still required by the FK dependency.
 
+
+### Additional E0 baseline-guard blocker
+
+The E0 workflow's baseline guard also compares the entire `stores` directory and all repository `*.py` files against baseline `53ee352320f37653d9c60be1615a21e6f59d5a7a`. The verified baseline-to-current-main comparison shows the C1 test file `stores/test_ownership_transfer_concurrency.py` was added after that baseline. Because it is inside the guarded `stores` path, the current E0 workflow will classify this test-only addition as application-source drift and stop before catalog capture. No production source or migration file appears as changed in that comparison. The guard must be narrowed to exclude test-only files while continuing to fail closed on production source and migration drift.
+
 ## 3. Execution disposition
 
 **Neither E0 nor C1 was executed in this session.**
