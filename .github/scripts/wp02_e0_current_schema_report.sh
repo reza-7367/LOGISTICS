@@ -50,14 +50,11 @@ report() {
   # Index keys are read from pg_index, not derived from Django declarations.
   query "
     WITH fk_targets(relation) AS (
-      VALUES ('public.stores_store'),
-             ('public.stores_product'),
-             ('public.accounts_user'),
-             ('public.stores_vendor')
+      VALUES ('public.stores_vendor'),
+             ('public.accounts_user')
     ),
     index_targets(relation) AS (
-      SELECT relation FROM fk_targets
-      UNION ALL VALUES ('public.stores_storemembership')
+      SELECT 'public.stores_vendor'::text AS relation
     ),
     fk_resolved AS (
       SELECT relation, to_regclass(relation)::oid AS relation_oid FROM fk_targets
@@ -90,9 +87,12 @@ report() {
                                AND ra.attnum = pair.referenced_attnum
        ) k
        WHERE c.contype = 'f'
-         AND EXISTS (
-               SELECT 1 FROM fk_resolved t
-                WHERE t.relation_oid IN (c.conrelid, c.confrelid))
+         AND c.conrelid = 'public.stores_vendor'::regclass
+         AND c.confrelid = 'public.accounts_user'::regclass
+         AND cardinality(c.conkey) = 1
+         AND cardinality(c.confkey) = 1
+         AND k.referencing_columns = '["user_id"]'::jsonb
+         AND k.referenced_columns = '["id"]'::jsonb
     ),
     uniques AS (
       SELECT tn.nspname AS table_schema, t.relname AS table_name,
@@ -128,12 +128,14 @@ report() {
                   '[]'::jsonb) AS included_columns
            FROM generate_series(1, i.indnatts::int) AS p(position)
        ) k
-       WHERE (i.indisunique OR i.indisexclusion)
-         AND EXISTS (SELECT 1 FROM index_resolved q WHERE q.relation_oid = i.indrelid)
+       WHERE i.indisunique
+         AND i.indrelid = 'public.stores_vendor'::regclass
+         AND i.indnkeyatts = 1
+         AND i.indnatts = 1
+         AND k.key_columns = '["user_id"]'::jsonb
     ),
     required(referencing_table, referencing_column, referenced_table, referenced_column) AS (
-      VALUES ('stores_vendor', 'user_id', 'accounts_user', 'id'),
-             ('orders_order', 'user_id', 'accounts_user', 'id')
+      VALUES ('stores_vendor', 'user_id', 'accounts_user', 'id')
     )
     SELECT jsonb_pretty(jsonb_build_object(
              'database', current_database(),
@@ -145,7 +147,7 @@ report() {
              'extensions', (
                SELECT jsonb_object_agg(extname, extversion) FROM pg_extension),
              'schema_scope',
-               'LOG-865 current-schema E0: heads of stores, orders and cart plus their dependencies only',
+               'LOG-870 E0: only stores_vendor.user_id FK to accounts_user.id and its unique index',
              'scope_exclusions',
                'Tables and foreign keys of catalog, logistics, measurement, media_assets and django.contrib.admin are not created; their references to the target relations are absent. accounts is applied at 0001_initial only.',
              'fk_target_relations', (
@@ -220,10 +222,10 @@ report() {
       .unique_indexes[]
       | select(.table_name == $table and .key_columns == $keys
                and .indisunique and .indisvalid);
-    (if (.fk_target_relations | length) != 4
-       then "expected 4 foreign key target relations" else empty end),
-    (if (.index_target_relations | length) != 5
-       then "expected 5 index target relations" else empty end),
+    (if (.fk_target_relations | length) != 2
+       then "expected 2 FK catalog relations (stores_vendor and accounts_user)" else empty end),
+    (if (.index_target_relations | length) != 1
+       then "expected only stores_vendor as the index catalog relation" else empty end),
     ((.fk_target_relations + .index_target_relations)[]
       | select(.exists != true) | "target relation is missing: \(.relation)"),
     (if .postgis_extension_version == null
@@ -242,12 +244,10 @@ report() {
       | "required relationship not found: \(.relationship)"),
     (if [unique_index("stores_vendor"; ["user_id"]) | select(.predicate == null)] | length == 0
        then "no valid non-partial unique index on stores_vendor(user_id)" else empty end),
-    (if [unique_index("stores_storemembership"; ["store_id", "user_id"])
-          | select(.index_name == "unique_store_membership")] | length == 0
-       then "unique_store_membership on (store_id, user_id) not found" else empty end),
-    (if [unique_index("stores_storemembership"; ["store_id"])
-          | select(.index_name == "unique_store_owner" and .predicate != null)] | length == 0
-       then "partial unique index unique_store_owner on (store_id) not found" else empty end)
+    (if [unique_index("stores_vendor"; ["user_id"])
+          | select(.predicate == null and .indnkeyatts == 1 and .indnatts == 1
+                   and .indisready and .indislive)] | length == 0
+       then "no ready/live immediate unique index on stores_vendor(user_id)" else empty end)
   ' "$output")"
   if [[ -n "$problems" ]]; then
     while IFS= read -r line; do echo "::error::$line"; done <<< "$problems"
