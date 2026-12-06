@@ -91,8 +91,8 @@ report() {
          AND c.confrelid = 'public.accounts_user'::regclass
          AND cardinality(c.conkey) = 1
          AND cardinality(c.confkey) = 1
-         AND k.referencing_columns = '["user_id"]'::jsonb
-         AND k.referenced_columns = '["id"]'::jsonb
+         AND k.referencing_columns = jsonb_build_array('user_id')
+         AND k.referenced_columns = jsonb_build_array('id')
     ),
     uniques AS (
       SELECT tn.nspname AS table_schema, t.relname AS table_name,
@@ -132,7 +132,7 @@ report() {
          AND i.indrelid = 'public.stores_vendor'::regclass
          AND i.indnkeyatts = 1
          AND i.indnatts = 1
-         AND k.key_columns = '["user_id"]'::jsonb
+         AND k.key_columns = jsonb_build_array('user_id')
     ),
     required(referencing_table, referencing_column, referenced_table, referenced_column) AS (
       VALUES ('stores_vendor', 'user_id', 'accounts_user', 'id')
