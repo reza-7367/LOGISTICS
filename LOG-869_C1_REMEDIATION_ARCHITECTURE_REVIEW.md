@@ -6,7 +6,7 @@
 **Branch:** `main` (review baseline)  
 **Review baseline:** `2a88229eef4485c8d54d090f71aadddb8aecdfca`  
 **Date:** 2026-12-06  
-**Classification:** Architecture recommendation; proposal only; not an owner-approved implementation decision.
+**Classification:** Architecture review; narrow C1 design approved by Product Owner on 2026-12-06; implementation and validation not authorized.
 
 ## 1. Purpose and scope
 
@@ -93,7 +93,7 @@ This proposal does **not** close C2, C3, C4 or O1. In particular, the User-delet
 
 ## 6. Required acceptance sequence before implementation
 
-1. **Owner decision:** explicitly approve or reject the `FOR NO KEY UPDATE` candidate. This document does not record owner approval.
+1. **Owner decision — COMPLETE:** Product Owner approved the narrow `FOR NO KEY UPDATE` design on 2026-12-06. This closes the design-approval prerequisite only; it does not authorize code or validation.
 2. **Catalog prerequisite:** authorize and run only the existing manual current-schema E0 catalog capture needed to verify the actual `stores_vendor.user_id → accounts_user.id` FK attributes and the unique index on `stores_vendor.user_id`. No such run was initiated here.
 3. **Focused regression authorization:** authorize an update to the existing C1 test and its server-log classifier. Preserve the same two-connection schedule and assert:
    - T still reaches the Vendor unique-conflict wait while R is paused;
@@ -107,11 +107,16 @@ This proposal does **not** close C2, C3, C4 or O1. In particular, the User-delet
 
 ## 7. Current disposition
 
-- C1: runtime deadlock proven for the exact LOG-867 schedule; remediation candidate identified, not owner-approved and not implemented.
+- C1: runtime deadlock proven for the exact LOG-867 schedule; narrow `FOR NO KEY UPDATE` design owner-approved; not implemented.
 - C2, C3, C4, O1: open.
 - Global Store/Product writer inventory: incomplete.
 - Physical Design Freeze: **NO**.
 - Implementation Authorization: **NO-GO** for gated code/schema work.
 - Tests / SQL / Django / CI in LOG-869: **NONE**.
 
-**Next bounded action:** owner decision on the proposed target-User lock-strength change, followed by separately authorized current-schema catalog evidence and focused regression work.
+**Next bounded action:** obtain separate owner authorization for the existing current-schema E0 catalog capture and for the focused C1 regression/classifier update and execution. The approved design alone does not authorize either activity.
+
+
+## 8. Product Owner disposition (2026-12-06)
+
+**APPROVED — design only.** The target-User re-read in `transfer_store_ownership` is to use Django `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE`, with the `is_active=True` predicate, transaction boundary, Store/Membership locking and Vendor uniqueness behavior preserved. This decision does not authorize implementation, test changes, catalog/SQL execution, Django commands or CI. C2/C3/C4/O1 remain open; Physical Design Freeze = NO; Implementation Authorization = NO-GO.
