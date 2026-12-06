@@ -3055,14 +3055,9 @@ No catalog capture, test, SQL, Django command or CI run is authorized by this de
 
 
 
-## LOG-870 — Owner authorization and validation disposition (2026-12-06)
+## LOG-870 — Initial preflight disposition (historical; superseded)
 
-The Product Owner authorized (1) E0 capture limited to the FK `stores_vendor.user_id → accounts_user.id` and the unique index on `stores_vendor.user_id`, and (2) focused C1 regression/classifier work preserving the LOG-867 schedule and asserting the post-fix SQL, both commits, absence of deadlock/timeout SQLSTATEs, and final Vendor/Store/OWNER-membership invariants.
-
-Preflight against `main` HEAD `7f7fb6c8e00f9efca3f139e77f67e004bbfb4f76` found that the existing E0 report captures additional relations and indexes outside the authorized scope; it must be narrowed before dispatch. The current guard also treats the post-baseline test-only file `stores/test_ownership_transfer_concurrency.py` as application drift (it guards the entire `stores` directory); narrow the guard to exclude test-only files while retaining production-source and migration checks. The C1 production service still uses `select_for_update()` and the existing test/classifier remains a deadlock reproducer rather than a positive remediation regression. The production lock-mode edit was not included in the authorization for test/classifier work and remains a separate authorization gate.
-
-No E0 catalog query, SQL, Django command, test or GitHub Actions workflow was executed. The available GitHub connector in this session has no workflow-dispatch operation. No code, test, script, workflow, schema or data was changed. This checkpoint records authorization and blockers only; it does not claim validation success. Full scope and next actions: `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
-
+The initial checkpoint recorded the E0 scope mismatch and C1 implementation/test gaps before the subsequent explicit owner authorization. Its statement that the production edit was still unauthorized and that no code changes had occurred is superseded by the following owner-authorization decision and the current implementation status in `LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md`.
 
 ## LOG-870 — Owner authorization for the narrow C1 implementation (2026-12-06)
 
