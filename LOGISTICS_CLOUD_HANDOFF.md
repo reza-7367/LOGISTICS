@@ -3,13 +3,13 @@
 **Canonical repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance only)  
 **Canonical branch:** main  
 **Scope:** Logistics only, with read-only inspection of shared-domain source where needed to understand ownership and lock interactions.  
-**Latest verified main HEAD:** `392ca9679dadb7e3886d7124aa1c830dcb6037e5` (LOG-870 / PR #5 merge commit, 2026-12-06). PR #5 is merged. C1 narrow production edit and E0/C1 validation preparation are in main; post-merge runs: C1 passed for its exact schedule (run `47668831836`); E0 failed in its report step (run `47668662236`) and is not validated. Latest verified main HEAD at the time of those runs: `c0b777504e5d8af1902d67ad365c1fbdb96a0d7c`. At every new task start, record actual main HEAD; do not assume this remains current.
+**Latest verified main HEAD at this handoff update:** `2afaa4f99c3fc9d3970593acd424782775ee2fa2` (2026-12-06; before the E0 repair PR). PR #5 is merged. C1 passed for its exact schedule (run `47668831836`); E0 run `47668662236` failed in report generation and yielded no FK/index evidence. The Product Owner has now authorized the narrowly scoped E0 SQL quoting repair and exactly one E0 re-dispatch after merge. At every task start, fetch actual `main` HEAD; do not assume this remains current.
 
 ## 1. Mission
 
 Act as the implementation engineer under the repository owner's decisions and the architecture/Work Package plan. Do not redesign approved boundaries, reopen closed decisions, infer external contracts, or claim capabilities are complete without acceptance evidence.
 
-The active checkpoint is LOG-870. The owner-authorized narrow C1 edit, focused positive regression/classifier and exact-scope E0 capture/guard have been merged in PR #5 at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`. (Superseded by section 14: both workflows were later dispatched once each.) E0 and C1 runtime workflows had not run at the time of the merge. The next bounded task was to dispatch each manual workflow exactly once and inspect its logs/artifacts. Do not run Full Suite or unrelated CI; the current ChatGPT GitHub connector does not expose `workflow_dispatch`, so Cloud must perform those dispatches.
+The active checkpoint is LOG-870 E0 repair. PR #5 is merged at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`. C1 has passed its exact schedule; E0 has failed at report generation and has no catalog evidence. The owner-authorized repair is limited to the three JSON comparisons in `.github/scripts/wp02_e0_current_schema_report.sh`; after that repair is merged, Cloud must dispatch only the E0 workflow exactly once. Do not dispatch C1 again. Do not run Full Suite or unrelated CI. The connected ChatGPT GitHub tools do not expose `workflow_dispatch`; Cloud must perform the single E0 dispatch.
 
 ## 2. Required reading order
 
@@ -187,4 +187,17 @@ Sections 12–13 are preserved as historical. Cloud dispatched each workflow exa
 
 C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
 
-Next bounded action for Cloud: wait for owner authorization of the E0 report-script correction and its single re-dispatch; do not start C2/C3/C4/O1.
+Historical next action before owner approval: wait for authorization. **Current action:** review the E0 repair PR; do not merge without separate owner approval. After merge, dispatch only E0 once, inspect its evidence and do not rerun C1 or start C2/C3/C4/O1.
+
+
+## Current LOG-870 E0 repair instruction — 2026-12-06
+
+The Product Owner authorized the following bounded sequence:
+
+1. Review PR `fix/log-870-e0-jsonb-quoting-and-doc-reconciliation` against current `main`. The only code change permitted is replacing the three SQL JSON-array comparison literals in `.github/scripts/wp02_e0_current_schema_report.sh` with `jsonb_build_array('user_id')`, `jsonb_build_array('id')`, and `jsonb_build_array('user_id')`. No schema, migration, application code, workflow or other capture scope changes.
+2. Obtain the Product Owner's separate merge approval; do not merge autonomously.
+3. Once merged, dispatch `.github/workflows/wp02-e0-current-schema-fk-catalog.yml` exactly once on the resulting main SHA. This is the only workflow authorized for this step.
+4. Inspect the run SHA, job logs and artifact. Confirm the report includes exactly the authorized FK `stores_vendor.user_id → accounts_user.id` and unique index on `stores_vendor(user_id)`, and matches the pinned 47-migration manifest. If report generation or validation fails, stop; do not rerun without fresh owner authorization.
+5. Do not rerun C1 (already passed for its exact schedule), Full Suite, unrelated workflows, SQL experiments or local tests.
+
+C1 result nuance: the run includes a managed `23505` duplicate-key race during Vendor `get_or_create`; recovery succeeded, both transactions committed, final SQLSTATEs were null, and the C1 classifier passed. Describe it as a managed/recovered unique-key race, not as no SQL error whatsoever.

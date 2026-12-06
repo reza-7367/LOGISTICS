@@ -72,9 +72,9 @@ The E0 baseline drift guard still protects production application files and migr
 
 ## 3. Execution disposition
 
-**Neither E0 nor C1 has been executed after these changes.**
+**Historical pre-runtime status:** neither E0 nor C1 had been executed at this point in the record; the post-merge results are recorded in section 7.
 
-The connected GitHub tools available in this session can inspect and update repository files and manage pull requests, but expose no GitHub Actions `workflow_dispatch` operation. No workflow run, SQL/catalog query, Django command, or test was started. The old LOG-867 run was not rerun because it predates the remediation.
+At this historical pre-runtime snapshot, no workflow run had been started. The later post-merge runtime evidence is recorded in section 7.
 
 No migration, schema, database data, or unrelated application code was changed.
 
@@ -130,11 +130,20 @@ Sections 3–6 above describe the state before these runs and are preserved as h
 
 **Scope and limits.** The C1 pass covers the exact two-connection schedule above only; it does not show that other registration or ownership-transfer interleavings are safe. The earlier LOG-867 deadlock remains historical evidence for the pre-change code. The new test records only T's own wait observation (the evidence has no `t_pid` field); the first wait edge is nevertheless shown by `pg_blocking_pids = [193]` for the T backend in the snapshot.
 
-**E0 is not validated.** Per the task, neither workflow was repeated and no script was changed. A correction of the report script (for example building the JSON comparison values with `jsonb_build_array` instead of quoted literals) and a single re-dispatch need separate owner authorization.
+**E0 is not validated.** The Product Owner has now explicitly authorized the three-literal `jsonb_build_array` repair and exactly one E0 re-dispatch after merge. C1 must not be rerun.
 
 C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
 
 ### Remaining blockers
 
-1. E0 report-script quoting defect (above): correction and one re-dispatch need owner authorization.
+1. E0 report-script quoting defect: the owner has authorized the narrow correction and one re-dispatch; the repair PR is awaiting review and separate merge approval.
 2. Closing LOG-870 as a whole needs the E0 evidence; the C1 acceptance evidence has passed for its exact schedule.
+
+
+## 8. Authorized E0 quoting repair — current disposition (2026-12-06)
+
+The Product Owner explicitly authorized the following after the failed E0 report run: replace only the three shell-sensitive JSON-array comparisons in `.github/scripts/wp02_e0_current_schema_report.sh` with `jsonb_build_array('user_id')`, `jsonb_build_array('id')`, and `jsonb_build_array('user_id')`. This is a report-query quoting correction only. The authorized FK/index scope, pinned 47-migration closure, PostgreSQL service, workflow and all production application code remain unchanged.
+
+The C1 result remains **PASS for the exact tested schedule only**. The log includes an expected `23505` unique-key race during Vendor `get_or_create`; the operation recovered, both transactions committed, final transaction SQLSTATEs were null, and all classifier acceptance checks passed. This is not a claim that no SQL error was observed.
+
+The repair is proposed on branch `fix/log-870-e0-jsonb-quoting-and-doc-reconciliation`. It must be reviewed and merged only after separate Product Owner approval. After merge, dispatch the E0 workflow exactly once and inspect the exact run SHA, job log, artifact JSON and migration manifest. Do not rerun C1. The current ChatGPT GitHub connector exposes no workflow_dispatch action; Cloud must perform the single E0 dispatch. If it fails, stop and request fresh authorization before another run.

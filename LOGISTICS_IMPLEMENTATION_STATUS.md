@@ -1680,19 +1680,19 @@ Test implementation and runtime proof are distinct: the commit above implements 
 
 This initial checkpoint predates the Product Owner's subsequent explicit authorization and the implementation now prepared on PR #5. Its statements that the C1 source was unchanged and that a separate production-edit authorization was still required are historical only. See the following current-state section and the LOG-870 report.
 
-## LOG-870 — Current implementation and validation state (2026-12-06)
+## LOG-870 — Pre-runtime implementation snapshot (historical; superseded by the post-run and E0-repair addenda)
 
 **Owner authorization:** the Product Owner explicitly authorized the single C1 production edit to use `select_for_update(no_key=True)` for the target User re-read in `transfer_store_ownership`, with all surrounding behavior preserved.
 
-**Prepared on PR #5 branch (not yet merged):**
+**Implementation state at this historical snapshot:** PR #5 was subsequently merged to `main` at `392ca9679dadb7e3886d7124aa1c830dcb6037e5`; see the post-merge runtime results below.
 - `stores/services.py`: the one approved target-User lock-strength edit.
 - `stores/test_ownership_transfer_concurrency.py`: positive two-connection regression preserving the LOG-867 schedule and asserting lock SQL, both commits, forbidden SQLSTATE absence, and final Vendor/Store/OWNER-membership invariants.
 - `.github/scripts/c1_server_log_check.py`: positive classifier that fails closed on missing evidence or any PostgreSQL deadlock marker.
 - E0 report: exact Vendor FK and unique-index capture only; E0 drift guard excludes test-only files while preserving production-source/migration checks. It also allowlists only the exact approved `stores/services.py` `select_for_update()` → `select_for_update(no_key=True)` line and rejects any additional diff in that file.
 
-**Validation:** no E0 capture, C1 test, SQL, Django command, or GitHub Actions workflow has run after these changes. The connected GitHub toolset in this session has no manual workflow-dispatch action. This is prepared implementation, not runtime proof.
+**Validation at this historical snapshot:** no E0 capture or C1 test had yet run. This statement is superseded by the post-merge runtime results below.
 
-**Remaining:** review/merge PR #5; run the manual E0 workflow once and inspect the exact artifact; run the focused C1 workflow once and inspect the exact run commit, logs, evidence JSON, PostgreSQL log and classifier. No Full Suite or unrelated workflow. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; global Implementation Authorization = NO-GO outside this narrow owner-authorized C1 slice.
+**Remaining at this historical snapshot:** review/merge PR #5 and execute the then-pending workflows. This sequence was superseded by the runtime evidence below.
 
 
 ## LOG-870 — Post-merge runtime validation results (2026-12-06)
@@ -1713,6 +1713,17 @@ This initial checkpoint predates the Product Owner's subsequent explicit authori
 
 **Scope and limits.** The C1 pass covers the exact two-connection schedule above only; it does not show that other registration or ownership-transfer interleavings are safe. The earlier LOG-867 deadlock remains historical evidence for the pre-change code. The new test records only T's own wait observation (the evidence has no `t_pid` field); the first wait edge is nevertheless shown by `pg_blocking_pids = [193]` for the T backend in the snapshot.
 
-**E0 is not validated.** Per the task, neither workflow was repeated and no script was changed. A correction of the report script (for example building the JSON comparison values with `jsonb_build_array` instead of quoted literals) and a single re-dispatch need separate owner authorization.
+**E0 is not validated.** The Product Owner has explicitly authorized the three-literal `jsonb_build_array` repair, now proposed on the LOG-870 repair branch, and exactly one E0 re-dispatch after merge. C1 must not be rerun.
 
 C2, C3, C4 and O1 remain open. The global Store/Product writer inventory remains incomplete. No Full Suite or unrelated workflow was run. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the authorized C1 slice.
+
+
+## LOG-870 — E0 quoting repair authorization and execution handoff (2026-12-06)
+
+The Product Owner explicitly authorized a narrowly scoped correction after E0 run `47668662236` failed in the report step. The defect was Bash expansion of JSON double quotes inside the double-quoted SQL argument. The authorized repair replaces only the three JSON-array comparison literals in `.github/scripts/wp02_e0_current_schema_report.sh` with `jsonb_build_array('user_id')`, `jsonb_build_array('id')`, and `jsonb_build_array('user_id')`. It does not broaden the captured FK/index scope, alter migrations, change application code, or change the workflow.
+
+C1 remains **PASSED for its exact tested schedule only** (run `47668831836`). Its log contains a managed unique-key race (`23505`) from the expected `get_or_create` path; this was recovered, both transactions committed, final SQLSTATEs were null, and the classifier passed. Do not describe the run as having no SQL error of any kind; the qualified claim is no deadlock or final transaction failure.
+
+The E0 repair is prepared on branch `fix/log-870-e0-jsonb-quoting-and-doc-reconciliation`; it must be reviewed and merged before dispatch. After it is on `main`, dispatch only `.github/workflows/wp02-e0-current-schema-fk-catalog.yml` exactly once and inspect the exact run SHA, job log, artifact, JSON scope and migration manifest. Do not rerun C1. The current GitHub connector has no workflow-dispatch action, so Cloud must perform that single dispatch. No Full Suite or unrelated CI.
+
+C2/C3/C4/O1 remain open; global Store/Product writer inventory remains incomplete; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the approved C1 slice.
