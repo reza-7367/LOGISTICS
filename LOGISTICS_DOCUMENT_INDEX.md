@@ -13,6 +13,7 @@
 - [LOGISTICS_ARCHITECTURE.md](LOGISTICS_ARCHITECTURE.md) — domain boundaries, ownership and invariants.
 - [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md) — C1 deadlock diagnosis, Product Owner-approved narrow `FOR NO KEY UPDATE` design, and separate implementation/validation gates.
 - [LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md](LOG-870_OWNER_AUTHORIZATION_AND_VALIDATION_BLOCKERS.md) — owner authorizations, merged narrow C1 implementation (PR #5), exact-scope C1/E0 runtime evidence, and remaining LOG-870 blockers.
+- [LOG-871_C2_C3_C4_O1_READ_ONLY_RECONCILIATION.md](LOG-871_C2_C3_C4_O1_READ_ONLY_RECONCILIATION.md) — current-source reconciliation, lock-edge hypotheses, preconditions and minimum evidence for C2/C3/C4/O1.
 - [LOGISTICS_DATA_MODEL.md](LOGISTICS_DATA_MODEL.md) — logical entities, relationships and data invariants.
 - [LOGISTICS_INTEGRATION_CONTRACTS.md](LOGISTICS_INTEGRATION_CONTRACTS.md) — cross-domain contracts and ownership.
 - [LOGISTICS_PROJECT_STRUCTURE.md](LOGISTICS_PROJECT_STRUCTURE.md) — approved one-app modular-monolith structure.
