@@ -3072,3 +3072,17 @@ The Product Owner authorized correction of the E0 report script, reconciliation 
 The prior E0 run `47668662236` failed only at report generation after successful PostgreSQL 18.6 preflight and 47-migration provisioning; it yielded no valid FK/index evidence. C1 run `47668831836` passed its exact two-connection schedule and must not be repeated. The connected GitHub integration has no Actions `workflow_dispatch` operation, so the corrected E0 run has **not** been dispatched from this session. The one authorized E0 run remains pending manual dispatch and artifact verification. Do not rerun the prior E0 attempt (it would use the old commit), do not dispatch C1, and do not run C1/C3/C4 tests or Full Suite.
 
 **Current gates:** E0 = **SCRIPT CORRECTED / RUNTIME EVIDENCE PENDING**; C1 = **PASSED FOR EXACT SCHEDULE**; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside the narrow approved C1 slice. LOG-870 remains open until corrected E0 evidence is verified.
+
+## LOG-870 — corrected E0 runtime evidence (2026-12-06)
+
+**Result: PASS for the exact authorized E0 scope.** Workflow run [47670969718](https://github.com/reza-7367/LOGISTICS/actions/runs/47670969718), attempt 1, was manually dispatched on `main` at commit `14ae0899ccdef18480813affb5ca3462b85aac26`. Job `146149744885` completed successfully; all workflow steps passed, including baseline-drift guard, PostgreSQL preflight, pinned migration application, report generation, and artifact upload.
+
+**Artifact:** [`wp02-e0-current-schema-fk-catalog`](https://github.com/reza-7367/LOGISTICS/actions/runs/47670969718#artifacts) — artifact ID `15996627652`, 4,090 bytes, SHA-256 `36d6603f0ac90601653d9ce54fc51e98dc59a0920ebcc2bb2ffb4bb79a365fc0`. The downloaded ZIP was inspected directly; its `run-context.txt` identifies the same commit/run and `postgis/postgis:18-3.6` image.
+
+**Provisioning evidence:** `pinned-manifest.json` and `migrate.log` agree on exactly 47 migrations, with Django 6.1.3 reporting “Applied exactly 47 migrations”. PostgreSQL reports version 18.6; PostGIS extension version is 3.6.4.
+
+**FK evidence (only authorized relationship):** exactly one matching FK, `stores_vendor.user_id → accounts_user.id`, constraint `stores_vendor_user_id_fcfb54cc_fk_accounts_user_id`; one referencing and referenced column; `convalidated=true`, `conenforced=true`, `condeferrable=true`, `condeferred=true`, MATCH SIMPLE, and NO ACTION for update/delete. Definition: `FOREIGN KEY (user_id) REFERENCES accounts_user(id) DEFERRABLE INITIALLY DEFERRED`.
+
+**Unique-index evidence (only authorized index):** `stores_vendor_user_id_key`, unique B-tree on `stores_vendor(user_id)`; one key column, no included columns, no predicate; `indisvalid=true`, `indisready=true`, `indislive=true`, `indimmediate=true`, not primary/exclusion, NULLS DISTINCT; backing constraint is validated, enforced, non-deferrable UNIQUE(user_id).
+
+**Scope boundary:** this qualifies only the Vendor-to-User FK and Vendor.user_id unique index in the pinned disposable current-schema database. It does not capture Product.store_id, other FK/index relations, or prove the global Store/Product lock graph. C1 remains passed only for its exact tested schedule. C2, C3, C4 and O1 remain open; global writer inventory remains incomplete. Physical Design Freeze remains **NO** and global Implementation Authorization remains **NO-GO** outside the approved C1 slice. No additional tests or workflows were run.
