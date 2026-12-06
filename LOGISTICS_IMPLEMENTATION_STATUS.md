@@ -1,4 +1,4 @@
-> **CURRENT STATUS — 2026-12-06 / LOG-869:** LOG-867 proves a runtime deadlock for its exact C1 schedule (run `47629454612`, job `146018383186`, artifact `15979535392`, SQLSTATE `40P01`). LOG-868 documentation reconciliation is merged by commit `2a88229eef4485c8d54d090f71aadddb8aecdfca`. LOG-869 is a read-only architecture review recommending `FOR NO KEY UPDATE` for the target User lock in `transfer_store_ownership`; this is a proposal only, not owner-approved or implemented. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. No code, tests, SQL, Django or CI executed in LOG-869. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
+> **CURRENT STATUS — 2026-12-06 / LOG-869:** LOG-867 proves a runtime deadlock for its exact C1 schedule (run `47629454612`, job `146018383186`, artifact `15979535392`, SQLSTATE `40P01`). LOG-868 documentation reconciliation is merged by commit `2a88229eef4485c8d54d090f71aadddb8aecdfca`. Product Owner approved the narrow LOG-869 design to use `FOR NO KEY UPDATE` for only the target User re-read in `transfer_store_ownership`; it is not implemented. Implementation, catalog capture, SQL, tests and CI remain unauthorized pending separate approval. C2/C3/C4/O1 remain open; global Store/Product writer inventory incomplete. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
 >
 > **HISTORICAL STATUS — 2026-12-05 / LOG-861 (superseded by LOG-867; preserved):** WP-02-A E0 remains qualified for its exact 18-migration closure and three deferred FKs. E1 source review identified one paid cancellation caller per VendorOrder, confirmed Checkout replacement is unpaid-only, and found no Store↔Product wait-for cycle in inspected writers. Product.store_id FK is outside E0 and remains uncaptured. No Deadlock is proven; OP-18 remains unimplemented/unqualified. Physical Design Freeze = NO; Implementation Authorization = NO-GO for gated code/schema work.
 >
@@ -1664,3 +1664,11 @@ Test implementation and runtime proof are distinct: the commit above implements 
 - C2/C3/C4/O1 and global Store/Product writer inventory remain open. C4 is not resolved by this C1 proposal.
 - No code/model/migration/SQL/test/workflow change and no test/Django/SQL/CI run. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
 - Full analysis: [LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md](LOG-869_C1_REMEDIATION_ARCHITECTURE_REVIEW.md).
+
+
+## LOG-869 owner decision update (2026-12-06)
+
+- Product Owner approved the narrow C1 design: target User re-read in `transfer_store_ownership` uses Django `select_for_update(no_key=True)` / PostgreSQL `FOR NO KEY UPDATE`.
+- This is design approval only. No application code, test, SQL, catalog query, Django command, migration or workflow was changed or executed.
+- Current-schema E0 catalog capture and the focused C1 regression/classifier require separate explicit authorization.
+- C2/C3/C4/O1 remain open; global Store/Product writer inventory remains incomplete. Physical Design Freeze = NO; Implementation Authorization = NO-GO.
