@@ -3,11 +3,11 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی و مهندسی:** LOG-870 — هر دو اعتبارسنجی محدود پس از merge موفق‌اند: C1 run `47668831836` برای schedule دقیق خودش؛ E0 run `47670969718` (job `146149744885`, artifact `15996627652`) برای FK و unique-index دقیقاً مجازشده. E0 روی PostgreSQL 18.6 / PostGIS 3.6.4 با دقیقاً ۴۷ Migration موفق شد؛ FK برابر `stores_vendor.user_id → accounts_user.id` و unique index برابر `stores_vendor_user_id_key` با ویژگی‌های ثبت‌شده در بخش آخر این سند است. این شواهد کل lock graph را تأیید نمی‌کند. C2، C3، C4 و O1 باز؛ writer inventory سراسری Store/Product ناقص؛ Physical Design Freeze = **NO**؛ Global Implementation Authorization = **NO-GO** خارج از برش مجاز C1. هیچ C1 rerun یا Full Suite اجرا نشد.  
+**آخرین checkpoint مستنداتی و مهندسی:** LOG-871 (2026-12-06) — ممیزی read-only مسیرهای C2/C3/C4/O1 روی `main` انجام شد. C2 و O1 evidence-first؛ C3 و C4 نامزد آزمون دو‌تراکنشی با پیش‌شرط‌های محدود. هیچ‌یک runtime-qualified نیستند. شواهد C1 و E0 از LOG-870 فقط در محدوده دقیق خود معتبرند. Global Store/Product writer inventory ناقص؛ Physical Design Freeze = **NO**؛ Global Implementation Authorization = **NO-GO** خارج از برش مجاز C1.
 **checkpoint قبلی (پیش از اجرای runها):** LOG-870 (2026-12-06) — PR #5 با مجوز مالک و Merge Commit `392ca9679dadb7e3886d7124aa1c830dcb6037e5` در `main` ادغام شد. C1 تغییر محدود `select_for_update(no_key=True)` و آماده‌سازی regression مثبت؛ E0 capture محدود و guard مربوطه وارد main شده‌اند.  
 **آخرین checkpoint مهندسی:** LOG-867 (2026-12-06). Deadlock زمان اجرا فقط برای schedule دقیق آزموده‌شده اثبات شد: Workflow run `47629454612`، Job `146018383186`، Artifact `15979535392`، SQLSTATE `40P01` و لاگ انتظار متقابل دو backend.  
 **وضعیت اصلاح C1:** تغییر محدود `select_for_update(no_key=True)` در `stores.services.transfer_store_ownership` merge شده و regression مثبت برای schedule دقیق C1 موفق است (run `47668831836`). E0 اصلاح‌شده نیز با run `47670969718` موفق و Artifact آن مستقل بررسی شده است. زیرمرحلهٔ محدود LOG-870 بسته است؛ این شواهد به سناریوهای دیگر تعمیم داده نمی‌شوند.  
-**کار باز:** زیرمرحلهٔ محدود LOG-870 (پیاده‌سازی C1 + اعتبارسنجی C1/E0) بسته شد. گام بعدی فقط ممیزی معماری read-only برای تعیین ترتیب و شواهد لازم C2، C3، C4 و O1 و تکمیل writer inventory است؛ هر probe یا تست اجرایی به مجوز مستقل نیاز دارد. C2، C3، C4 و O1 باز؛ فهرست سراسری writerهای Store/Product ناقص؛ A0-I، Handoff، ترتیب PK در Mission creation و OP-18 نیز باز هستند.  
+**کار باز:** LOG-870 فقط در محدوده C1 + E0 بسته است. LOG-871 مسیرها و شواهد حداقلی C2/C3/C4/O1 را تفکیک کرد؛ اجرای هر catalog/trigger probe، SQL، تست یا workflow نیازمند مجوز مستقل است. گام بعدی پیشنهادی: (۱) مجوز و تهیه capture محدود FK/trigger لازم برای C2/C3/C4، (۲) در صورت تأیید جداگانه، آزمون‌های متمرکز C3/C4، (۳) شواهد SQL/plan/lock-order برای O1، (۴) مشاهده ترتیب deferred checks برای C2. A0-I، Handoff، ترتیب PK در Mission creation و OP-18 و writer inventory سراسری همچنان باز هستند.
 **checkpoint تاریخی (LOG-861، 2026-12-05 — حفظ‌شده، جایگزین‌شده توسط LOG-867):**  
 - مستنداتی: LOG-861 (2026-12-05) — تکمیل caller و Store/Product writer inventory در E1؛ فقط source review و بدون تغییر کد/Schema، تست یا SQL concurrency.  
 - مهندسی: LOG-861 (2026-12-05). E0 سه FK deferred را در دیتابیس disposable PostgreSQL 18.6 qualification کرد؛ E1 callerهای cancellation و writerهای Store/Product را source-review کرد. هیچ چرخهٔ wait-for یا Deadlock اثبات نشده و FK مربوط به Product.store_id خارج از E0 باقی است.  
@@ -1902,3 +1902,15 @@ The connected GitHub integration does not expose `workflow_dispatch`; no correct
 **Closure boundary:** this closes only the LOG-870 C1 implementation plus its exact-schedule regression and the E0 catalog evidence task. It does not close WP-02, the global Store/Product writer inventory, C2/C3/C4/O1, Recovery/Courier A0-I, Handoff, deterministic Mission Shipment lock ordering, or OP-18. Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO** outside the approved C1 slice.
 
 **Next bounded stage:** conduct a read-only architect reconciliation of C2/C3/C4/O1: identify each candidate's exact source writer/call-site, relevant PostgreSQL FK/unique-index/join-induced lock edges, whether existing evidence already resolves it, and the minimum evidence needed. Do not run probes, tests, SQL, migrations, or CI in that audit. Present a separate owner authorization request before any execution.
+
+
+## LOG-871 — گام بعدی پس از تطبیق C2/C3/C4/O1
+
+- [x] بازبینی read-only source/call-siteهای Checkout، StoreAdmin deletion، UserAdmin deletion، membership services و Store edit-request review روی HEAD `b6e8b4312e01eb409c295f2c9f80cce219ed5b34`.
+- [x] تفکیک C2/O1 به evidence-first و C3/C4 به candidateهای دو‌تراکنشی با preconditionهای صریح.
+- [ ] تکمیل current-schema FK + RI-trigger catalog فقط پس از مجوز صریح مالک.
+- [ ] اجرای C3/C4 فقط پس از مجوز جداگانه و با fixtureهای محدود LOG-865.
+- [ ] ثبت SQL/EXPLAIN/lock-order برای O1 و deferred-check ordering برای C2، فقط با مجوز.
+- [ ] تکمیل inventory مسیرهای indirect شامل signals، management commands و integrations؛ تا آن زمان WP-02 و global writer inventory بسته نیستند.
+
+**هیچ تست، SQL، Django command یا CI در LOG-871 اجرا نشد.** Physical Design Freeze = **NO**؛ Global Implementation Authorization = **NO-GO** خارج از برش محدود C1.
