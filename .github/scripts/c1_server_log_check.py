@@ -29,7 +29,8 @@ def main(evidence_path, log_path, out_path):
     with open(evidence_path, encoding="utf-8") as source:
         evidence = json.load(source)
     with open(log_path, errors="replace", encoding="utf-8") as source:
-        records = parse_blocks(source.read().splitlines())
+        raw_log = source.read()
+    records = parse_blocks(raw_log.splitlines())
 
     test_class = evidence.get("test_classification", {})
     acceptance = test_class.get("acceptance", {})
@@ -54,7 +55,8 @@ def main(evidence_path, log_path, out_path):
             and not any(state in FORBIDDEN_SQLSTATES for state in sqlstates.values()),
         "business_invariants_passed": acceptance.get("vendor_and_store_membership_invariants") is True,
         "no_threads_left_running": not evidence.get("threads_still_running"),
-        "no_postgres_deadlock_record": not deadlocks and not server_cycle_details,
+        "no_postgres_deadlock_record": not deadlocks and not server_cycle_details
+            and "deadlock detected" not in raw_log.lower(),
     }
     passed = all(required_checks.values())
     if passed:
@@ -74,6 +76,7 @@ def main(evidence_path, log_path, out_path):
         "acceptance_checks": required_checks,
         "deadlock_records": deadlocks,
         "server_deadlock_details": server_cycle_details,
+        "raw_log_deadlock_marker_found": "deadlock detected" in raw_log.lower(),
         "final_classification": classification,
         "final_reason": reason,
         "scope": "the exact LOG-867 two-connection registration-versus-transfer schedule only",
