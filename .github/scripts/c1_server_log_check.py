@@ -1,22 +1,19 @@
-"""LOG-867: classify the C1 run from the test evidence and the PostgreSQL server log.
+"""LOG-870: classify the focused positive C1 remediation regression.
 
-A deadlock is classified as proven only when ALL hold:
-  * the test saw SQLSTATE 40P01 in exactly one of R/T, both wait edges sampled;
-  * the server log has a "deadlock detected" DETAIL whose processes are exactly the
-    two recorded backends, each blocked by the other, with a statement for each.
-Anything else keeps the test's own classification, or INCONCLUSIVE.
+The test must prove the approved target-User FOR NO KEY UPDATE SQL, both
+transaction commits, absence of forbidden SQLSTATEs, and final business
+invariants. Any PostgreSQL deadlock record or incomplete evidence fails closed.
 Usage: c1_server_log_check.py EVIDENCE_JSON SERVER_LOG OUTPUT_JSON
 """
 import json
 import re
 import sys
 
-PROVEN = "RUNTIME_DEADLOCK_PROVEN"
 LINE = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+ \S+ \[(\d+)\] (\w+):\s*(.*)$")
+FORBIDDEN_SQLSTATES = {"40P01", "55P03", "57014"}
 
 
 def parse_blocks(lines):
-    """Yield (pid, severity, text) for each log record, with continuation lines joined."""
     records, current = [], None
     for raw in lines:
         match = LINE.match(raw)
@@ -29,64 +26,63 @@ def parse_blocks(lines):
 
 
 def main(evidence_path, log_path, out_path):
-    evidence = json.load(open(evidence_path))
-    log_lines = open(log_path, errors="replace").read().splitlines()
-    records = parse_blocks(log_lines)
-    r_pid, t_pid = evidence.get("r_pid"), evidence.get("t_pid")
+    with open(evidence_path, encoding="utf-8") as source:
+        evidence = json.load(source)
+    with open(log_path, errors="replace", encoding="utf-8") as source:
+        records = parse_blocks(source.read().splitlines())
+
     test_class = evidence.get("test_classification", {})
+    acceptance = test_class.get("acceptance", {})
+    sqlstates = test_class.get("sqlstates") or {}
+    deadlocks = [
+        {"pid": pid, "text": text}
+        for pid, severity, text in records
+        if severity == "ERROR" and text.startswith("deadlock detected")
+    ]
+    server_cycle_details = [
+        {"pid": pid, "text": text}
+        for pid, severity, text in records
+        if severity == "DETAIL" and text.startswith("Process ") and "blocked by" in text
+    ]
+    no_key_sql = acceptance.get("target_user_for_no_key_update_sql") or []
+    required_checks = {
+        "test_passed": test_class.get("outcome") == "C1_REMEDIATION_PASSED",
+        "for_no_key_update_sql_observed": bool(no_key_sql)
+            and all("FOR NO KEY UPDATE" in statement.upper() for statement in no_key_sql),
+        "both_transactions_committed": acceptance.get("both_transactions_committed") is True,
+        "forbidden_sqlstates_absent": acceptance.get("forbidden_sqlstates_absent") is True
+            and not any(state in FORBIDDEN_SQLSTATES for state in sqlstates.values()),
+        "business_invariants_passed": acceptance.get("vendor_and_store_membership_invariants") is True,
+        "no_threads_left_running": not evidence.get("threads_still_running"),
+        "no_postgres_deadlock_record": not deadlocks and not server_cycle_details,
+    }
+    passed = all(required_checks.values())
+    if passed:
+        classification = "C1_REMEDIATION_PASSED"
+        reason = "positive test assertions passed; target lock SQL is FOR NO KEY UPDATE; no forbidden SQLSTATE or server deadlock record"
+    elif test_class.get("outcome") == "C1_REMEDIATION_FAILED" or deadlocks or server_cycle_details:
+        classification = "C1_REMEDIATION_FAILED"
+        reason = "one or more positive acceptance checks failed"
+    else:
+        classification = "INCONCLUSIVE"
+        reason = "required positive evidence is missing or incomplete"
+
     result = {
         "test_outcome": test_class.get("outcome"),
         "test_reason": test_class.get("reason"),
-        "sqlstates": test_class.get("sqlstates"),
-        "r_pid": r_pid, "t_pid": t_pid,
-        "deadlock_records": [], "lock_wait_records": [],
+        "sqlstates": sqlstates,
+        "acceptance_checks": required_checks,
+        "deadlock_records": deadlocks,
+        "server_deadlock_details": server_cycle_details,
+        "final_classification": classification,
+        "final_reason": reason,
+        "scope": "the exact LOG-867 two-connection registration-versus-transfer schedule only",
     }
-
-    for pid, severity, text in records:
-        if severity == "ERROR" and text.startswith("deadlock detected"):
-            result["deadlock_records"].append({"reporting_pid": pid, "text": text})
-        if severity == "LOG" and ("still waiting for" in text or "acquired" in text) \
-                and pid in (r_pid, t_pid):
-            result["lock_wait_records"].append({"pid": pid, "text": text})
-    # The DETAIL line is a separate log record following the ERROR record.
-    details = []
-    for index, (pid, severity, text) in enumerate(records):
-        if severity == "DETAIL" and text.startswith("Process ") and "blocked by" in text:
-            details.append({"pid": pid, "text": text})
-    result["deadlock_details"] = details
-
-    cycle_ok = False
-    for detail in details:
-        waits = {}
-        for match in re.finditer(
-                r"Process (\d+) waits for [^;\n]*?; blocked by process(?:es)? ([\d, ]+?)\.", detail["text"]):
-            waits[int(match.group(1))] = {int(p) for p in re.findall(r"\d+", match.group(2))}
-        statements = {int(m.group(1)): m.group(2).strip()
-                      for m in re.finditer(r"^Process (\d+): (.+)$", detail["text"], re.M)}
-        detail["parsed_waits"] = {str(k): sorted(v) for k, v in waits.items()}
-        detail["parsed_statements"] = {str(k): v[:300] for k, v in statements.items()}
-        if (r_pid and t_pid and set(waits) == {r_pid, t_pid}
-                and waits.get(r_pid) == {t_pid} and waits.get(t_pid) == {r_pid}
-                and set(statements) >= {r_pid, t_pid}):
-            cycle_ok = True
-            detail["matches_recorded_backends"] = True
-    result["server_log_two_process_cycle"] = cycle_ok
-
-    outcome = test_class.get("outcome") or "INCONCLUSIVE"
-    if outcome == "DEADLOCK_SQLSTATE_OBSERVED_PENDING_SERVER_LOG":
-        outcome = PROVEN if cycle_ok else "INCONCLUSIVE"
-        result["final_reason"] = (
-            "40P01 plus server-log DETAIL naming both recorded backends" if cycle_ok
-            else "40P01 seen but the server log has no matching two-backend DETAIL")
-    elif cycle_ok:
-        outcome = "INCONCLUSIVE"
-        result["final_reason"] = "server log shows a two-backend cycle that the test did not classify"
-    else:
-        result["final_reason"] = test_class.get("reason")
-    result["final_classification"] = outcome
-    result["scope"] = "this exact schedule only; says nothing about other schedules"
-    json.dump(result, open(out_path, "w"), indent=2, ensure_ascii=False)
+    with open(out_path, "w", encoding="utf-8") as target:
+        json.dump(result, target, indent=2, ensure_ascii=False)
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if not passed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
