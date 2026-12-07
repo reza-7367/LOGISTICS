@@ -1859,3 +1859,15 @@ No application code, ORM, model, migration or schema changed; E0 and E1 untouche
 **Static evidence examined (and only this):** Python `py_compile` of the harness, `bash -n` of the run script, and a jq evaluation of the summary logic on synthetic JSON — the positive case passes (20 checks), and cases with `server_xact_status = committed` or `r_commit_attempted = true` fail as intended. The harness code paths were read line by line against Django's `atomic()` exit semantics and psycopg 3 transaction-status API. **No SQL, Django command, test, harness run, workflow dispatch or workflow run occurred; nothing was executed against PostgreSQL.** The corrected harness has never run against Django/PostgreSQL.
 
 **Status: P1/P2 CORRECTIONS IMPLEMENTED ON BRANCH / PR #8 OPEN / NOT MERGED / NOT DISPATCHED / RE-REVIEW REQUIRED.** Merge authorization: NOT GRANTED. Dispatch authorization: NOT GRANTED. O1/A5 remains OPEN. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+
+## LOG-874 — PR #8 re-review of rollback evidence and cleanup gates (2026-12-07)
+
+Static re-review was performed against branch head `ab64e984d42d1254e9befd33c7b552b3469d390b`. The earlier P1 rollback-evidence finding and both P2 findings (query-start wait and transaction-isolation evidence) are addressed in the current harness and final summary.
+
+Two new P2 findings remain:
+
+1. The harness can spend up to approximately 20 seconds in its two sequential R-thread joins, but the shell's `timeout --kill-after=10` can SIGKILL the process after only 10 seconds of teardown. This can pre-empt termination fallback and evidence recording. It fails closed but does not meet the claimed graceful-cleanup bound. Align the grace period with the maximum internal teardown duration plus margin, or reduce the internal waits and document the bound.
+2. The shell records `template_dropped=true|false`, but final jq acceptance does not require `template_dropped=true`. Add that as a required summary check so cleanup failure cannot coexist with `overall_passed=true`.
+
+**Disposition: NOT READY FOR MERGE APPROVAL** until these two narrow corrections are made and reviewed. Review was static only: no SQL, Django command, test, harness or workflow execution occurred. PR #8 remains open and unmerged; no dispatch or merge is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside previously approved narrow slices.
