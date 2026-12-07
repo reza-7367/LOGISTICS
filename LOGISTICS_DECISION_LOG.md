@@ -3193,3 +3193,7 @@ Reviewed against the GitHub branch head `2072e3a41424e3072dbfcfff975bf060d104218
 No other new finding was identified in the reviewed run-script changes. The harness source itself remains unchanged from the prior reviewed version. Review was static only; no SQL, Django command, test, harness, workflow dispatch or workflow run was executed.
 
 **Disposition: PR #8 NOT READY FOR MERGE APPROVAL.** P2-B is addressed; P2-A remains OPEN. No application code, ORM, model, migration, schema, E0 or E1 change is requested. No merge, dispatch or execution is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**.
+
+## LOG-874 — third-review teardown-budget correction implemented (2026-12-07; no lock-design decision)
+
+Cloud implemented the P2-A correction on PR #8 (`aa29b0e`): kill-after derived from the full teardown budget (50 s + 15 s margin = 65 s) and every non-clean or incomplete harness path forced to INCONCLUSIVE with a mandatory completion check. No architectural or lock-design decision changed; PR #8 remains open and unmerged pending static re-review and separate owner authorization.
