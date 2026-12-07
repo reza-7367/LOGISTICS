@@ -33,6 +33,7 @@ DATABASES = {
 OBSERVE_DEADLINE_S = 10.0
 POLL_INTERVAL_S = 0.1
 R_RELEASE_WAIT_S = 10.0
+EXPECTED_ISOLATION = "read committed"
 LABEL_PLAN = "plan evidence only; EXPLAIN does not establish row-lock acquisition order"
 
 
@@ -100,6 +101,7 @@ def main():
     state = {
         "classification": "INCONCLUSIVE",
         "reasons": [],
+        "pre_cleanup_classification": None,
         "probe": {"outcome": None, "sqlstate": None, "savepoint_recovered": None},
     }
     cleanup = {
@@ -107,6 +109,8 @@ def main():
         "r_rolled_back": False,
         "r_commit_attempted": False,
         "r_terminated_by_h": False,
+        "h_rollback_evidence": {},
+        "r_rollback_evidence": {},
         "notes": [],
     }
     ctx = {}
@@ -122,6 +126,10 @@ def main():
         "error": None,
         "statements": [],
         "settings": {},
+        "xid": None,
+        "commit_attempted": False,
+        "atomic_exited_normally": False,
+        "rollback_state": None,
     }
     try:
         run(schedule, rec, state, ctx, h, r_state, cleanup)
@@ -133,9 +141,21 @@ def main():
         rec.event("unexpected_error", error=f"{type(exc).__name__}: {exc}")
     finally:
         teardown(rec, h, r_state, cleanup)
+        rec.check("H rollback confirmed (rollback returned and the transaction is idle)",
+                  cleanup["h_rolled_back"], cleanup["h_rollback_evidence"])
+        rec.check("R rollback confirmed (atomic block exited, connection idle, server reports "
+                  "the transaction aborted, no commit attempted)",
+                  cleanup["r_rolled_back"], cleanup["r_rollback_evidence"])
+        if state["classification"] in ("OBSERVED", "NOT_OBSERVED") and not (
+                cleanup["h_rolled_back"] and cleanup["r_rolled_back"]):
+            state["pre_cleanup_classification"] = state["classification"]
+            state["classification"] = "INCONCLUSIVE"
+            state["reasons"].append("rollback of H and/or R could not be proven; "
+                                    "the observation-time result is withheld")
         result = {
             "schedule": schedule,
             "classification": state["classification"],
+            "pre_cleanup_classification": state["pre_cleanup_classification"],
             "reasons": state["reasons"],
             "lock_target": ctx.get("lock_target"),
             "probe_target": ctx.get("probe_target"),
@@ -143,6 +163,14 @@ def main():
             "h_pid": ctx.get("h_pid"),
             "r_pid": r_state["pid"],
             "h_xid": ctx.get("h_xid"),
+            "h_session": ctx.get("h_session"),
+            "r_session": {
+                "pid": r_state["pid"],
+                "expected_isolation": EXPECTED_ISOLATION,
+                "isolation": r_state["settings"].get("isolation"),
+                "settings": r_state["settings"],
+                "xid": r_state["xid"],
+            },
             "probe": state["probe"],
             "checks": rec.checks,
             "r_outcome_after_release": {
@@ -388,6 +416,12 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
             columns = [column.name for column in cur.description]
             return [dict(zip(columns, row)) for row in cur.fetchall()]
 
+    h_settings = q("SELECT current_setting('transaction_isolation') AS isolation, "
+                   "current_setting('application_name') AS application_name, "
+                   "current_setting('statement_timeout') AS statement_timeout, "
+                   "current_setting('idle_in_transaction_session_timeout') AS idle_timeout")[0]
+    ctx["h_session"] = h_settings
+    rec.require("H isolation is read committed", h_settings["isolation"] == EXPECTED_ISOLATION, h_settings)
     other = q("SELECT pid FROM pg_stat_activity WHERE datname = current_database() "
               "AND pid <> %s AND backend_type = 'client backend'", [h_pid])
     rec.require("no other client backend before H locks", not other, other)
@@ -403,10 +437,24 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
         r_state["statements"].append({"sql": sql, "params_count": len(params or []), "many": bool(many)})
         return execute(sql, params, many, context)
 
+    def describe_connection(rconn):
+        raw = rconn.connection
+        if raw is None or raw.closed:
+            return {"connection_open": False, "in_atomic_block": rconn.in_atomic_block,
+                    "pq_transaction_status": None, "autocommit": None}
+        return {"connection_open": True, "in_atomic_block": rconn.in_atomic_block,
+                "pq_transaction_status": raw.info.transaction_status.name,
+                "autocommit": raw.autocommit}
+
     def r_worker():
         from django.db import connection as rconn
         from django.db import transaction as rtx
 
+        def forbid_commit():
+            r_state["commit_attempted"] = True
+            raise RuntimeError("A5 harness: R must never commit")
+
+        rconn.commit = forbid_commit  # mechanical no-commit guarantee for this connection
         try:
             with rtx.atomic():
                 with rconn.cursor() as cur:
@@ -416,20 +464,32 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
                     cur.execute("SET LOCAL idle_in_transaction_session_timeout = '60s'")
                     cur.execute("SELECT pg_backend_pid()")
                     r_state["pid"] = cur.fetchone()[0]
-                    cur.execute("SHOW transaction_isolation")
-                    r_state["settings"]["isolation"] = cur.fetchone()[0]
+                    for name in ("transaction_isolation", "application_name",
+                                 "statement_timeout", "lock_timeout"):
+                        cur.execute(f"SELECT current_setting('{name}')")
+                        r_state["settings"][name.replace("transaction_", "")] = cur.fetchone()[0]
                 r_state["pid_event"].set()
                 with rconn.execute_wrapper(recorder):
                     r_state["query_started"].set()
                     obj = (StoreEditRequest.objects.select_for_update()
                            .select_related("store", "submitted_by").get(pk=ids["request_r"]))
                 r_state["returned_pk"] = obj.pk
+                with rconn.cursor() as cur:
+                    cur.execute("SELECT pg_current_xact_id_if_assigned()::text")
+                    row = cur.fetchone()
+                    r_state["xid"] = row[0] if row else None
                 r_state["returned"].set()
                 r_state["release"].wait(timeout=60)
-                rtx.set_rollback(True)  # R never commits
+                rtx.set_rollback(True)  # R never commits; atomic() exit performs the rollback
+            r_state["atomic_exited_normally"] = True
         except BaseException as exc:
             r_state["error"] = f"{type(exc).__name__}: {exc}"
         finally:
+            try:
+                # Taken after atomic() has exited on every path, before the connection is closed.
+                r_state["rollback_state"] = describe_connection(rconn)
+            except Exception as exc:
+                r_state["rollback_state"] = {"error": f"{type(exc).__name__}: {exc}"}
             try:
                 rconn.close()
             finally:
@@ -443,8 +503,12 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
                 and r_state["pid"] is not None, r_state["error"])
     r_pid = r_state["pid"]
     rec.event("r_connected", r_pid=r_pid)
-    r_state["query_started"].wait(timeout=OBSERVE_DEADLINE_S)
+    started = r_state["query_started"].wait(timeout=OBSERVE_DEADLINE_S)
+    rec.require("R signalled that its locking query started within the deadline",
+                started, {"error": r_state["error"], "deadline_s": OBSERVE_DEADLINE_S})
     rec.event("r_query_started")
+    rec.require("R isolation is read committed (read from R's own session)",
+                r_state["settings"].get("isolation") == EXPECTED_ISOLATION, r_state["settings"])
 
     # ---- H confirms the blocker relationship: pg_blocking_pids(R) == [H]. ----
     deadline = time.monotonic() + OBSERVE_DEADLINE_S
@@ -562,20 +626,37 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
 
 
 def teardown(rec, h, r_state, cleanup):
-    """Guaranteed rollback and bounded cleanup; every outcome is recorded."""
+    """Guaranteed rollback and bounded cleanup; every outcome is recorded conservatively.
+
+    A rollback flag is true only when it is evidenced: H's transaction is idle after
+    rollback; R's atomic() block exited, R's connection was idle (not in an atomic block)
+    afterwards, no commit was attempted and the server reports R's transaction as aborted.
+    Termination, timeout and exception paths leave the flag false unless the same
+    evidence exists.
+    """
     conn = h.get("conn")
+    # 1. Roll back H (releases the deliberately held row lock).
     try:
-        if conn is not None and not conn.closed:
-            try:
-                conn.rollback()
-                cleanup["h_rolled_back"] = True
-                rec.event("h_rolled_back")
-            except Exception as exc:
-                cleanup["notes"].append(f"H rollback failed: {exc}")
+        if conn is None:
+            cleanup["h_rolled_back"] = True  # H never opened: nothing was held
+            cleanup["h_rollback_evidence"] = {"h_never_opened": True}
+        elif conn.closed:
+            cleanup["h_rolled_back"] = False
+            cleanup["h_rollback_evidence"] = {"rollback_called": False,
+                                              "note": "H connection was already closed"}
         else:
-            cleanup["h_rolled_back"] = conn is None  # nothing was opened
+            conn.rollback()
+            status = conn.info.transaction_status.name
+            cleanup["h_rollback_evidence"] = {"rollback_called": True, "pq_transaction_status": status}
+            cleanup["h_rolled_back"] = status == "IDLE"
+            rec.event("h_rolled_back", pq_transaction_status=status)
+    except Exception as exc:
+        cleanup["h_rolled_back"] = False
+        cleanup["notes"].append(f"H rollback failed: {exc}")
     finally:
         r_state["release"].set()
+
+    # 2. Let R finish; terminate it from H only if it does not exit in time.
     thread = r_state.get("thread")
     if thread is not None:
         thread.join(timeout=R_RELEASE_WAIT_S)
@@ -589,15 +670,50 @@ def teardown(rec, h, r_state, cleanup):
                 thread.join(timeout=R_RELEASE_WAIT_S)
             except Exception as exc:
                 cleanup["notes"].append(f"terminate fallback failed: {exc}")
-        cleanup["r_rolled_back"] = (not thread.is_alive()) and cleanup["r_commit_attempted"] is False
-    else:
+
+    # 3. Evidence of R's rollback.
+    cleanup["r_commit_attempted"] = bool(r_state["commit_attempted"])
+    if thread is None:
         cleanup["r_rolled_back"] = True  # R never started
+        cleanup["r_rollback_evidence"] = {"r_never_started": True}
+    else:
+        server_status = None
+        if r_state["xid"] and conn is not None and not conn.closed:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT pg_xact_status(CAST(%s AS text)::xid8)", [r_state["xid"]])
+                    server_status = cur.fetchone()[0]
+                conn.rollback()
+            except Exception as exc:
+                cleanup["notes"].append(f"pg_xact_status check failed: {exc}")
+        state = r_state["rollback_state"] or {}
+        finished = not thread.is_alive()
+        cleanup["r_rollback_evidence"] = {
+            "thread_finished": finished,
+            "commit_attempted": cleanup["r_commit_attempted"],
+            "atomic_exited_normally": r_state["atomic_exited_normally"],
+            "connection_state_after_atomic": state,
+            "r_xid": r_state["xid"],
+            "server_xact_status": server_status,
+            "r_error": r_state["error"],
+            "terminated_by_h": cleanup["r_terminated_by_h"],
+        }
+        cleanup["r_rolled_back"] = bool(
+            finished
+            and not cleanup["r_commit_attempted"]
+            and state.get("connection_open") is True
+            and state.get("in_atomic_block") is False
+            and state.get("pq_transaction_status") == "IDLE"
+            and server_status == "aborted"
+        )
+
     if conn is not None and not conn.closed:
         try:
             conn.close()
         except Exception as exc:
             cleanup["notes"].append(f"H close failed: {exc}")
-    rec.event("teardown_done", **{k: v for k, v in cleanup.items() if k != "notes"})
+    rec.event("teardown_done", h_rolled_back=cleanup["h_rolled_back"],
+              r_rolled_back=cleanup["r_rolled_back"])
 
 
 if __name__ == "__main__":

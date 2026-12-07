@@ -132,9 +132,17 @@ finalize() {
       {name: "\($n): NOWAIT probe clean (acquired or 55P03) with savepoint recovery",
        passed: ((($r.probe.outcome == "acquired") or ($r.probe.outcome == "lock_not_available" and $r.probe.sqlstate == "55P03"))
                 and $r.probe.savepoint_recovered == true)},
-      {name: "\($n): harness exit 0, H and R rolled back, no residual backend, database dropped",
-       passed: ($c.harness_exit_code == 0 and $c.h_rolled_back == true and $c.r_rolled_back == true
-                and $c.residual_backends_before_drop == 0 and $c.database_dropped == true)},
+      {name: "\($n): harness exit 0, no residual backend, database dropped",
+       passed: ($c.harness_exit_code == 0 and $c.residual_backends_before_drop == 0
+                and $c.database_dropped == true)},
+      {name: "\($n): H rollback evidenced (idle after rollback); R rollback evidenced (atomic exited, connection idle, server reports aborted) and R never attempted a commit",
+       passed: ($c.h_rolled_back == true and $c.h_rollback_evidence.pq_transaction_status == "IDLE"
+                and $c.r_rolled_back == true and $c.r_commit_attempted == false
+                and $c.r_rollback_evidence.server_xact_status == "aborted"
+                and $c.r_rollback_evidence.connection_state_after_atomic.pq_transaction_status == "IDLE"
+                and $c.r_rollback_evidence.connection_state_after_atomic.in_atomic_block == false)},
+      {name: "\($n): H and R sessions both ran at read committed (R read from its own session)",
+       passed: ($r.r_session.isolation == "read committed" and $r.h_session.isolation == "read committed")},
       {name: "\($n): no SQLSTATE 40P01 recorded",
        passed: (([$r.probe.sqlstate, $r.r_outcome_after_release.error] | tostring | test("40P01")) | not)}
     ];
