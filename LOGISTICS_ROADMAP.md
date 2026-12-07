@@ -3,7 +3,7 @@
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
 
 **مخزن:** reza-7367/LOGISTICS — شاخه مرجع main (reza-bagheri66/LOGISTICS فقط سابقه تاریخی است)  
-**آخرین checkpoint مستنداتی و مهندسی:** LOG-871 (2026-12-06) — ممیزی read-only مسیرهای C2/C3/C4/O1 روی `main` انجام شد. C2 و O1 evidence-first؛ C3 و C4 نامزد آزمون دو‌تراکنشی با پیش‌شرط‌های محدود. اصلاح C1 فرضیهٔ قدیمی C2 را برای `transfer_store_ownership` خنثی می‌کند؛ مسیرهای `add_store_member` و `reactivate_store_member` هنوز User را با `FOR UPDATE` قفل می‌کنند و نیازمند بررسی deferred-FK هستند. هیچ‌یک runtime-qualified نیستند. شواهد C1 و E0 از LOG-870 فقط در محدوده دقیق خود معتبرند. Global Store/Product writer inventory ناقص؛ Physical Design Freeze = **NO**؛ Global Implementation Authorization = **NO-GO** خارج از برش مجاز C1.
+**آخرین checkpoint مستنداتی و مهندسی:** LOG-873 (2026-12-07) — E1 یک بار روی `main` اجرا شد (run `47700284161`) و Artifact `16008453643` مستقل دانلود و بررسی شد؛ SHA-256 فایل ZIP با GitHub API برابر است و هر ۱۲ checksum داخلی پاس شده‌اند. پنج FK/RI-trigger و O1 SQL/EXPLAIN فقط در محدوده تعریف‌شده qualification شده‌اند. O1 query با `FOR UPDATE` بدون `OF` سه relation را در lock scope دارد، اما acquisition order اثبات نشده است. C2/C3/C4/O1 باز هستند؛ Physical Design Freeze = **NO**؛ Global Implementation Authorization = **NO-GO** خارج از برش‌های محدود مجاز.
 **checkpoint قبلی (پیش از اجرای runها):** LOG-870 (2026-12-06) — PR #5 با مجوز مالک و Merge Commit `392ca9679dadb7e3886d7124aa1c830dcb6037e5` در `main` ادغام شد. C1 تغییر محدود `select_for_update(no_key=True)` و آماده‌سازی regression مثبت؛ E0 capture محدود و guard مربوطه وارد main شده‌اند.  
 **آخرین checkpoint مهندسی:** LOG-867 (2026-12-06). Deadlock زمان اجرا فقط برای schedule دقیق آزموده‌شده اثبات شد: Workflow run `47629454612`، Job `146018383186`، Artifact `15979535392`، SQLSTATE `40P01` و لاگ انتظار متقابل دو backend.  
 **وضعیت اصلاح C1:** تغییر محدود `select_for_update(no_key=True)` در `stores.services.transfer_store_ownership` merge شده و regression مثبت برای schedule دقیق C1 موفق است (run `47668831836`). E0 اصلاح‌شده نیز با run `47670969718` موفق و Artifact آن مستقل بررسی شده است. زیرمرحلهٔ محدود LOG-870 بسته است؛ این شواهد به سناریوهای دیگر تعمیم داده نمی‌شوند.  
@@ -1975,3 +1975,15 @@ For all five: `condeferrable`, `condeferred`, `convalidated`, `conenforced` = tr
 
 1. Architect review of the E1 evidence and decision on A4 (C2), A5 (O1), S.2 (C3) and S.3 (C4) runtime protocols.
 2. Optional: owner downloads the artifact to complete the file-level SHA-256 comparison.
+
+
+## LOG-874 — پیشنهاد گام بعد پس از E1 (2026-12-07؛ هنوز مجوز اجرا صادر نشده)
+
+**پیشنهاد معماری:** ابتدا O1/A5 را به‌صورت یک مشاهدهٔ محدود lock-footprint روی دیتابیس disposable بررسی کنیم. Artifact واقعی نشان می‌دهد SQL مربوط به `review_store_edit_request` سه جدول `stores_storeeditrequest`، `stores_store` و `accounts_user` را join می‌کند و `FOR UPDATE` فاقد `OF` است؛ بنابراین هر سه رابطه در lock scope هستند. بااین‌حال SQL و EXPLAIN ترتیب اخذ row lock را ثابت نمی‌کنند. A5 باید با دو اتصال مستقل و probeهای کنترل‌شده مشخص کند آیا review درحالی‌که منتظر Store است، قبلاً User ارسال‌کننده را قفل کرده است یا نه. تا پیش از این مشاهده، تغییر به `of=(\"self\",)` یا تغییر ترتیب قفل توصیه/اجرا نمی‌شود.
+
+**ترتیب پیشنهادی پس از O1/A5:**
+1. C3/S.2 — آزمون دو‌تراکنشی StoreAdmin deletion در برابر membership service؛ با تأکید بر اینکه FK دیتابیس NO ACTION است و حذف CASCADE توسط Django Collector انجام می‌شود.
+2. C4/S.3 — آزمون UserAdmin deletion در برابر ownership transfer، فقط با fixture محدود Vendor بدون Store/Membership و بدون PROTECT dependant.
+3. C2/A4 — مشاهدهٔ deferred FK/User-lock در Checkout در برابر membership service، فقط پس از تکمیل پروتکل مستقل.
+
+این ترتیب یک پیشنهاد برای طراحی مرحله است، نه مجوز اجرا. A5، S.2، S.3 و A4 هرکدام به تأیید صریح جداگانه نیاز دارند. هیچ Full Suite یا Workflow اضافی مجاز نیست. جزئیات E1 و محدودیت‌ها: [LOG-873 execution record](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) §§5–6.
