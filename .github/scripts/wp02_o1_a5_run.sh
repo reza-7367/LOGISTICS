@@ -57,6 +57,14 @@ provision() {
   echo "log_lock_waits=on" >> "$OUT/run-context.txt"
 }
 
+# Integer value of a `NAME = number` constant in the harness (fails closed if absent).
+harness_const() {
+  local v
+  v="$(sed -n "s/^$1 = \\([0-9][0-9]*\\)\\(\\.[0-9]*\\)\\{0,1\\}\$/\\1/p" .github/scripts/wp02_o1_a5_harness.py)"
+  [[ "$v" =~ ^[0-9]+$ ]] || { echo "::error::cannot read $1 from harness" >&2; exit 1; }
+  echo "$v"
+}
+
 schedule() {
   local s="${1:?schedule a|b}" upper
   [[ "$s" == "a" || "$s" == "b" ]] || { echo "::error::schedule must be a or b"; exit 2; }
@@ -67,24 +75,30 @@ schedule() {
   admin "CREATE DATABASE $db TEMPLATE $TEMPLATE" > /dev/null
   local rc=0
   # One bounded process per schedule. INT lets the harness run its cleanup first.
-  # The in-harness teardown can take up to two sequential thread joins of
-  # R_RELEASE_WAIT_S each (release wait, then wait after terminating R from H), plus
-  # a few short statements. --kill-after must exceed that budget or SIGKILL could
-  # cut cleanup short. Budget is read from the harness so the two cannot drift.
-  local release_wait teardown_budget kill_after
-  release_wait="$(sed -n 's/^R_RELEASE_WAIT_S = \([0-9][0-9]*\)\(\.[0-9]*\)\{0,1\}$/\1/p' .github/scripts/wp02_o1_a5_harness.py)"
-  [[ "$release_wait" =~ ^[0-9]+$ ]] || { echo "::error::cannot read R_RELEASE_WAIT_S from harness"; exit 1; }
-  teardown_budget=$((2 * release_wait))
-  kill_after=$((teardown_budget + 10))
-  (( kill_after >= 30 )) || kill_after=30
-  echo "harness_timeouts: run=90s teardown_budget=${teardown_budget}s kill_after=${kill_after}s"
+  # kill-after must exceed the whole in-harness teardown, so SIGKILL cannot cut cleanup
+  # short. Every term is read from the harness constants (no independent magic number):
+  #   budget = TEARDOWN_JOINS x R_RELEASE_WAIT_S                    (two thread joins)
+  #          + TEARDOWN_H_ROUNDTRIPS x H_STATEMENT_TIMEOUT_S        (H rollback, terminate,
+  #            rollback, pg_xact_status, rollback, close; each capped by H's statement_timeout)
+  # plus a safety margin for local file writes and scheduling.
+  local release_wait stmt_timeout joins roundtrips teardown_budget kill_after
+  local margin=15
+  release_wait="$(harness_const R_RELEASE_WAIT_S)"
+  stmt_timeout="$(harness_const H_STATEMENT_TIMEOUT_S)"
+  joins="$(harness_const TEARDOWN_JOINS)"
+  roundtrips="$(harness_const TEARDOWN_H_ROUNDTRIPS)"
+  teardown_budget=$(( joins * release_wait + roundtrips * stmt_timeout ))
+  kill_after=$(( teardown_budget + margin ))
+  echo "harness_timeouts: run=90s joins=${joins}x${release_wait}s round_trips=${roundtrips}x${stmt_timeout}s teardown_budget=${teardown_budget}s margin=${margin}s kill_after=${kill_after}s"
   DB_NAME="$db" timeout --signal=INT --kill-after="$kill_after" 90 \
     python .github/scripts/wp02_o1_a5_harness.py --schedule "$upper" > "$prefix-harness.log" 2>&1 || rc=$?
   cat "$prefix-harness.log"
   echo "harness_exit_code=$rc"
-  # 137 = SIGKILL after --kill-after: cleanup may be incomplete, so the schedule is
-  # INCONCLUSIVE no matter what the harness wrote earlier. Force-dropping the
-  # database below never substitutes for the proof of R's rollback.
+  # Fail closed: any non-zero exit (124 = timed out and interrupted, 137 = SIGKILL after
+  # --kill-after, 1/other = crash) means cleanup or evidence writing may be incomplete, so
+  # a conclusive result written earlier is not accepted. The completion marker is written
+  # by the harness last; its absence or mismatch is treated the same way. Force-dropping the
+  # database below is containment only and never substitutes for the proof of R's rollback.
   local sigkilled=false
   [[ "$rc" == "137" ]] && sigkilled=true
   local residual dropped exists
@@ -98,14 +112,24 @@ schedule() {
   done
   [[ -s "$prefix-result.json" && "$(jq 'has("classification")' "$prefix-result.json")" == "true" ]] \
     || echo '{"classification":"MISSING","checks":[{"name":"harness produced a result","passed":false}],"probe":{}}' > "$prefix-result.json"
-  if [[ "$sigkilled" == "true" ]]; then
-    jq '. + {pre_kill_classification: (.classification // "MISSING"), classification: "INCONCLUSIVE",
-             inconclusive_reason: "harness killed by SIGKILL after the cleanup budget; rollback unproven"}' \
+  local completed=false
+  if [[ "$rc" == "0" && -s "$prefix-complete.json" ]] \
+     && jq -e --arg s "$upper" --slurpfile r "$prefix-result.json" \
+          '.complete == true and .schedule == $s and .classification == $r[0].classification' \
+          "$prefix-complete.json" > /dev/null 2>&1; then
+    completed=true
+  fi
+  if [[ "$completed" != "true" ]]; then
+    jq --argjson rc "$rc" '. + {pre_incomplete_classification: (.classification // "MISSING"),
+             classification: (if .classification == "MISSING" then "MISSING" else "INCONCLUSIVE" end),
+             inconclusive_reason: "harness did not complete cleanly (exit code \($rc) or completion marker missing); rollback and evidence unproven"}' \
       "$prefix-result.json" > "$prefix-result.tmp" && mv "$prefix-result.tmp" "$prefix-result.json"
   fi
   jq --argjson rc "$rc" --arg residual "$residual" --argjson dropped "$dropped" --arg db "$db" \
+     --argjson completed "$completed" \
     '. + {harness_exit_code: $rc, residual_backends_before_drop: ($residual | tonumber),
-          database_dropped: $dropped, database: $db, harness_sigkilled: ($rc == 137)}' "$prefix-cleanup.json" > "$prefix-cleanup.tmp"
+          database_dropped: $dropped, database: $db, harness_sigkilled: ($rc == 137),
+          harness_completed: $completed}' "$prefix-cleanup.json" > "$prefix-cleanup.tmp"
   mv "$prefix-cleanup.tmp" "$prefix-cleanup.json"
   echo "schedule $upper finished: exit=$rc residual_backends=$residual dropped=$dropped"
 }
@@ -155,6 +179,8 @@ finalize() {
       {name: "\($n): NOWAIT probe clean (acquired or 55P03) with savepoint recovery",
        passed: ((($r.probe.outcome == "acquired") or ($r.probe.outcome == "lock_not_available" and $r.probe.sqlstate == "55P03"))
                 and $r.probe.savepoint_recovered == true)},
+      {name: "\($n): harness ran to completion (exit 0 and completion marker written last, matching the result)",
+       passed: ($c.harness_completed == true and $c.harness_sigkilled == false)},
       {name: "\($n): harness exit 0, no residual backend, database dropped",
        passed: ($c.harness_exit_code == 0 and $c.residual_backends_before_drop == 0
                 and $c.database_dropped == true)},

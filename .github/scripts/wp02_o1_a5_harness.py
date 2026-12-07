@@ -33,6 +33,18 @@ DATABASES = {
 OBSERVE_DEADLINE_S = 10.0
 POLL_INTERVAL_S = 0.1
 R_RELEASE_WAIT_S = 10.0
+# Teardown time budget. The outer `timeout --kill-after` in wp02_o1_a5_run.sh is derived
+# from these constants (read with sed), so they must stay plain `NAME = number` lines.
+# Every potentially slow teardown step is capped by one of them:
+#   - thread joins (R release wait; R wait after pg_terminate_backend): TEARDOWN_JOINS x R_RELEASE_WAIT_S
+#   - server round trips on H, each capped server-side by H's statement_timeout
+#     (H_STATEMENT_TIMEOUT_S): H rollback; pg_terminate_backend; rollback after it;
+#     pg_xact_status; rollback after it; connection close  -> TEARDOWN_H_ROUNDTRIPS
+#   - local timeline/result/cleanup file writes are not network bound; they are covered by
+#     the safety margin added in the run script.
+H_STATEMENT_TIMEOUT_S = 5
+TEARDOWN_JOINS = 2
+TEARDOWN_H_ROUNDTRIPS = 6
 EXPECTED_ISOLATION = "read committed"
 LABEL_PLAN = "plan evidence only; EXPLAIN does not establish row-lock acquisition order"
 
@@ -188,6 +200,9 @@ def main():
         rec.write_json("result", result)
         rec.write_json("cleanup", cleanup)
         rec.flush_timeline()
+        # Written last: absence means the harness was cut off before finishing its evidence.
+        rec.write_json("complete", {"complete": True, "schedule": schedule,
+                                    "classification": state["classification"]})
         print(json.dumps({"schedule": schedule, "classification": state["classification"],
                           "reasons": state["reasons"]}, indent=2))
     sys.exit(0 if state["classification"] in ("OBSERVED", "NOT_OBSERVED") else 3)
@@ -400,7 +415,7 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
         host=settings["HOST"], port=settings["PORT"], dbname=expected_db,
         user=settings["USER"], password=settings["PASSWORD"], autocommit=False,
         application_name="a5-H",
-        options="-c search_path=public -c statement_timeout=5000 "
+        options=f"-c search_path=public -c statement_timeout={H_STATEMENT_TIMEOUT_S * 1000} "
                 "-c idle_in_transaction_session_timeout=60000",
     )
     h["conn"] = conn
