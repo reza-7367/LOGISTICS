@@ -67,10 +67,26 @@ schedule() {
   admin "CREATE DATABASE $db TEMPLATE $TEMPLATE" > /dev/null
   local rc=0
   # One bounded process per schedule. INT lets the harness run its cleanup first.
-  DB_NAME="$db" timeout --signal=INT --kill-after=10 90 \
+  # The in-harness teardown can take up to two sequential thread joins of
+  # R_RELEASE_WAIT_S each (release wait, then wait after terminating R from H), plus
+  # a few short statements. --kill-after must exceed that budget or SIGKILL could
+  # cut cleanup short. Budget is read from the harness so the two cannot drift.
+  local release_wait teardown_budget kill_after
+  release_wait="$(sed -n 's/^R_RELEASE_WAIT_S = \([0-9][0-9]*\)\(\.[0-9]*\)\{0,1\}$/\1/p' .github/scripts/wp02_o1_a5_harness.py)"
+  [[ "$release_wait" =~ ^[0-9]+$ ]] || { echo "::error::cannot read R_RELEASE_WAIT_S from harness"; exit 1; }
+  teardown_budget=$((2 * release_wait))
+  kill_after=$((teardown_budget + 10))
+  (( kill_after >= 30 )) || kill_after=30
+  echo "harness_timeouts: run=90s teardown_budget=${teardown_budget}s kill_after=${kill_after}s"
+  DB_NAME="$db" timeout --signal=INT --kill-after="$kill_after" 90 \
     python .github/scripts/wp02_o1_a5_harness.py --schedule "$upper" > "$prefix-harness.log" 2>&1 || rc=$?
   cat "$prefix-harness.log"
   echo "harness_exit_code=$rc"
+  # 137 = SIGKILL after --kill-after: cleanup may be incomplete, so the schedule is
+  # INCONCLUSIVE no matter what the harness wrote earlier. Force-dropping the
+  # database below never substitutes for the proof of R's rollback.
+  local sigkilled=false
+  [[ "$rc" == "137" ]] && sigkilled=true
   local residual dropped exists
   residual="$(admin "SELECT count(*) FROM pg_stat_activity WHERE datname = '$db'")"
   dropped=false
@@ -82,9 +98,14 @@ schedule() {
   done
   [[ -s "$prefix-result.json" && "$(jq 'has("classification")' "$prefix-result.json")" == "true" ]] \
     || echo '{"classification":"MISSING","checks":[{"name":"harness produced a result","passed":false}],"probe":{}}' > "$prefix-result.json"
+  if [[ "$sigkilled" == "true" ]]; then
+    jq '. + {pre_kill_classification: (.classification // "MISSING"), classification: "INCONCLUSIVE",
+             inconclusive_reason: "harness killed by SIGKILL after the cleanup budget; rollback unproven"}' \
+      "$prefix-result.json" > "$prefix-result.tmp" && mv "$prefix-result.tmp" "$prefix-result.json"
+  fi
   jq --argjson rc "$rc" --arg residual "$residual" --argjson dropped "$dropped" --arg db "$db" \
     '. + {harness_exit_code: $rc, residual_backends_before_drop: ($residual | tonumber),
-          database_dropped: $dropped, database: $db}' "$prefix-cleanup.json" > "$prefix-cleanup.tmp"
+          database_dropped: $dropped, database: $db, harness_sigkilled: ($rc == 137)}' "$prefix-cleanup.json" > "$prefix-cleanup.tmp"
   mv "$prefix-cleanup.tmp" "$prefix-cleanup.json"
   echo "schedule $upper finished: exit=$rc residual_backends=$residual dropped=$dropped"
 }
@@ -107,6 +128,8 @@ finalize() {
   for s in a b; do
     grep -q "plan evidence only" "$OUT/sched-$s-explain.txt" 2>/dev/null || explain_ok=false
   done
+  local template_dropped=false
+  grep -qx 'template_dropped=true' "$OUT/run-context.txt" && template_dropped=true
   local manifest_sha=missing
   if [[ -f "$OUT/pinned-manifest.json" ]]; then
     manifest_sha="$(sha256sum "$OUT/pinned-manifest.json" | cut -d' ' -f1)"
@@ -121,7 +144,7 @@ finalize() {
     --arg context "$(cat "$OUT/run-context.txt")" \
     --arg manifest_sha "$manifest_sha" --arg pinned "$PINNED_MANIFEST_SHA256" \
     --argjson log_ok "$log_ok" --argjson deadlock_marker "$deadlock_marker" \
-    --argjson explain_ok "$explain_ok" '
+    --argjson explain_ok "$explain_ok" --argjson template_dropped "$template_dropped" '
     def per($n; $r; $c; $o): [
       {name: "\($n): conclusive classification (OBSERVED or NOT_OBSERVED)",
        passed: ($r.classification | IN("OBSERVED", "NOT_OBSERVED"))},
@@ -156,7 +179,9 @@ finalize() {
       {name: "PostgreSQL service log captured with no deadlock marker",
        passed: ($log_ok and ($deadlock_marker | not))},
       {name: "EXPLAIN evidence present and labelled plan evidence only for both schedules",
-       passed: $explain_ok}
+       passed: $explain_ok},
+      {name: "template database dropped (run context records template_dropped=true explicitly)",
+       passed: ($template_dropped == true)}
     ] + per("Schedule A"; $ra[0]; $ca[0]; $oa[0]) + per("Schedule B"; $rb[0]; $cb[0]; $ob[0])
     | {
       work_package: "LOG-874 / O1-A5",
