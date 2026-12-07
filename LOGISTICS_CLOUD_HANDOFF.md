@@ -308,3 +308,13 @@ No application code, ORM, model, migration or schema changed; E0 and E1 untouche
 **Status: P1/P2 CORRECTIONS IMPLEMENTED ON BRANCH / PR #8 OPEN / NOT MERGED / NOT DISPATCHED / RE-REVIEW REQUIRED.** Merge authorization: NOT GRANTED. Dispatch authorization: NOT GRANTED. O1/A5 remains OPEN. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
 
 Next bounded action for Cloud: wait for re-review; do not merge, dispatch or run anything.
+
+
+## 19. LOG-874 — second static re-review findings (2026-12-07)
+
+Reviewed PR #8 at `ab64e984d42d1254e9befd33c7b552b3469d390b`. The earlier P1 rollback proof and P2 query-start/isolation findings are addressed in static review. Two P2 corrections remain:
+
+1. In `.github/scripts/wp02_o1_a5_run.sh`, `timeout --kill-after=10` is shorter than the harness's possible two sequential 10-second R-thread joins in teardown. Increase the grace period beyond the full teardown bound plus margin (or reduce and formally bound the internal waits). A forced kill must remain INCONCLUSIVE; it is not rollback evidence.
+2. In `finalize()`, require `template_dropped=true` in the jq acceptance summary. It is currently recorded in run context but not checked, allowing cleanup failure to coexist with an otherwise passing summary.
+
+Make only these bounded harness/orchestration/evidence changes on the existing PR branch and align review/status/roadmap/protocol/index documents. No SQL, Django command, test, harness run, workflow run, dispatch or merge. PR #8 remains open. O1/A5 remains OPEN; Physical Design Freeze = NO; global Implementation Authorization = NO-GO.
