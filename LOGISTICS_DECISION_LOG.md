@@ -3128,3 +3128,13 @@ The Product Owner authorized the one-time E1 run after PR #7 merge. Run `4770028
 The artifact confirms five exact, validated/enforced, DEFERRABLE INITIALLY DEFERRED FKs, each with four enabled deferred RI triggers, and the O1 generated SQL/EXPLAIN. The StoreMembership→Store FK is database NO ACTION; Django Collector implements the model-level cascade. O1's unqualified joined `FOR UPDATE` includes StoreEditRequest, Store and submitter User in the lock scope; row-lock acquisition order remains unknown. No trigger firing order, wait-for edge or deadlock is established.
 
 This addendum records verified evidence only. It does not approve any code change or A4/A5/S.2/S.3/Full Suite execution. Proposed next evidence step: separate O1/A5 lock-footprint observation, subject to explicit owner authorization. C2/C3/C4/O1 remain open; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices.
+
+## LOG-874 — O1/A5 protocol-preparation authorization (2026-12-07; no new lock-design decision)
+
+**Product Owner approval received:** prioritize O1/A5 and prepare a bounded lock-footprint observation protocol. This authorization covers source reinspection, protocol drafting and documentation updates only.
+
+The protocol is recorded in `LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md`. It specifies two reciprocal observations with exactly two PostgreSQL sessions on a pinned disposable database. Schedule A holds Store S and probes User N with `FOR UPDATE NOWAIT` while the exact joined review query is confirmed waiting on Store. Schedule B holds User N and probes Store S while that same query is confirmed waiting on User. A NOWAIT conflict is interpreted only after the blocker PID and fixture isolation are verified.
+
+**Explicit exclusions:** this is not authorization to execute either schedule, SQL, Django commands, tests or GitHub Actions; not authorization to change `review_store_edit_request` or add `of=("self",)`; and not authorization for A4, S.2, S.3 or Full Suite. Cloud must first submit its harness/command and disposable database provisioning/cleanup proposal. A separate explicit Product Owner approval is required for the exact A5 execution. No binding lock-design decision is made by this record.
+
+Gates remain: O1/A5 = **OPEN / PROTOCOL PREPARED**; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside previously approved narrow slices.
