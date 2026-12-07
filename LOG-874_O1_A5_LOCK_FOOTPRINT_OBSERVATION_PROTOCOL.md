@@ -37,7 +37,7 @@ StoreEditRequest.objects.select_for_update().select_related(
 ).get(pk=request_id)
 ```
 
-It is followed by a separate Store `select_for_update()`. The second statement is not part of this A5 observation. Do not recapture the E1 catalog, regenerate the same SQL/EXPLAIN evidence, or alter the queryset before this observation.
+It is followed by a separate Store `select_for_update()`. The second statement is not part of this A5 observation. Do not recapture the E1 catalog or present a new EXPLAIN as replacement E1 evidence. A5 must capture the actual SQL emitted by Django once per schedule as a runtime query-drift/hash guard. Capture one non-ANALYZE `EXPLAIN (VERBOSE, COSTS, SETTINGS)` per schedule fixture only as supplemental **plan evidence only**; it does not establish row-lock acquisition order. Do not use `EXPLAIN ANALYZE` or alter the queryset before this observation.
 
 ## 3. Environment and fixture requirements
 
@@ -144,3 +144,15 @@ Before execution, Cloud must return the proposed harness implementation/commands
 - Only after both observations are reviewed may a separate owner decision consider narrowing the first query's lock target (for example, `of=("self",)`). Any change requires its own implementation and focused regression authorization.
 
 **Gate remains:** O1/A5 = OPEN / PROTOCOL PREPARED; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside already approved narrow slices.
+
+
+## 10. LOG-874 proposal-review clarifications (2026-12-07)
+
+The owner-provided execution proposal and architecture review clarify two evidence requirements:
+
+1. **SQL and EXPLAIN:** capture the actual Django-emitted SQL once per schedule to verify the pinned E1 SQL hash as a runtime drift guard. This is not a rerun of the E1 evidence exercise. Capture one non-ANALYZE EXPLAIN per schedule fixture, labelled plan evidence only; do not treat it as lock-order evidence or as a replacement for E1.
+2. **pg_locks tuple rows:** a visible granted `tuple` lock row for Session R is not a mandatory acceptance condition. PostgreSQL documents that row-level lock information is stored on disk and normally does not appear in `pg_locks`; a process waiting for a row lock usually appears waiting for the holder's transaction ID. The primary schedule confirmation is `pg_blocking_pids(R_pid) = [H_pid]`, combined with the harness proof that H deliberately holds the only conflicting target-row lock in that schedule and that no third backend can contaminate the observation. Record tuple-lock rows if present, but their absence does not invalidate an otherwise confirmed schedule. See https://www.postgresql.org/docs/current/view-pg-locks.html.
+
+Other proposal boundaries are accepted for planning: `pgrowlocks` remains off; no automatic reruns; the workflow is manual-only; and branch/PR implementation, PR merge and one-time dispatch remain separate authorization gates. This addendum does not grant any of those permissions.
+
+**Current gate:** O1/A5 = OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING.
