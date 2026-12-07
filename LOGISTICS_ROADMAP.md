@@ -2053,3 +2053,10 @@ No application code, ORM, model, migration or schema changed; E0 and E1 untouche
 
 1. Architecture re-review of the corrected PR #8 diff.
 2. Explicit merge authorization (not granted); then explicit one-time dispatch authorization (not granted).
+
+
+## LOG-874 — PR #8 re-review gate: timeout and template cleanup (2026-12-07)
+
+At branch head `ab64e984d42d1254e9befd33c7b552b3469d390b`, the earlier rollback-evidence P1 and query-start/isolation P2 findings are addressed by static review. Two P2 findings remain before merge approval: (1) outer `timeout --kill-after=10` is shorter than the harness's possible two-join teardown budget (~20 seconds plus overhead), so SIGKILL can pre-empt graceful evidence capture; (2) final jq acceptance records but does not require `template_dropped=true`.
+
+**Next bounded step:** Cloud adjusts the timeout grace period to exceed the internal teardown bound with margin and adds a required template-drop acceptance check. Update the review/status/handoff/protocol/index records, then return the revised diff. No SQL, Django command, test, harness execution, workflow dispatch or merge is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
