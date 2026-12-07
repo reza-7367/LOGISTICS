@@ -185,3 +185,13 @@ Cleanup in the harness (commit `a7bf6d9…` on PR #8) follows this order and evi
 3. R's rollback counts as confirmed only if the thread finished, no commit was attempted, `atomic()` exited with Django not in an atomic block, R's PostgreSQL connection was idle (captured before closing), and the server reports R's transaction id as `aborted` (`pg_xact_status`, queried from H).
 4. Unproven H or R rollback converts a conclusive result to INCONCLUSIVE; `OBSERVED`/`NOT_OBSERVED` is kept only as `pre_cleanup_classification`. The shell then records residual backends, force-drops the schedule database and verifies it is gone.
 5. R's and H's isolation (`read committed`) and R's query-start signal are required evidence checks.
+
+
+## 14. Re-review clarification — teardown deadline and template cleanup (2026-12-07)
+
+The corrected R rollback evidence is accepted in static review, as are the mandatory query-start signal and H/R isolation checks. Two operational cleanup requirements remain before the harness can be approved:
+
+1. The outer process timeout's SIGKILL grace period must exceed the maximum internal teardown sequence (two R-thread joins, currently up to 20 seconds) plus a safety margin. If the process is forcibly killed, the schedule is INCONCLUSIVE; a later forced database drop is containment only and must not be represented as proof that R rollback was observed.
+2. The final acceptance summary must require the template database cleanup record `template_dropped=true`. Recording the value without asserting it is insufficient for cleanup acceptance.
+
+These requirements do not alter the observed query, lock hypothesis, ORM or schema. PR #8 remains unapproved for merge pending these corrections and another static review. No SQL, Django command, test or workflow execution is authorized.
