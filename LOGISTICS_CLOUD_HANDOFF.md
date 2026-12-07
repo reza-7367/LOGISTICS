@@ -222,3 +222,21 @@ For all five: `condeferrable`, `condeferred`, `convalidated`, `conenforced` = tr
 **Status: E1 EXECUTED — RUN SUCCEEDED AND ACCEPTANCE EVIDENCE VERIFIED FROM THE JOB LOG** (artifact zip not independently downloaded). This completes only the bounded FK/RI-trigger catalog and O1 SQL/EXPLAIN evidence. It does not prove or authorize C2 A4, O1 A5, C3 S.2 or C4 S.3, deferred-trigger firing order, any wait-for edge or deadlock, Physical Design Freeze or global Implementation Authorization. C2/C3/C4/O1 remain open; global Store/Product writer inventory remains incomplete; Physical Design Freeze = **NO**; Implementation Authorization = **NO-GO** outside approved narrow slices. No further E1 run is authorized.
 
 Next bounded action for Cloud: wait for the architect's decision; do not start A4/A5/S.2/S.3 or re-run E1.
+
+## 15. LOG-874 — active Cloud instruction: prepare O1/A5 harness proposal only
+
+**Latest verified main HEAD before this documentation update:** `e1ad648cbef136f6650adc889b1758b9f00ddec7`. The current branch was rechecked at task start. The current `stores/review_services.py` blob remains `0377c683baad74ccb93b12a04d2359879dda1938`.
+
+Read [LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md](LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md) in full. The Product Owner approved preparation of the A5 protocol, not execution.
+
+Cloud's next deliverable is a review-only proposal containing:
+1. exact harness design and commands for the two reciprocal schedules;
+2. disposable DB creation, identity/version/47-migration-manifest assertions and teardown;
+3. fixture creation and isolation proof;
+4. two-session orchestration, bounded wait/statement timeouts, NOWAIT savepoint recovery and guaranteed rollback;
+5. exact evidence filenames, checksums and resource/runtime estimate;
+6. explicit confirmation that no third connection, background writer, shared DB or production resource is involved.
+
+**STOP:** Do not run the harness or any SQL/Django command/test; do not dispatch or add a workflow; do not change source, ORM locking, models, migrations or schema. Do not execute A4, S.2, S.3 or Full Suite. Return the proposal for owner review and wait for a separate explicit authorization naming the exact A5 execution scope. This instruction supersedes the older "wait for architect" next-action text in the historical LOG-873 section above.
+
+O1/A5 remains OPEN / PROTOCOL PREPARED. Physical Design Freeze = NO. Global Implementation Authorization = NO-GO outside previously approved narrow slices.
