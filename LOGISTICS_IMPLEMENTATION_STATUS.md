@@ -1833,3 +1833,14 @@ Design as implemented: a migrated template database (the pinned 47-migration man
 **Static inspection performed (and only this):** Python `py_compile` of both scripts, `bash -n` of the orchestration script, YAML parsing of the workflow (triggers: `workflow_dispatch` only; timeout 10), confirmation that the SQL normalization reproduces the E1 hash from the E1 job log's SQL text, and a jq evaluation of the summary logic on synthetic JSON (positive and INCONCLUSIVE cases). Result: no syntax errors; the summary logic classifies as intended. **No SQL, Django command, test, workflow dispatch or workflow run occurred; nothing was executed against PostgreSQL.** The Python harness has therefore never run against Django/PostgreSQL; its first execution will be the authorized run.
 
 **Status: IMPLEMENTED ON BRANCH / PR OPEN / NOT MERGED / NOT DISPATCHED. A5 was neither executed nor validated.** O1/A5 remains OPEN pending PR review and a later, separately authorized merge and one-time dispatch. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+
+## LOG-874 — PR #8 static implementation audit (2026-12-07)
+
+PR #8 was independently reviewed from GitHub at branch head `3f8aea1a77556e37bbaf11859c681825874ff4bc`. The review was static only; no SQL, Django command, test, harness or workflow was run.
+
+**Disposition: NOT READY FOR MERGE APPROVAL.** A P1 evidence gap remains in `.github/scripts/wp02_o1_a5_harness.py`: `cleanup["r_rolled_back"]` is set from thread termination plus an always-false commit-attempt flag, without explicitly verifying that R exited its atomic block and the database connection reached an idle transaction state after rollback. The final jq acceptance treats this flag as proof of rollback. Cloud must make rollback confirmation explicit and fail closed to INCONCLUSIVE whenever it cannot be verified.
+
+Two P2 evidence improvements are also required: check the return value of the R query-start event wait instead of ignoring it, and include/assert R's transaction-isolation setting in the evidence bundle. The two-session design, blocker attribution, tuple-lock handling, SQL hash guard, plan-only EXPLAIN, fixture/model alignment, migration-manifest checks, cleanup orchestration and manual-only workflow were otherwise reviewed without another blocking finding.
+
+**Next action:** Cloud to make only the bounded harness/evidence correction on the existing PR branch and update the review/status documentation. Then return the revised diff for another static review. No merge, dispatch, SQL, Django command, test or workflow execution is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices.
