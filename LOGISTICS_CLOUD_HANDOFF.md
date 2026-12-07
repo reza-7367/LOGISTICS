@@ -240,3 +240,22 @@ Cloud's next deliverable is a review-only proposal containing:
 **STOP:** Do not run the harness or any SQL/Django command/test; do not dispatch or add a workflow; do not change source, ORM locking, models, migrations or schema. Do not execute A4, S.2, S.3 or Full Suite. Return the proposal for owner review and wait for a separate explicit authorization naming the exact A5 execution scope. This instruction supersedes the older "wait for architect" next-action text in the historical LOG-873 section above.
 
 O1/A5 remains OPEN / PROTOCOL PREPARED. Physical Design Freeze = NO. Global Implementation Authorization = NO-GO outside previously approved narrow slices.
+
+## 16. LOG-874 — A5 proposal reviewed; wait for staged owner authorization
+
+Read these documents:
+- [LOG-874_A5_EXECUTION_PROPOSAL.md](LOG-874_A5_EXECUTION_PROPOSAL.md)
+- [LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md](LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md)
+- [LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md](LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md), including §10.
+
+Review-start baseline was verified at main HEAD `d7a1a4acf35f7a7dbe0fa835bf13e72e38a2d90a`; `stores/review_services.py` blob remained `0377c683baad74ccb93b12a04d2359879dda1938`.
+
+The architecture review accepts the proposed two-session reciprocal NOWAIT design in principle, subject to two evidence corrections:
+1. Do not require a visible granted tuple-lock row in `pg_locks`; row-level locks normally do not appear there. Use exact `pg_blocking_pids(R_pid)=[H_pid]`, the controlled H-held target row lock and isolation proof as primary blocker evidence. Tuple rows are supplemental.
+2. Capture actual SQL once per schedule for the pinned E1 hash guard; capture one non-ANALYZE EXPLAIN per schedule as plan-only evidence. Do not rerun E1 catalog evidence or infer row-lock order from EXPLAIN.
+
+Keep `pgrowlocks` disabled and no automatic rerun. Preserve all other scope limits.
+
+**STOP / authorization state:** No implementation, merge or dispatch has been authorized yet. Wait for explicit owner approval for (a) additive implementation on a branch and opening a PR. Even if (a) is approved, do not merge until the PR diff and workflow are reviewed and owner approval (b) is received. Do not dispatch until the merged workflow is re-inspected and the owner explicitly authorizes exactly one dispatch (c). No SQL, Django command, test, workflow run, A4, S.2, S.3 or Full Suite may be executed meanwhile. No app code, ORM, model, migration or schema change is permitted.
+
+O1/A5 remains OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING. Physical Design Freeze = NO. Global Implementation Authorization = NO-GO.
