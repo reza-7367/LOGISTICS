@@ -3138,3 +3138,13 @@ The protocol is recorded in `LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.m
 **Explicit exclusions:** this is not authorization to execute either schedule, SQL, Django commands, tests or GitHub Actions; not authorization to change `review_store_edit_request` or add `of=("self",)`; and not authorization for A4, S.2, S.3 or Full Suite. Cloud must first submit its harness/command and disposable database provisioning/cleanup proposal. A separate explicit Product Owner approval is required for the exact A5 execution. No binding lock-design decision is made by this record.
 
 Gates remain: O1/A5 = **OPEN / PROTOCOL PREPARED**; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside previously approved narrow slices.
+
+## LOG-874 — A5 proposal review and staged authorization recommendation (2026-12-07)
+
+The Product Owner supplied Cloud's execution proposal, now archived as `LOG-874_A5_EXECUTION_PROPOSAL.md`. The architecture review is in `LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md`. Review-start baseline was verified as main HEAD `d7a1a4acf35f7a7dbe0fa835bf13e72e38a2d90a`; source blob `stores/review_services.py` remained `0377c683baad74ccb93b12a04d2359879dda1938`.
+
+The two-session reciprocal NOWAIT design is accepted in principle, subject to the documented corrections: no mandatory tuple-lock row in `pg_locks`; use `pg_blocking_pids` and the controlled H-held target row lock as primary blocker proof; capture actual SQL per schedule as a runtime hash guard; capture non-ANALYZE EXPLAIN per schedule only as plan evidence. `pgrowlocks` stays disabled. No automatic rerun is permitted.
+
+**Authorization status:** no implementation/merge/dispatch permission has yet been granted by this record. Recommended next approval is limited to (a) additive branch + PR implementation of the four proposed files and required documentation corrections. (b) PR merge and (c) the exact one-time workflow dispatch remain separate, later approvals after the actual diff and final workflow are inspected. No A5 execution, SQL, Django command, test or workflow run is authorized.
+
+O1/A5 remains OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING. Physical Design Freeze = NO. Global Implementation Authorization = NO-GO outside approved narrow slices.
