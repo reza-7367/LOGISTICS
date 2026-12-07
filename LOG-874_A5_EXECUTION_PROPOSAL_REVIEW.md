@@ -102,3 +102,47 @@ Design as implemented: a migrated template database (the pinned 47-migration man
 **Static inspection performed (and only this):** Python `py_compile` of both scripts, `bash -n` of the orchestration script, YAML parsing of the workflow (triggers: `workflow_dispatch` only; timeout 10), confirmation that the SQL normalization reproduces the E1 hash from the E1 job log's SQL text, and a jq evaluation of the summary logic on synthetic JSON (positive and INCONCLUSIVE cases). Result: no syntax errors; the summary logic classifies as intended. **No SQL, Django command, test, workflow dispatch or workflow run occurred; nothing was executed against PostgreSQL.** The Python harness has therefore never run against Django/PostgreSQL; its first execution will be the authorized run.
 
 **Status: IMPLEMENTED ON BRANCH / PR OPEN / NOT MERGED / NOT DISPATCHED. A5 was neither executed nor validated.** O1/A5 remains OPEN pending PR review and a later, separately authorized merge and one-time dispatch. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+
+## 7. Static implementation audit — PR #8 (2026-12-07)
+
+**Reviewed source:** PR #8, branch `cloud/log-874-a5-lock-footprint`, head `3f8aea1a77556e37bbaf11859c681825874ff4bc`. The four implementation files and the relevant protocol, model and status documentation were read from GitHub. This was a source review only: no SQL, Django command, test, harness, workflow dispatch or workflow run was executed.
+
+### 7.1 Findings
+
+**P1 — R rollback is not mechanically evidenced by the cleanup flag.**
+
+In `.github/scripts/wp02_o1_a5_harness.py`, `teardown()` currently assigns:
+
+```python
+cleanup["r_rolled_back"] = (not thread.is_alive()) and cleanup["r_commit_attempted"] is False
+```
+
+The flag therefore means that the worker thread ended and the local commit-attempt flag remained false. It does not itself verify that R exited its `atomic()` block, that Django left no active atomic block, or that the PostgreSQL connection reached an idle transaction state after rollback. The worker currently requests rollback on its normal path, and the reviewed code contains no R commit call; nevertheless, the artifact's positive rollback assertion is stronger than the evidence recorded for it.
+
+This is an acceptance-path gap because `wp02_o1_a5_run.sh finalize` treats `r_rolled_back == true` as proof that both sessions rolled back. Before approval, make the R worker report an explicit rollback-completed/transaction-idle outcome only after the atomic block has exited and the connection state has been checked. On exception and termination paths, record the actual outcome conservatively; if rollback cannot be confirmed, leave the schedule INCONCLUSIVE. Preserve the no-commit invariant.
+
+**P2 — preserve the R query-start wait result explicitly.**
+
+The return value of `r_state["query_started"].wait(timeout=OBSERVE_DEADLINE_S)` is currently ignored. Later blocker and activity checks appear to fail closed if R never reaches the query, so this is not presently a demonstrated false-pass path. Still, make the wait itself a required check and classify a missing signal as INCONCLUSIVE with a specific reason; this improves determinism and evidence clarity.
+
+**P2 — include R transaction settings in the evidence result.**
+
+The worker records R's transaction isolation in `r_state["settings"]`, but that value is not included in the final result/identity artifact and is not asserted. Include it in the evidence and explicitly check the intended isolation setting, or document why the default is sufficient. Do not infer it from the setup connection's isolation value.
+
+### 7.2 Areas reviewed without a blocking finding
+
+- The two-session H/R topology and separate Django thread connection follow the protocol; H does not wait for R.
+- The blocker test uses `pg_blocking_pids(R) == [H]`, checks R is active on a Lock wait, attributes the ungranted wait to H's xid or the intended target relation, and does not require a visible tuple-lock row.
+- The reciprocal NOWAIT probes use a savepoint and require SQLSTATE `55P03` for the lock-conflict outcome, followed by savepoint recovery.
+- The pre-captured and R-executed SQL hashes are both checked against the pinned E1 hash; EXPLAIN is non-ANALYZE and labelled plan-only.
+- The synthetic fixture fields and membership/status assertions were cross-checked against the current `stores/models.py` and `accounts/models.py`.
+- The migration script pins the manifest digest, verifies migration graph ordering and exact planned/applied migration membership.
+- The shell orchestration records residual backends, force-drops schedule databases, and the final jq acceptance requires both schedules, SQL hashes, probe validity, cleanup flags and no deadlock marker.
+- The workflow is manual-only, has read-only repository permissions, uses an isolated job-local PostgreSQL service, and has a ten-minute job timeout.
+
+### 7.3 Disposition and required next action
+
+**PR #8 is NOT READY for merge approval until P1 is corrected and reviewed.** P2 items should be addressed in the same bounded correction because they affect the reliability and completeness of the evidence bundle. This review does not authorize merge, dispatch, or execution. Keep PR #8 open; do not run the harness, SQL, tests or workflow. Cloud should make the narrow harness/evidence correction on the same branch, update the relevant docs, and return the new diff for review.
+
+O1/A5 remains OPEN. Physical Design Freeze = **NO**; global Implementation Authorization remains **NO-GO** outside previously approved narrow slices.
