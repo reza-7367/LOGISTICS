@@ -3169,3 +3169,10 @@ The Product Owner's branch/PR-only authorization remains limited to additive A5 
 ## LOG-874 — PR #8 audit correction record (2026-12-07; no new lock-design decision)
 
 The architecture static audit of PR #8 (P1 rollback evidence; P2 query-start wait; P2 isolation) was addressed on the same branch by correction commit `a7bf6d976dca4ed6cf24071a180f247db4cfc049` (harness and run script only). Rollback of R and H is now acceptance-relevant only when evidenced (idle connection states, server-reported `aborted` for R's transaction id, no commit attempt); an unprovable rollback makes the schedule INCONCLUSIVE. Query start is a required check and isolation is asserted `read committed` for both sessions. No lock-design decision changed; no application code, ORM, model, migration, schema, E0 or E1 change; nothing executed, merged or dispatched. Gates unchanged: O1/A5 OPEN; Physical Design Freeze = **NO**; Implementation Authorization = **NO-GO** outside approved narrow slices.
+
+
+## LOG-874 — second PR #8 static re-review (2026-12-07; no lock-design decision)
+
+Static re-review at branch head `ab64e984d42d1254e9befd33c7b552b3469d390b` finds the earlier rollback proof P1 and query-start/isolation P2 corrections addressed. Two new P2 evidence/cleanup issues remain: the external `timeout --kill-after=10` may pre-empt the harness's possible ~20-second teardown sequence; and final jq acceptance does not require the recorded `template_dropped=true` result. These are execution-harness/cleanup quality issues only and make no new lock-design decision.
+
+PR #8 remains open and is not ready for merge approval. Cloud is to make only the bounded timeout-grace and template-drop acceptance corrections, then return the updated diff. No SQL, Django command, test, harness, workflow execution, merge or dispatch is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices.
