@@ -16,6 +16,8 @@
 - [LOG-871_C2_C3_C4_O1_READ_ONLY_RECONCILIATION.md](LOG-871_C2_C3_C4_O1_READ_ONLY_RECONCILIATION.md) — current-source reconciliation, lock-edge hypotheses, preconditions and minimum evidence for C2/C3/C4/O1.
 - [LOG-872_BOUNDED_FK_TRIGGER_AND_O1_EVIDENCE_PLAN.md](LOG-872_BOUNDED_FK_TRIGGER_AND_O1_EVIDENCE_PLAN.md) — exact current-schema FK/RI-trigger scope, O1 SQL/EXPLAIN requirements, acceptance criteria and separate authorization gates.
 - [LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md](LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md) — two-session reciprocal O1/A5 lock-footprint protocol, evidence requirements and explicit execution gate.
+- [LOG-874_A5_EXECUTION_PROPOSAL.md](LOG-874_A5_EXECUTION_PROPOSAL.md) — Cloud's owner-review proposal for the manual PostgreSQL 18.6 A5 workflow, two schedules, disposable databases, artifact plan and requested permissions.
+- [LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md](LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md) — architecture review, required evidence corrections and staged authorization recommendation.
 - [LOGISTICS_DATA_MODEL.md](LOGISTICS_DATA_MODEL.md) — logical entities, relationships and data invariants.
 - [LOGISTICS_INTEGRATION_CONTRACTS.md](LOGISTICS_INTEGRATION_CONTRACTS.md) — cross-domain contracts and ownership.
 - [LOGISTICS_PROJECT_STRUCTURE.md](LOGISTICS_PROJECT_STRUCTURE.md) — approved one-app modular-monolith structure.
