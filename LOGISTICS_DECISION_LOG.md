@@ -3153,3 +3153,14 @@ O1/A5 remains OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING. Physical D
 ## LOG-874 — A5 implementation permission record (2026-12-07; no new lock-design decision)
 
 The Product Owner authorized implementation of the additive A5 harness on a branch and a PR only, after the architecture review's staged recommendation (a). Merge (b) and dispatch (c) were not authorized. Cloud opened PR #8 from `cloud/log-874-a5-lock-footprint` (implementation commit `6885c44143280ce24a81d6abb27fd767bd7ea8aa`; four additive files; base `1aa7fef69c9dc1d81f7a5aa87aa9f24dfb1ce1b2`). No application code, ORM, model, migration, schema, E0 or E1 file changed, and nothing was executed. The two required evidence corrections (no mandatory tuple-lock row; E1 SQL-hash guard with plan-only EXPLAIN) are implemented as review-specified. Gates unchanged: O1/A5 OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+
+## LOG-874 — PR #8 static review disposition (2026-12-07; no lock-design decision)
+
+The Product Owner's branch/PR-only authorization remains limited to additive A5 implementation and documentation. Static review of PR #8 at head `3f8aea1a77556e37bbaf11859c681825874ff4bc` found one P1 evidence gap and two P2 evidence improvements; this entry records review disposition only and makes no new lock-order or physical-design decision.
+
+- **P1:** R rollback is not mechanically established by the current `r_rolled_back` flag, which is derived from thread termination and a commit-attempt flag rather than an explicit post-atomic rollback/idle-state confirmation. The final acceptance summary relies on this flag. Cloud must make the confirmation explicit and fail closed to INCONCLUSIVE if it cannot be verified.
+- **P2:** require the R query-start event wait to succeed; include and assert R's transaction isolation in the evidence.
+- Other reviewed elements (two-session topology, blocker attribution, NOWAIT/savepoint, SQL hash, plan-only EXPLAIN, fixture/model fit, migration manifest, cleanup shell and manual-only workflow) had no additional blocking finding in this static pass.
+
+**Disposition:** PR #8 remains open and is not ready for merge approval. No SQL, Django command, test, harness or workflow execution is authorized. Merge and one-time dispatch remain separate explicit owner gates. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
