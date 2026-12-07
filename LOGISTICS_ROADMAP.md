@@ -2033,3 +2033,23 @@ Design as implemented: a migrated template database (the pinned 47-migration man
 Static architecture/code review of PR #8 at branch head `3f8aea1a77556e37bbaf11859c681825874ff4bc` is complete for the four implementation files and relevant protocol/model contracts. The design is acceptable in principle, but the implementation is **NOT READY FOR MERGE APPROVAL** because the R rollback flag is inferred from thread termination rather than verified transaction rollback/idle state. The harness also needs to require the R query-start event and preserve/assert R's transaction isolation in the evidence.
 
 **Next bounded step:** Cloud makes only these harness/evidence corrections on `cloud/log-874-a5-lock-footprint`, updates the review and status records, and returns the new PR diff for static re-review. No SQL, test, Django command, harness execution, workflow dispatch or merge is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
+
+
+## LOG-874 — PR #8 audit corrections implemented; re-review pending (2026-12-07)
+
+**Corrections made on PR #8's branch** (implementation correction commit `a7bf6d976dca4ed6cf24071a180f247db4cfc049`, on top of audit head `1227ae2f09a26708d40757bcf4f43c4c1849d7bc`; files: `.github/scripts/wp02_o1_a5_harness.py` and `.github/scripts/wp02_o1_a5_run.sh` only):
+
+- **P1 — R rollback is now evidenced.** *Before:* `r_rolled_back` was `thread ended AND local commit flag false`, so it did not prove that R left `atomic()` or that PostgreSQL rolled back. *After:* `r_rolled_back` is true only if all hold: R's thread finished; no commit was attempted (R's connection `commit` is replaced by a guard that records and raises, so a commit cannot silently succeed); R's `atomic()` block exited and Django reports `in_atomic_block == False`; R's PostgreSQL connection is `IDLE` after the block (captured on every path before the connection is closed); and the server reports R's transaction id as `aborted` (`pg_xact_status`, queried from H after R has ended). H's rollback is likewise true only when H's transaction is `IDLE` afterwards. Exception, timeout and termination paths leave the flags false unless the same evidence exists. If either rollback cannot be proven, a conclusive observation-time result is **withheld and the schedule is reported INCONCLUSIVE** (the withheld value is kept as `pre_cleanup_classification`, never used for acceptance). The run script's summary acceptance now checks the new evidence (server status `aborted`, idle states, no commit attempt).
+- **P2 — query start.** The result of `query_started.wait()` is a required check; a missing signal within the 10 s deadline is INCONCLUSIVE with the reason recorded.
+- **P2 — isolation.** R's isolation (read from R's own session, with application_name and the timeouts) and H's isolation are recorded in `result.json` (`r_session`, `h_session`) and asserted equal to `read committed`; the summary acceptance requires both.
+
+No application code, ORM, model, migration or schema changed; E0 and E1 untouched; the queryset and `of=` usage unchanged.
+
+**Static evidence examined (and only this):** Python `py_compile` of the harness, `bash -n` of the run script, and a jq evaluation of the summary logic on synthetic JSON — the positive case passes (20 checks), and cases with `server_xact_status = committed` or `r_commit_attempted = true` fail as intended. The harness code paths were read line by line against Django's `atomic()` exit semantics and psycopg 3 transaction-status API. **No SQL, Django command, test, harness run, workflow dispatch or workflow run occurred; nothing was executed against PostgreSQL.** The corrected harness has never run against Django/PostgreSQL.
+
+**Status: P1/P2 CORRECTIONS IMPLEMENTED ON BRANCH / PR #8 OPEN / NOT MERGED / NOT DISPATCHED / RE-REVIEW REQUIRED.** Merge authorization: NOT GRANTED. Dispatch authorization: NOT GRANTED. O1/A5 remains OPEN. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+### Next bounded steps (each needs separate owner authorization)
+
+1. Architecture re-review of the corrected PR #8 diff.
+2. Explicit merge authorization (not granted); then explicit one-time dispatch authorization (not granted).

@@ -174,3 +174,14 @@ The static review of PR #8 found that the current cleanup field `r_rolled_back` 
 The harness must also require a successful R query-start event wait and include/assert R's transaction isolation in the evidence bundle. These are evidence-quality corrections only; they do not change the protocol's lock hypothesis, SQL, ORM, or lock design.
 
 **Gate:** PR #8 is not ready for merge approval until the P1 correction is implemented and reviewed. No merge, dispatch, SQL, Django command, test or workflow execution is authorized. O1/A5 remains OPEN.
+
+
+## 13. Implemented cleanup behavior (aligned with the corrected harness, 2026-12-07)
+
+Cleanup in the harness (commit `a7bf6d9…` on PR #8) follows this order and evidence rule, which supersedes any looser reading of §6/§7:
+
+1. H is rolled back first (releasing the held row lock); H's rollback counts as confirmed only if its transaction is idle afterwards.
+2. R then completes its query, records its transaction id and leaves `atomic()` through a rollback; R's connection can never commit (a guard on its `commit` records and raises). If R does not exit within 10 s, H terminates it with `pg_terminate_backend`; this path leaves R's rollback unconfirmed unless the evidence below still exists.
+3. R's rollback counts as confirmed only if the thread finished, no commit was attempted, `atomic()` exited with Django not in an atomic block, R's PostgreSQL connection was idle (captured before closing), and the server reports R's transaction id as `aborted` (`pg_xact_status`, queried from H).
+4. Unproven H or R rollback converts a conclusive result to INCONCLUSIVE; `OBSERVED`/`NOT_OBSERVED` is kept only as `pre_cleanup_classification`. The shell then records residual backends, force-drops the schedule database and verifies it is gone.
+5. R's and H's isolation (`read committed`) and R's query-start signal are required evidence checks.

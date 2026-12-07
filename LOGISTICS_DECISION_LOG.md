@@ -3164,3 +3164,8 @@ The Product Owner's branch/PR-only authorization remains limited to additive A5 
 - Other reviewed elements (two-session topology, blocker attribution, NOWAIT/savepoint, SQL hash, plan-only EXPLAIN, fixture/model fit, migration manifest, cleanup shell and manual-only workflow) had no additional blocking finding in this static pass.
 
 **Disposition:** PR #8 remains open and is not ready for merge approval. No SQL, Django command, test, harness or workflow execution is authorized. Merge and one-time dispatch remain separate explicit owner gates. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
+
+
+## LOG-874 — PR #8 audit correction record (2026-12-07; no new lock-design decision)
+
+The architecture static audit of PR #8 (P1 rollback evidence; P2 query-start wait; P2 isolation) was addressed on the same branch by correction commit `a7bf6d976dca4ed6cf24071a180f247db4cfc049` (harness and run script only). Rollback of R and H is now acceptance-relevant only when evidenced (idle connection states, server-reported `aborted` for R's transaction id, no commit attempt); an unprovable rollback makes the schedule INCONCLUSIVE. Query start is a required check and isolation is asserted `read committed` for both sessions. No lock-design decision changed; no application code, ORM, model, migration, schema, E0 or E1 change; nothing executed, merged or dispatched. Gates unchanged: O1/A5 OPEN; Physical Design Freeze = **NO**; Implementation Authorization = **NO-GO** outside approved narrow slices.
