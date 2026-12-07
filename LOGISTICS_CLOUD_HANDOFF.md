@@ -278,3 +278,16 @@ Design as implemented: a migrated template database (the pinned 47-migration man
 **Status: IMPLEMENTED ON BRANCH / PR OPEN / NOT MERGED / NOT DISPATCHED. A5 was neither executed nor validated.** O1/A5 remains OPEN pending PR review and a later, separately authorized merge and one-time dispatch. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
 
 Next bounded action for Cloud: wait for owner review; do not merge, do not dispatch, do not run any SQL/test/harness.
+
+
+## 18. LOG-874 — PR #8 static review findings (2026-12-07)
+
+PR #8 was reviewed statically at head `3f8aea1a77556e37bbaf11859c681825874ff4bc`. Do not merge or dispatch.
+
+**Required P1 correction:** in `.github/scripts/wp02_o1_a5_harness.py`, replace the inferred `r_rolled_back` flag (thread ended + commit-attempt flag false) with explicit evidence that R's `atomic()` block exited and the connection is idle after rollback. If rollback cannot be verified on any path, classify the schedule INCONCLUSIVE. Preserve the no-commit behavior and bounded teardown.
+
+**P2 corrections:** (1) require the boolean result of `query_started.wait(...)`; a missing signal is INCONCLUSIVE; (2) include R's transaction-isolation value in the evidence and assert the intended setting.
+
+The rest of the reviewed two-session design, blocker evidence, NOWAIT/savepoint handling, SQL hash guard, plan-only EXPLAIN, fixture, migration checks, shell cleanup and workflow configuration had no additional blocking finding in this static pass.
+
+**Cloud action:** make only these narrow changes on the existing PR branch, update the review/status/roadmap/handoff documentation, and return the revised diff. No SQL, Django command, test, harness, workflow run, dispatch or merge. O1/A5 remains OPEN; Physical Design Freeze = NO; global Implementation Authorization = NO-GO.
