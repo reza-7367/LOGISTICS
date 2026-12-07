@@ -184,3 +184,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) — exact PR/merge identity, four-file scope, pre-merge validation limits, the executed one-time E1 run (run `47700284161`, success) with its artifact identity, evidence summary and verification limits (§5), and unchanged authorization gates.
 - E1 tooling is merged at `86295b4ba1a26dc110360b22ce7aef9f354575b2`; runtime evidence is **pending**, not PASS.
+
+
+## 1C. LOG-873 E1 execution and independent artifact audit
+
+- [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) — PR #7 merge, exact one-time E1 run, independently downloaded artifact ZIP, verified ZIP digest and all 12 file checksums, FK/RI-trigger facts, O1 joined-lock footprint, evidence limits and proposed next gate.
+- Current E1 disposition: **CLOSED for bounded catalog + O1 SQL/EXPLAIN evidence only**. C2/C3/C4/O1 remain open; A4/A5/S.2/S.3 require separate authorization.
