@@ -3148,3 +3148,65 @@ The two-session reciprocal NOWAIT design is accepted in principle, subject to th
 **Authorization status:** no implementation/merge/dispatch permission has yet been granted by this record. Recommended next approval is limited to (a) additive branch + PR implementation of the four proposed files and required documentation corrections. (b) PR merge and (c) the exact one-time workflow dispatch remain separate, later approvals after the actual diff and final workflow are inspected. No A5 execution, SQL, Django command, test or workflow run is authorized.
 
 O1/A5 remains OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING. Physical Design Freeze = NO. Global Implementation Authorization = NO-GO outside approved narrow slices.
+
+
+## LOG-874 — A5 implementation permission record (2026-12-07; no new lock-design decision)
+
+The Product Owner authorized implementation of the additive A5 harness on a branch and a PR only, after the architecture review's staged recommendation (a). Merge (b) and dispatch (c) were not authorized. Cloud opened PR #8 from `cloud/log-874-a5-lock-footprint` (implementation commit `6885c44143280ce24a81d6abb27fd767bd7ea8aa`; four additive files; base `1aa7fef69c9dc1d81f7a5aa87aa9f24dfb1ce1b2`). No application code, ORM, model, migration, schema, E0 or E1 file changed, and nothing was executed. The two required evidence corrections (no mandatory tuple-lock row; E1 SQL-hash guard with plan-only EXPLAIN) are implemented as review-specified. Gates unchanged: O1/A5 OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+
+## LOG-874 — PR #8 static review disposition (2026-12-07; no lock-design decision)
+
+The Product Owner's branch/PR-only authorization remains limited to additive A5 implementation and documentation. Static review of PR #8 at head `3f8aea1a77556e37bbaf11859c681825874ff4bc` found one P1 evidence gap and two P2 evidence improvements; this entry records review disposition only and makes no new lock-order or physical-design decision.
+
+- **P1:** R rollback is not mechanically established by the current `r_rolled_back` flag, which is derived from thread termination and a commit-attempt flag rather than an explicit post-atomic rollback/idle-state confirmation. The final acceptance summary relies on this flag. Cloud must make the confirmation explicit and fail closed to INCONCLUSIVE if it cannot be verified.
+- **P2:** require the R query-start event wait to succeed; include and assert R's transaction isolation in the evidence.
+- Other reviewed elements (two-session topology, blocker attribution, NOWAIT/savepoint, SQL hash, plan-only EXPLAIN, fixture/model fit, migration manifest, cleanup shell and manual-only workflow) had no additional blocking finding in this static pass.
+
+**Disposition:** PR #8 remains open and is not ready for merge approval. No SQL, Django command, test, harness or workflow execution is authorized. Merge and one-time dispatch remain separate explicit owner gates. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
+
+
+## LOG-874 — PR #8 audit correction record (2026-12-07; no new lock-design decision)
+
+The architecture static audit of PR #8 (P1 rollback evidence; P2 query-start wait; P2 isolation) was addressed on the same branch by correction commit `a7bf6d976dca4ed6cf24071a180f247db4cfc049` (harness and run script only). Rollback of R and H is now acceptance-relevant only when evidenced (idle connection states, server-reported `aborted` for R's transaction id, no commit attempt); an unprovable rollback makes the schedule INCONCLUSIVE. Query start is a required check and isolation is asserted `read committed` for both sessions. No lock-design decision changed; no application code, ORM, model, migration, schema, E0 or E1 change; nothing executed, merged or dispatched. Gates unchanged: O1/A5 OPEN; Physical Design Freeze = **NO**; Implementation Authorization = **NO-GO** outside approved narrow slices.
+
+
+## LOG-874 — second PR #8 static re-review (2026-12-07; no lock-design decision)
+
+Static re-review at branch head `ab64e984d42d1254e9befd33c7b552b3469d390b` finds the earlier rollback proof P1 and query-start/isolation P2 corrections addressed. Two new P2 evidence/cleanup issues remain: the external `timeout --kill-after=10` may pre-empt the harness's possible ~20-second teardown sequence; and final jq acceptance does not require the recorded `template_dropped=true` result. These are execution-harness/cleanup quality issues only and make no new lock-design decision.
+
+PR #8 remains open and is not ready for merge approval. Cloud is to make only the bounded timeout-grace and template-drop acceptance corrections, then return the updated diff. No SQL, Django command, test, harness, workflow execution, merge or dispatch is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices.
+
+## LOG-874 — second-review cleanup corrections implemented (2026-12-07; no lock-design decision)
+
+Cloud implemented the two P2 cleanup corrections on PR #8 (`d8ced1b`): kill-after sized to the harness teardown budget with SIGKILL forced to INCONCLUSIVE, and a mandatory `template_dropped=true` acceptance check. No architectural or lock-design decision changed; PR #8 remains open and unmerged pending static re-review and separate owner authorization.
+
+
+## LOG-874 — PR #8 third static re-review: timeout grace remains insufficient (2026-12-07)
+
+Reviewed against the GitHub branch head `2072e3a41424e3072dbfcfff975bf060d104218c`; PR #8 remains open and unmerged. The earlier P2-B template cleanup acceptance gap is **ADDRESSED IN STATIC REVIEW**: `finalize()` requires the exact `template_dropped=true` run-context line and includes an independent mandatory jq summary check, so false or missing evidence makes `overall_passed=false`.
+
+**P2-A — timeout grace is improved but not yet proven sufficient.** The shell now derives a 30-second grace from two 10-second R-thread joins plus a 10-second floor/margin. However, the actual teardown path is not limited to those joins: after the first join it can execute `pg_terminate_backend()` through H (H's `statement_timeout` is 5 seconds), perform the second 10-second join, then query `pg_xact_status()` through H (again subject to the 5-second statement timeout), roll back/close H, write result and cleanup JSON, and flush the timeline. The two joins plus the two bounded SQL calls alone can consume the full 30 seconds, before rollback/close and evidence serialization overhead. Therefore `--kill-after=30` is not demonstrably greater than the full teardown budget and does not provide the stated margin. The current comment that the remaining statements are “a few short statements” does not establish a bound.
+
+**Required narrow correction:** make the full teardown path explicitly bounded and derive `kill-after` from all bounded waits/SQL timeouts plus a real margin (or otherwise reduce the internal waits). Keep the 90-second harness limit and 10-minute workflow timeout unchanged. Preserve fail-closed behavior: any forced kill or incomplete cleanup/evidence must remain INCONCLUSIVE; database force-drop is containment, not rollback proof. Also ensure the shell's SIGKILL detection and missing/partial artifact handling cannot allow a conclusive classification after interrupted teardown.
+
+No other new finding was identified in the reviewed run-script changes. The harness source itself remains unchanged from the prior reviewed version. Review was static only; no SQL, Django command, test, harness, workflow dispatch or workflow run was executed.
+
+**Disposition: PR #8 NOT READY FOR MERGE APPROVAL.** P2-B is addressed; P2-A remains OPEN. No application code, ORM, model, migration, schema, E0 or E1 change is requested. No merge, dispatch or execution is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**.
+
+## LOG-874 — third-review teardown-budget correction implemented (2026-12-07; no lock-design decision)
+
+Cloud implemented the P2-A correction on PR #8 (`aa29b0e`): kill-after derived from the full teardown budget (50 s + 15 s margin = 65 s) and every non-clean or incomplete harness path forced to INCONCLUSIVE with a mandatory completion check. No architectural or lock-design decision changed; PR #8 remains open and unmerged pending static re-review and separate owner authorization.
+
+
+## LOG-874 — PR #8 fourth static re-review: P2-A addressed (2026-12-07)
+
+Reviewed the live GitHub branch `cloud/log-874-a5-lock-footprint` at head `d3b82221a5fcef0d20ea9301ca1e85cee7f51b8f`; PR #8 is open and unmerged. Branch comparison: 29 commits ahead of `main`, 0 behind. Review was static only.
+
+**P2-A — teardown budget: ADDRESSED IN STATIC REVIEW.** The harness now declares plain numeric constants `R_RELEASE_WAIT_S=10`, `H_STATEMENT_TIMEOUT_S=5`, `TEARDOWN_JOINS=2`, and `TEARDOWN_H_ROUNDTRIPS=6`. The run script extracts these values from the harness and derives a 50-second teardown allowance plus a 15-second margin, for `timeout --kill-after=65`. H's psycopg connection builds its server-side `statement_timeout` from the same five-second constant. The two bounded joins account for up to 20 seconds; the six five-second slots conservatively cover the H rollback/terminate/status operations and connection close (the close itself is local and does not require a server response, so this accounting overestimates rather than understates the network round trips). The 90-second command timeout and 10-minute workflow timeout are unchanged.
+
+**Fail-closed completion: ADDRESSED IN STATIC REVIEW.** The harness writes the per-schedule completion marker only after result, cleanup and timeline evidence have been written. The shell accepts completion only when exit code is zero and the marker's schedule/classification match the result. Any non-zero exit, missing/mismatched marker or missing/invalid result leaves the schedule non-conclusive; the summary independently requires `harness_completed == true`, `harness_sigkilled == false`, successful exit and cleanup/rollback evidence. A timeout/crash path therefore cannot pass acceptance merely because an earlier result file contained OBSERVED/NOT_OBSERVED. A forced database drop remains containment, not rollback evidence. Network stalls that exceed server-side bounds may still cause SIGKILL, but such a path fails closed.
+
+**P2-B — template cleanup:** remains ADDRESSED; exact `template_dropped=true` is required by the final summary.
+
+**Disposition:** the timeout/cleanup findings from the previous review are addressed in static review. No new blocking issue was identified in the reviewed changes. This is not runtime validation: the harness has not been run against Django/PostgreSQL. Cloud-reported `bash -n`, `py_compile` and synthetic jq checks are recorded as reported evidence, not independently rerun in this review. No SQL, test, Django command, harness, workflow dispatch/run, merge or schema/ORM/migration change was performed or authorized by this review. PR #8 remains open and unmerged; merge and dispatch still require separate explicit owner authorization. O1/A5 remains OPEN pending the owner's next gate decision; Physical Design Freeze = **NO**.

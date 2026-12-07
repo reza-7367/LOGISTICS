@@ -1,0 +1,153 @@
+name: wp02-o1-a5-lock-footprint
+
+# LOG-874 / O1-A5. Manual only: no push, pull_request or schedule trigger.
+# Observes the joined-row-lock footprint of the first review_store_edit_request SELECT
+# with two reciprocal one-way-wait schedules and NOWAIT probes. It changes no application
+# code and never reproduces a deadlock: H never waits for R.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp02-o1-a5-lock-footprint
+  cancel-in-progress: false
+
+jobs:
+  a5-observation:
+    name: O1/A5 joined-row-lock footprint observation
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    # Every connection value is a literal for the job-local service. No repository
+    # secret, shared database or production resource is referenced. DB_NAME is set per
+    # step by the orchestration script (template, then one fresh database per schedule).
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      GUARD_BASELINE: 53ee352320f37653d9c60be1615a21e6f59d5a7a
+      A5_OUTPUT_DIR: o1-a5-output
+      A5_MANIFEST_PATH: .github/scripts/wp02_e0_current_schema_manifest.json
+      A5_MANIFEST_SHA256: 37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify no production application or migration drift from the pinned baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "commit=$(git rev-parse HEAD) baseline=$GUARD_BASELINE"
+          git merge-base --is-ancestor "$GUARD_BASELINE" HEAD \
+            || { echo "::error::Baseline is missing or is not an ancestor of HEAD"; exit 1; }
+          app_paths=(
+            FreshMarket accounts cart catalog common geo logistics
+            measurement media_assets orders stores manage.py requirements.txt
+          )
+          # A misspelled path would silently match nothing, so each must exist.
+          for path in "${app_paths[@]}"; do
+            git cat-file -e "$GUARD_BASELINE:$path" \
+              || { echo "::error::Guarded path is absent at the baseline: $path"; exit 1; }
+          done
+          # Guard production source and migrations, including newly located Python files.
+          # Test-only files are excluded; .github contains this post-baseline evidence tooling.
+          drift="$(git diff --no-renames --name-status "$GUARD_BASELINE" HEAD -- \
+            "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            ':(exclude,glob)**/test_*.py' \
+            ':(exclude,glob)**/*_tests.py' \
+            ':(exclude,glob)**/tests/**' \
+            ':(exclude)stores/services.py' \
+            ':(exclude).github')"
+          if [[ -n "$drift" ]]; then
+            echo "$drift"
+            echo "::error::Production application source or migrations drifted from the pinned baseline"
+            exit 1
+          fi
+
+          # The sole production-source exception is the exact, owner-authorized
+          # LOG-870 C1 lock-strength edit. Any additional change in this file fails.
+          service_changes="$(git diff --no-ext-diff --no-renames --unified=0 \
+            "$GUARD_BASELINE" HEAD -- stores/services.py \
+            | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' || true)"
+          expected_service_changes="$(printf '%s\n' \
+            '-        new_owner = User.objects.select_for_update().get(' \
+            '+        new_owner = User.objects.select_for_update(no_key=True).get(')"
+          if [[ "$service_changes" != "$expected_service_changes" ]]; then
+            echo "$service_changes"
+            echo "::error::stores/services.py contains changes beyond the exact approved LOG-870 C1 lock edit"
+            exit 1
+          fi
+          echo "Only the approved C1 production edit and test-only files differ from the pinned baseline."
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run context and server preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$A5_OUTPUT_DIR"
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "ref=$GITHUB_REF"
+            echo "workflow=$GITHUB_WORKFLOW"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "image=postgis/postgis:18-3.6"
+          } > "$A5_OUTPUT_DIR/run-context.txt"
+          bash .github/scripts/wp02_o1_a5_run.sh preflight
+      - name: Provision the migrated template database (47 pinned migrations, applied once)
+        run: bash .github/scripts/wp02_o1_a5_run.sh provision
+      - name: Schedule A (H locks Store S; probe User N with NOWAIT)
+        run: bash .github/scripts/wp02_o1_a5_run.sh schedule a
+      - name: Schedule B (H locks User N; probe Store S with NOWAIT)
+        run: bash .github/scripts/wp02_o1_a5_run.sh schedule b
+      - name: Collect the PostgreSQL service log
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          id="$(docker ps -q --filter 'ancestor=postgis/postgis:18-3.6' | head -n 1)"
+          mkdir -p "$A5_OUTPUT_DIR"
+          docker logs "$id" > "$A5_OUTPUT_DIR/postgres-service.log" 2>&1
+          wc -l "$A5_OUTPUT_DIR/postgres-service.log"
+      - name: Summary, acceptance and SHA-256 manifest
+        if: always()
+        run: bash .github/scripts/wp02_o1_a5_run.sh finalize
+      - name: Upload A5 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp02-o1-a5-lock-footprint-observation
+          path: o1-a5-output/
+          if-no-files-found: warn

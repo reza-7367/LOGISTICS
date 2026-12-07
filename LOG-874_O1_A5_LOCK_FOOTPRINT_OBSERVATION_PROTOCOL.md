@@ -156,3 +156,76 @@ The owner-provided execution proposal and architecture review clarify two eviden
 Other proposal boundaries are accepted for planning: `pgrowlocks` remains off; no automatic reruns; the workflow is manual-only; and branch/PR implementation, PR merge and one-time dispatch remain separate authorization gates. This addendum does not grant any of those permissions.
 
 **Current gate:** O1/A5 = OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING.
+
+
+## 11. Clarifications required by the proposal review (2026-12-07)
+
+These clarify §2, §5, §6 and §7 and apply to the harness in PR #8:
+
+1. **Blocker evidence (replaces any requirement for a tuple-lock row).** PostgreSQL stores row-level locks on disk, so they normally do not appear in `pg_locks`. Primary evidence per schedule is `pg_blocking_pids(R_pid) == [H_pid]`, the harness-known fact that H holds the only deliberately conflicting target row lock, R's wait captured while its query is active (its ungranted transaction-id wait, or a tuple-lock row for the target relation, recorded where visible) and the absence of any third client backend. Tuple rows are corroboration only; their absence does not invalidate a schedule.
+2. **SQL and EXPLAIN (resolves the §2/§7 wording).** The E1 catalog and E1 evidence stay immutable and are not recaptured. A5 nevertheless captures the SQL Django actually emits (once pre-captured without execution, and as executed by R) solely as a query-drift guard: its normalized SHA-256 must equal the E1 hash `9040630bea974d975478746dce2b1233de23349ddc020f09a40d75aea587f43b`, otherwise the schedule is INCONCLUSIVE. One non-ANALYZE `EXPLAIN (VERBOSE, COSTS, SETTINGS)` per schedule fixture is recorded and labelled "plan evidence only"; it is never used to infer lock order.
+3. Implementation status: the harness is implemented on branch `cloud/log-874-a5-lock-footprint` in PR #8 (commit `6885c44143280ce24a81d6abb27fd767bd7ea8aa`), unmerged and never run. Execution remains **NOT AUTHORIZED**; merge and a one-time dispatch each need separate explicit owner authorization.
+
+
+## 12. PR #8 implementation review — rollback evidence gate (2026-12-07)
+
+The static review of PR #8 found that the current cleanup field `r_rolled_back` is inferred from the R worker thread ending and a local commit-attempt flag remaining false. This does not independently prove that R exited its atomic block and that its PostgreSQL transaction was rolled back/idle. Because §7 requires successful rollback/cleanup of both sessions, the harness must record an explicit R rollback-completed outcome only after verifying the post-atomic connection/transaction state. If that cannot be confirmed (including timeout/termination/error paths), the schedule is INCONCLUSIVE and must not satisfy acceptance.
+
+The harness must also require a successful R query-start event wait and include/assert R's transaction isolation in the evidence bundle. These are evidence-quality corrections only; they do not change the protocol's lock hypothesis, SQL, ORM, or lock design.
+
+**Gate:** PR #8 is not ready for merge approval until the P1 correction is implemented and reviewed. No merge, dispatch, SQL, Django command, test or workflow execution is authorized. O1/A5 remains OPEN.
+
+
+## 13. Implemented cleanup behavior (aligned with the corrected harness, 2026-12-07)
+
+Cleanup in the harness (commit `a7bf6d9…` on PR #8) follows this order and evidence rule, which supersedes any looser reading of §6/§7:
+
+1. H is rolled back first (releasing the held row lock); H's rollback counts as confirmed only if its transaction is idle afterwards.
+2. R then completes its query, records its transaction id and leaves `atomic()` through a rollback; R's connection can never commit (a guard on its `commit` records and raises). If R does not exit within 10 s, H terminates it with `pg_terminate_backend`; this path leaves R's rollback unconfirmed unless the evidence below still exists.
+3. R's rollback counts as confirmed only if the thread finished, no commit was attempted, `atomic()` exited with Django not in an atomic block, R's PostgreSQL connection was idle (captured before closing), and the server reports R's transaction id as `aborted` (`pg_xact_status`, queried from H).
+4. Unproven H or R rollback converts a conclusive result to INCONCLUSIVE; `OBSERVED`/`NOT_OBSERVED` is kept only as `pre_cleanup_classification`. The shell then records residual backends, force-drops the schedule database and verifies it is gone.
+5. R's and H's isolation (`read committed`) and R's query-start signal are required evidence checks.
+
+
+## 14. Re-review clarification — teardown deadline and template cleanup (2026-12-07)
+
+The corrected R rollback evidence is accepted in static review, as are the mandatory query-start signal and H/R isolation checks. Two operational cleanup requirements remain before the harness can be approved:
+
+1. The outer process timeout's SIGKILL grace period must exceed the maximum internal teardown sequence (two R-thread joins, currently up to 20 seconds) plus a safety margin. If the process is forcibly killed, the schedule is INCONCLUSIVE; a later forced database drop is containment only and must not be represented as proof that R rollback was observed.
+2. The final acceptance summary must require the template database cleanup record `template_dropped=true`. Recording the value without asserting it is insufficient for cleanup acceptance.
+
+These requirements do not alter the observed query, lock hypothesis, ORM or schema. PR #8 remains unapproved for merge pending these corrections and another static review. No SQL, Django command, test or workflow execution is authorized.
+
+## 15. Implemented timeout grace and template acceptance (2026-12-07)
+
+Cloud correction commit `d8ced1b` (file: `.github/scripts/wp02_o1_a5_run.sh` only). (1) The outer `timeout --kill-after` is now derived from the harness: teardown budget = 2 x `R_RELEASE_WAIT_S` (two sequential R-thread joins = 20 s, read from the harness by `sed` so the two cannot drift), kill-after = budget + 10 s = 30 s (never below 30); the 90 s run limit and the 10-minute workflow limit are unchanged, and SIGINT still lets the harness `finally`/`teardown` run first. If the process exits 137 (SIGKILL) the schedule result is forced to INCONCLUSIVE (`pre_kill_classification` retained, `harness_sigkilled=true` in the cleanup record) and the later `DROP DATABASE ... WITH (FORCE)` is containment only, never proof of R's rollback. (2) `finalize()` reads `template_dropped` from `run-context.txt` (exact line `template_dropped=true`) and adds an independent mandatory summary check "template database dropped"; `false` or an absent value yields `overall_passed=false`, and the check is visible in `a5-summary.json`. Static evidence only: `bash -n`, `sed` extraction (returns 10), jq synthetic evaluation (true->passed, false/absent->failed; SIGKILL override), and a read of the harness (`except BaseException` + `finally: teardown`). No SQL, Django command, test, harness run, workflow dispatch or run; no ORM/model/migration/schema/E0/E1 change; PR #8 open and unmerged; merge and dispatch not authorized; O1/A5 OPEN; Physical Design Freeze = NO.
+
+
+## LOG-874 — PR #8 third static re-review: timeout grace remains insufficient (2026-12-07)
+
+Reviewed against the GitHub branch head `2072e3a41424e3072dbfcfff975bf060d104218c`; PR #8 remains open and unmerged. The earlier P2-B template cleanup acceptance gap is **ADDRESSED IN STATIC REVIEW**: `finalize()` requires the exact `template_dropped=true` run-context line and includes an independent mandatory jq summary check, so false or missing evidence makes `overall_passed=false`.
+
+**P2-A — timeout grace is improved but not yet proven sufficient.** The shell now derives a 30-second grace from two 10-second R-thread joins plus a 10-second floor/margin. However, the actual teardown path is not limited to those joins: after the first join it can execute `pg_terminate_backend()` through H (H's `statement_timeout` is 5 seconds), perform the second 10-second join, then query `pg_xact_status()` through H (again subject to the 5-second statement timeout), roll back/close H, write result and cleanup JSON, and flush the timeline. The two joins plus the two bounded SQL calls alone can consume the full 30 seconds, before rollback/close and evidence serialization overhead. Therefore `--kill-after=30` is not demonstrably greater than the full teardown budget and does not provide the stated margin. The current comment that the remaining statements are “a few short statements” does not establish a bound.
+
+**Required narrow correction:** make the full teardown path explicitly bounded and derive `kill-after` from all bounded waits/SQL timeouts plus a real margin (or otherwise reduce the internal waits). Keep the 90-second harness limit and 10-minute workflow timeout unchanged. Preserve fail-closed behavior: any forced kill or incomplete cleanup/evidence must remain INCONCLUSIVE; database force-drop is containment, not rollback proof. Also ensure the shell's SIGKILL detection and missing/partial artifact handling cannot allow a conclusive classification after interrupted teardown.
+
+No other new finding was identified in the reviewed run-script changes. The harness source itself remains unchanged from the prior reviewed version. Review was static only; no SQL, Django command, test, harness, workflow dispatch or workflow run was executed.
+
+**Disposition: PR #8 NOT READY FOR MERGE APPROVAL.** P2-B is addressed; P2-A remains OPEN. No application code, ORM, model, migration, schema, E0 or E1 change is requested. No merge, dispatch or execution is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**.
+
+## 16. Full teardown budget and fail-closed completion (2026-12-07)
+
+Cloud correction commit `aa29b0e` (files: `.github/scripts/wp02_o1_a5_harness.py`, `.github/scripts/wp02_o1_a5_run.sh`; no ORM/model/migration/schema/E0/E1 change). **Teardown budget (traceable constants in the harness, read by the run script with `sed`):** two thread joins = `TEARDOWN_JOINS` 2 x `R_RELEASE_WAIT_S` 10 s = 20 s; six server round trips on H (rollback; `pg_terminate_backend`; rollback after it; `pg_xact_status`; rollback after it; connection close) = `TEARDOWN_H_ROUNDTRIPS` 6 x `H_STATEMENT_TIMEOUT_S` 5 s = 30 s, each now capped server-side by H's `statement_timeout`, which is built from the same constant; total 50 s. Local timeline/result/cleanup file writes are not network bound and are covered by the margin. **kill-after = 50 s + 15 s margin = 65 s.** The 90 s run limit and 10-minute workflow limit are unchanged (worst case per schedule 90 + 65 = 155 s, two schedules 310 s, before provisioning); SIGINT still lets `finally`/`teardown` run. Residual: a hung network connection that statement_timeout cannot cap would hit SIGKILL, which is fail-closed. **Fail-closed:** the harness writes `sched-x-complete.json` last. After the process, any non-zero exit (124 timeout, 137 SIGKILL, crash) or a missing/mismatched completion marker forces the result to INCONCLUSIVE (`pre_incomplete_classification` kept; a missing result stays MISSING); `harness_completed`/`harness_sigkilled` are recorded, and a new mandatory per-schedule summary check requires `harness_completed == true`. A missing or empty cleanup/result artifact already fails the existing checks, so no interrupted path can reach `overall_passed=true`. Forced database drop is containment only. Static evidence only: `bash -n`, `py_compile`, constant extraction (10/5/2/6; a missing constant fails closed), budget arithmetic (50 / 65), jq synthetic evaluation (clean case passes; incomplete, SIGKILL and forced-INCONCLUSIVE cases fail; marker match/mismatch/missing). No SQL, Django command, test, harness run, workflow dispatch or run; PR #8 open and unmerged; merge and dispatch not authorized; O1/A5 OPEN; Physical Design Freeze = NO.
+
+
+## LOG-874 — PR #8 fourth static re-review: P2-A addressed (2026-12-07)
+
+Reviewed the live GitHub branch `cloud/log-874-a5-lock-footprint` at head `d3b82221a5fcef0d20ea9301ca1e85cee7f51b8f`; PR #8 is open and unmerged. Branch comparison: 29 commits ahead of `main`, 0 behind. Review was static only.
+
+**P2-A — teardown budget: ADDRESSED IN STATIC REVIEW.** The harness now declares plain numeric constants `R_RELEASE_WAIT_S=10`, `H_STATEMENT_TIMEOUT_S=5`, `TEARDOWN_JOINS=2`, and `TEARDOWN_H_ROUNDTRIPS=6`. The run script extracts these values from the harness and derives a 50-second teardown allowance plus a 15-second margin, for `timeout --kill-after=65`. H's psycopg connection builds its server-side `statement_timeout` from the same five-second constant. The two bounded joins account for up to 20 seconds; the six five-second slots conservatively cover the H rollback/terminate/status operations and connection close (the close itself is local and does not require a server response, so this accounting overestimates rather than understates the network round trips). The 90-second command timeout and 10-minute workflow timeout are unchanged.
+
+**Fail-closed completion: ADDRESSED IN STATIC REVIEW.** The harness writes the per-schedule completion marker only after result, cleanup and timeline evidence have been written. The shell accepts completion only when exit code is zero and the marker's schedule/classification match the result. Any non-zero exit, missing/mismatched marker or missing/invalid result leaves the schedule non-conclusive; the summary independently requires `harness_completed == true`, `harness_sigkilled == false`, successful exit and cleanup/rollback evidence. A timeout/crash path therefore cannot pass acceptance merely because an earlier result file contained OBSERVED/NOT_OBSERVED. A forced database drop remains containment, not rollback evidence. Network stalls that exceed server-side bounds may still cause SIGKILL, but such a path fails closed.
+
+**P2-B — template cleanup:** remains ADDRESSED; exact `template_dropped=true` is required by the final summary.
+
+**Disposition:** the timeout/cleanup findings from the previous review are addressed in static review. No new blocking issue was identified in the reviewed changes. This is not runtime validation: the harness has not been run against Django/PostgreSQL. Cloud-reported `bash -n`, `py_compile` and synthetic jq checks are recorded as reported evidence, not independently rerun in this review. No SQL, test, Django command, harness, workflow dispatch/run, merge or schema/ORM/migration change was performed or authorized by this review. PR #8 remains open and unmerged; merge and dispatch still require separate explicit owner authorization. O1/A5 remains OPEN pending the owner's next gate decision; Physical Design Freeze = **NO**.
