@@ -161,3 +161,32 @@ No application code, ORM, model, migration or schema changed; E0 and E1 untouche
 **Static evidence examined (and only this):** Python `py_compile` of the harness, `bash -n` of the run script, and a jq evaluation of the summary logic on synthetic JSON — the positive case passes (20 checks), and cases with `server_xact_status = committed` or `r_commit_attempted = true` fail as intended. The harness code paths were read line by line against Django's `atomic()` exit semantics and psycopg 3 transaction-status API. **No SQL, Django command, test, harness run, workflow dispatch or workflow run occurred; nothing was executed against PostgreSQL.** The corrected harness has never run against Django/PostgreSQL.
 
 **Status: P1/P2 CORRECTIONS IMPLEMENTED ON BRANCH / PR #8 OPEN / NOT MERGED / NOT DISPATCHED / RE-REVIEW REQUIRED.** Merge authorization: NOT GRANTED. Dispatch authorization: NOT GRANTED. O1/A5 remains OPEN. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+
+## 9. Re-review of Cloud's P1/P2 corrections (2026-12-07)
+
+**Reviewed branch head:** `ab64e984d42d1254e9befd33c7b552b3469d390b` (PR #8; branch `cloud/log-874-a5-lock-footprint`). The PR is open and unmerged. Review was static only; no SQL, Django command, test, harness, workflow dispatch or workflow run was performed.
+
+### 9.1 Prior findings
+
+- **P1 — R rollback evidence: ADDRESSED IN STATIC REVIEW.** The prior thread-ended/local-flag shortcut is replaced by evidence requiring a finished R thread, no commit attempt, Django outside atomic, an open R connection observed at PostgreSQL transaction state IDLE after the atomic block, and server-reported `aborted` status for R's xid. H rollback is checked for IDLE. The final jq gate checks the critical fields and makes an unproven rollback fail acceptance.
+- **P2 — query-start signal: ADDRESSED.** The return value of `query_started.wait()` is required and a missing signal is INCONCLUSIVE.
+- **P2 — isolation: ADDRESSED.** H and R isolation are recorded and asserted as `read committed`; final acceptance checks both.
+
+### 9.2 New P2 findings
+
+**P2-A — external timeout can pre-empt the harness's own teardown budget.**
+
+The harness uses `R_RELEASE_WAIT_S = 10` and can perform two sequential joins (initial release wait, then a second wait after `pg_terminate_backend`), for up to approximately 20 seconds plus database/serialization overhead. The shell wraps it with `timeout --signal=INT --kill-after=10 90`. If the first join consumes its full 10 seconds, the external timeout may send SIGKILL as the harness is only beginning its termination fallback; the harness then cannot finish recording rollback evidence or its cleanup artifact. The later forced database drop and acceptance failure make this fail closed rather than a false positive, but the documented graceful-cleanup guarantee is not met on this path.
+
+**Required correction:** align the outer kill-after grace period with the full internal teardown bound plus margin (for example, at least 30 seconds), or reduce and formally bound the internal waits so the external grace period exceeds them. Keep the overall workflow within its existing job timeout. Document that a forced kill is INCONCLUSIVE and rely on the outer database cleanup only as containment, not as proof of R rollback.
+
+**P2-B — template database cleanup is recorded but not an acceptance condition.**
+
+`finalize()` records `template_dropped=true|false` in `run-context.txt`, but the jq summary does not assert that value. A run could therefore satisfy `overall_passed` while template cleanup was reported false. The service is job-local and ephemeral, so this is not a persistent production-resource leak, but the evidence bundle must not claim cleanup acceptance without checking its recorded result.
+
+**Required correction:** add a required summary check that `template_dropped=true` is present in run context. If false or missing, overall acceptance must fail. Preserve the evidence that the service itself is job-local.
+
+### 9.3 Disposition
+
+The previous P1 and two P2 findings are addressed by static inspection. The two new P2 cleanup/timeout findings remain open. **PR #8 is still NOT READY for merge approval** until these narrow corrections are implemented and statically re-reviewed. No application code, ORM, model, migration, schema, E0 or E1 changes are requested. No execution, merge or dispatch is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization remains **NO-GO** outside previously approved narrow slices.
