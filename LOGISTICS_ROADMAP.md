@@ -1987,3 +1987,11 @@ For all five: `condeferrable`, `condeferred`, `convalidated`, `conenforced` = tr
 3. C2/A4 — مشاهدهٔ deferred FK/User-lock در Checkout در برابر membership service، فقط پس از تکمیل پروتکل مستقل.
 
 این ترتیب یک پیشنهاد برای طراحی مرحله است، نه مجوز اجرا. A5، S.2، S.3 و A4 هرکدام به تأیید صریح جداگانه نیاز دارند. هیچ Full Suite یا Workflow اضافی مجاز نیست. جزئیات E1 و محدودیت‌ها: [LOG-873 execution record](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) §§5–6.
+
+## LOG-874 — O1/A5 protocol prepared (2026-12-07; execution not authorized)
+
+The Product Owner approved prioritizing O1/A5 and preparing its protocol. Current main source was rechecked: `stores.review_services.review_store_edit_request` still uses the joined `select_for_update().select_related("store", "submitted_by")` query, followed by a separate Store lock. LOG-873/E1 already captured its unqualified joined `FOR UPDATE`; no SQL/EXPLAIN recapture is needed.
+
+The exact two-session protocol is recorded in [LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md](LOG-874_O1_A5_LOCK_FOOTPRINT_OBSERVATION_PROTOCOL.md). It contains two reciprocal holder/review-query observations on a disposable PostgreSQL 18.6 database: (A) hold Store S and NOWAIT-probe User N while the review query is blocked; (B) hold User N and NOWAIT-probe Store S while the review query is blocked. The protocol specifies fixture isolation, backend/blocker verification, savepoint handling for SQLSTATE 55P03, bounded cleanup, evidence artifacts and interpretation limits.
+
+**Authorization boundary:** this approval covers protocol preparation and documentation only. Cloud must next prepare the harness/commands and provisioning/cleanup proposal for review. It must not execute either schedule, run SQL/Django/tests, dispatch Actions, or modify the ORM query until the Product Owner gives a separate explicit authorization for the exact A5 run. No `of=("self",)` change is authorized. A4, S.2, S.3 and Full Suite remain separately gated. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside previously approved narrow slices.
