@@ -2003,3 +2003,26 @@ Cloud's full proposal is archived at [LOG-874_A5_EXECUTION_PROPOSAL.md](LOG-874_
 The two-session reciprocal NOWAIT design is acceptable in principle. Required corrections are recorded in the review: do not require a visible granted tuple-lock row in `pg_locks` (PostgreSQL normally does not expose row-level locks there); use exact `pg_blocking_pids` plus the controlled H-held target row lock as primary blocker proof. Capture the runtime SQL hash once per schedule and one non-ANALYZE EXPLAIN per schedule as plan-only evidence; do not rerun E1 catalog evidence or infer lock order from EXPLAIN. `pgrowlocks` remains disabled; no automatic rerun after failure/INCONCLUSIVE.
 
 **Next gate:** owner approval is pending for (a) implementing the four additive A5 harness/workflow files on a branch and opening a PR, after the required corrections are incorporated. PR merge (b) and one-time dispatch (c) are deliberately not pre-authorized; each requires review of the actual diff/final workflow and separate explicit owner approval. No A5 execution, SQL, Django command, test or workflow dispatch is authorized now. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
+
+
+## LOG-874 — A5 harness implemented on branch; PR #8 open (2026-12-07)
+
+**Owner authorization:** implement the additive A5 harness on a dedicated branch and open a PR targeting `main` — **branch + PR only**. Merge authorization: **NOT GRANTED**. Dispatch authorization: **NOT GRANTED**.
+
+**Implementation record.** Base `main` HEAD `1aa7fef69c9dc1d81f7a5aa87aa9f24dfb1ce1b2`; `stores/review_services.py` blob `0377c683baad74ccb93b12a04d2359879dda1938` (unchanged). Branch `cloud/log-874-a5-lock-footprint`; implementation commit `6885c44143280ce24a81d6abb27fd767bd7ea8aa`; PR [#8](https://github.com/reza-7367/LOGISTICS/pull/8) (open, unmerged). PR #6 and its branch were not touched. Four additive files only:
+- `.github/workflows/wp02-o1-a5-lock-footprint.yml` (manual `workflow_dispatch` only, 10-minute job timeout, `postgis/postgis:18-3.6`)
+- `.github/scripts/wp02_o1_a5_run.sh`
+- `.github/scripts/wp02_o1_a5_migrate.py`
+- `.github/scripts/wp02_o1_a5_harness.py`
+
+Design as implemented: a migrated template database (the pinned 47-migration manifest, SHA-256 `37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943`, applied once) and one fresh database cloned from it per schedule; one Python process per schedule; Session H (psycopg) and Session R (Django connection in its own thread, never commits) only; NOWAIT probe inside a savepoint; bounded timeouts and guaranteed rollback/teardown; no third observer connection, no background writer, no `pgrowlocks`, no automatic rerun. Evidence corrections incorporated: (1) primary blocker evidence is `pg_blocking_pids(R) == [H]` plus the harness-known H-held target row lock, a wait attributable to H's transaction id or the target relation, and no third client backend — a granted `tuple` row in `pg_locks` is recorded when present but never required; (2) the Django-emitted SQL (pre-captured without execution and as executed by R) must match the E1 SQL SHA-256 `9040630bea974d975478746dce2b1233de23349ddc020f09a40d75aea587f43b`, a mismatch is INCONCLUSIVE; one non-ANALYZE EXPLAIN per schedule is labelled "plan evidence only". The ORM queryset is unchanged (no `of=("self",)`). Expected A/B outcomes in the proposal remain predictions.
+
+**Static inspection performed (and only this):** Python `py_compile` of both scripts, `bash -n` of the orchestration script, YAML parsing of the workflow (triggers: `workflow_dispatch` only; timeout 10), confirmation that the SQL normalization reproduces the E1 hash from the E1 job log's SQL text, and a jq evaluation of the summary logic on synthetic JSON (positive and INCONCLUSIVE cases). Result: no syntax errors; the summary logic classifies as intended. **No SQL, Django command, test, workflow dispatch or workflow run occurred; nothing was executed against PostgreSQL.** The Python harness has therefore never run against Django/PostgreSQL; its first execution will be the authorized run.
+
+**Status: IMPLEMENTED ON BRANCH / PR OPEN / NOT MERGED / NOT DISPATCHED. A5 was neither executed nor validated.** O1/A5 remains OPEN pending PR review and a later, separately authorized merge and one-time dispatch. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.
+
+### Next bounded steps (each needs separate owner authorization)
+
+1. Owner/architect review of PR #8 diff (workflow permissions, service configuration, timeouts, cleanup, artifact handling).
+2. Explicit merge authorization (not granted).
+3. After merge: explicit authorization naming the workflow and a single dispatch (not granted).

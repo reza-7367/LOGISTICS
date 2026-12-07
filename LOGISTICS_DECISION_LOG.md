@@ -3148,3 +3148,8 @@ The two-session reciprocal NOWAIT design is accepted in principle, subject to th
 **Authorization status:** no implementation/merge/dispatch permission has yet been granted by this record. Recommended next approval is limited to (a) additive branch + PR implementation of the four proposed files and required documentation corrections. (b) PR merge and (c) the exact one-time workflow dispatch remain separate, later approvals after the actual diff and final workflow are inspected. No A5 execution, SQL, Django command, test or workflow run is authorized.
 
 O1/A5 remains OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING. Physical Design Freeze = NO. Global Implementation Authorization = NO-GO outside approved narrow slices.
+
+
+## LOG-874 — A5 implementation permission record (2026-12-07; no new lock-design decision)
+
+The Product Owner authorized implementation of the additive A5 harness on a branch and a PR only, after the architecture review's staged recommendation (a). Merge (b) and dispatch (c) were not authorized. Cloud opened PR #8 from `cloud/log-874-a5-lock-footprint` (implementation commit `6885c44143280ce24a81d6abb27fd767bd7ea8aa`; four additive files; base `1aa7fef69c9dc1d81f7a5aa87aa9f24dfb1ce1b2`). No application code, ORM, model, migration, schema, E0 or E1 file changed, and nothing was executed. The two required evidence corrections (no mandatory tuple-lock row; E1 SQL-hash guard with plan-only EXPLAIN) are implemented as review-specified. Gates unchanged: O1/A5 OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices; A4/S.2/S.3/Full Suite not authorized.

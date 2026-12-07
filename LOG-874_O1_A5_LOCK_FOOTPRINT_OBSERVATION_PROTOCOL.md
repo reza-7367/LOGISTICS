@@ -156,3 +156,12 @@ The owner-provided execution proposal and architecture review clarify two eviden
 Other proposal boundaries are accepted for planning: `pgrowlocks` remains off; no automatic reruns; the workflow is manual-only; and branch/PR implementation, PR merge and one-time dispatch remain separate authorization gates. This addendum does not grant any of those permissions.
 
 **Current gate:** O1/A5 = OPEN / PROPOSAL REVIEWED / OWNER AUTHORIZATION PENDING.
+
+
+## 11. Clarifications required by the proposal review (2026-12-07)
+
+These clarify §2, §5, §6 and §7 and apply to the harness in PR #8:
+
+1. **Blocker evidence (replaces any requirement for a tuple-lock row).** PostgreSQL stores row-level locks on disk, so they normally do not appear in `pg_locks`. Primary evidence per schedule is `pg_blocking_pids(R_pid) == [H_pid]`, the harness-known fact that H holds the only deliberately conflicting target row lock, R's wait captured while its query is active (its ungranted transaction-id wait, or a tuple-lock row for the target relation, recorded where visible) and the absence of any third client backend. Tuple rows are corroboration only; their absence does not invalidate a schedule.
+2. **SQL and EXPLAIN (resolves the §2/§7 wording).** The E1 catalog and E1 evidence stay immutable and are not recaptured. A5 nevertheless captures the SQL Django actually emits (once pre-captured without execution, and as executed by R) solely as a query-drift guard: its normalized SHA-256 must equal the E1 hash `9040630bea974d975478746dce2b1233de23349ddc020f09a40d75aea587f43b`, otherwise the schedule is INCONCLUSIVE. One non-ANALYZE `EXPLAIN (VERBOSE, COSTS, SETTINGS)` per schedule fixture is recorded and labelled "plan evidence only"; it is never used to infer lock order.
+3. Implementation status: the harness is implemented on branch `cloud/log-874-a5-lock-footprint` in PR #8 (commit `6885c44143280ce24a81d6abb27fd767bd7ea8aa`), unmerged and never run. Execution remains **NOT AUTHORIZED**; merge and a one-time dispatch each need separate explicit owner authorization.
