@@ -2026,3 +2026,10 @@ Design as implemented: a migrated template database (the pinned 47-migration man
 1. Owner/architect review of PR #8 diff (workflow permissions, service configuration, timeouts, cleanup, artifact handling).
 2. Explicit merge authorization (not granted).
 3. After merge: explicit authorization naming the workflow and a single dispatch (not granted).
+
+
+## LOG-874 — PR #8 review gate (2026-12-07)
+
+Static architecture/code review of PR #8 at branch head `3f8aea1a77556e37bbaf11859c681825874ff4bc` is complete for the four implementation files and relevant protocol/model contracts. The design is acceptable in principle, but the implementation is **NOT READY FOR MERGE APPROVAL** because the R rollback flag is inferred from thread termination rather than verified transaction rollback/idle state. The harness also needs to require the R query-start event and preserve/assert R's transaction isolation in the evidence.
+
+**Next bounded step:** Cloud makes only these harness/evidence corrections on `cloud/log-874-a5-lock-footprint`, updates the review and status records, and returns the new PR diff for static re-review. No SQL, test, Django command, harness execution, workflow dispatch or merge is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO**.
