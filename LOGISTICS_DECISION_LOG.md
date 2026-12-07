@@ -3176,3 +3176,7 @@ The architecture static audit of PR #8 (P1 rollback evidence; P2 query-start wai
 Static re-review at branch head `ab64e984d42d1254e9befd33c7b552b3469d390b` finds the earlier rollback proof P1 and query-start/isolation P2 corrections addressed. Two new P2 evidence/cleanup issues remain: the external `timeout --kill-after=10` may pre-empt the harness's possible ~20-second teardown sequence; and final jq acceptance does not require the recorded `template_dropped=true` result. These are execution-harness/cleanup quality issues only and make no new lock-design decision.
 
 PR #8 remains open and is not ready for merge approval. Cloud is to make only the bounded timeout-grace and template-drop acceptance corrections, then return the updated diff. No SQL, Django command, test, harness, workflow execution, merge or dispatch is authorized. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside approved narrow slices.
+
+## LOG-874 — second-review cleanup corrections implemented (2026-12-07; no lock-design decision)
+
+Cloud implemented the two P2 cleanup corrections on PR #8 (`d8ced1b`): kill-after sized to the harness teardown budget with SIGKILL forced to INCONCLUSIVE, and a mandatory `template_dropped=true` acceptance check. No architectural or lock-design decision changed; PR #8 remains open and unmerged pending static re-review and separate owner authorization.
