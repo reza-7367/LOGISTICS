@@ -1,0 +1,146 @@
+# LOG-874 — O1/A5 joined-row-lock footprint observation protocol
+
+**Date:** 2026-12-07  
+**Repository:** `reza-7367/LOGISTICS`  
+**Branch:** `main`  
+**Prepared against HEAD:** `e1ad648cbef136f6650adc889b1758b9f00ddec7`  
+**Source baseline:** `stores/review_services.py` blob `0377c683baad74ccb93b12a04d2359879dda1938`  
+**Related evidence:** LOG-871 §5; LOG-873 E1 artifact `16008453643`  
+**Status:** PROTOCOL PREPARED / EXECUTION NOT AUTHORIZED
+
+## 1. Purpose and exact question
+
+Determine, using two PostgreSQL sessions and the real joined locking queryset used by `review_store_edit_request`, whether the review statement:
+
+1. has already acquired a conflicting row lock on submitter User N when it is blocked waiting for Store S; and
+2. has already acquired a conflicting row lock on Store S when it is blocked waiting for submitter User N.
+
+The primary unresolved O1 hypothesis is the first condition: review may hold User N while waiting for Store S, opposite the Store → User prefix in the ownership-transfer writer. The reciprocal observation guards against inferring a lock order from SQL join order or EXPLAIN alone.
+
+This protocol observes only the first joined SELECT. It does not invoke the complete review command, perform a review decision, update a Store, delete a file, or change application behavior.
+
+## 2. Evidence already established (do not repeat)
+
+LOG-873/E1 has already independently established:
+
+- The generated query is an inner join of `stores_storeeditrequest`, `stores_store` and `accounts_user`.
+- Its locking clause is unqualified `FOR UPDATE`, with no `OF` target.
+- PostgreSQL therefore includes all lockable joined relations in the row-mark scope.
+- The one-row fixture EXPLAIN contains `LockRows` above nested loops.
+- The EXPLAIN plan does not establish row-lock acquisition order.
+
+The current source still expresses the first query as:
+
+```python
+StoreEditRequest.objects.select_for_update().select_related(
+    "store", "submitted_by"
+).get(pk=request_id)
+```
+
+It is followed by a separate Store `select_for_update()`. The second statement is not part of this A5 observation. Do not recapture the E1 catalog, regenerate the same SQL/EXPLAIN evidence, or alter the queryset before this observation.
+
+## 3. Environment and fixture requirements
+
+Use only a newly created, disposable local PostgreSQL database matching the already pinned E1 environment:
+
+- PostgreSQL 18.6;
+- PostGIS 3.6.4;
+- Django 6.1.3;
+- exact pinned 47-migration manifest and checksum from LOG-873;
+- no shared, staging, or production database.
+
+Before each schedule, record and assert database identity, server version, PostGIS version, applied migration count and manifest hash. Abort closed if any assertion differs.
+
+Create the smallest valid fixture set:
+
+- one Store S;
+- one active OWNER or MANAGER User N who is the StoreEditRequest submitter;
+- one pending StoreEditRequest R with `store_id=S` and `submitted_by_id=N`;
+- any required category/other rows needed to create a valid request, without adding concurrent writers.
+
+Record exact primary keys. Ensure no other worker, request, signal handler or background process touches S, N or R during the observation. No fixture may be shared outside the disposable database.
+
+## 4. Two-session harness contract
+
+Use exactly two PostgreSQL sessions:
+
+- **Session H (holder/prober):** owns the deliberately held row lock and performs the NOWAIT probe in the same transaction.
+- **Session R (review query):** executes the exact joined locking queryset inside its own transaction.
+
+A separate observer connection is not required. Session H can inspect `pg_stat_activity`, `pg_locks` and `pg_blocking_pids(R_pid)` while Session R is waiting.
+
+Use independent Django database connections (or independent psycopg connections). Do not use a single connection across threads. Set an explicit bounded observation deadline and a statement timeout as a cleanup guard; timeout without a confirmed wait is INCONCLUSIVE, not a pass/fail result. Always roll back both sessions in a `finally` path.
+
+The review query must be the exact source queryset above, with the same `request_id`. Do not replace it with a hand-written SQL query, a narrower `of=("self",)` query, or the later Store lock statement. Capture the actual SQL emitted by Django and verify it still matches the E1 joined query shape before interpreting results.
+
+## 5. Schedule A — Does review hold User N while waiting for Store S?
+
+1. Session H begins a transaction and locks only Store S using `SELECT id FROM stores_store WHERE id = %s FOR UPDATE`. Keep this transaction open.
+2. Session R begins a transaction and executes the exact review queryset for R. It should block on the Store row held by H if the query attempts that row mark before completing.
+3. Session H polls `pg_blocking_pids(R_pid)` until it confirms R is blocked by H. If this relationship is not confirmed within the bounded deadline, mark the schedule INCONCLUSIVE and clean up.
+4. While still holding Store S, Session H attempts `SELECT id FROM accounts_user WHERE id = %s FOR UPDATE NOWAIT` for User N.
+5. Execute the probe inside a savepoint. If PostgreSQL returns SQLSTATE `55P03`, roll back to the savepoint before any further query; the transaction must not remain in the aborted state. If it succeeds, release the savepoint normally.
+6. Capture the probe result, SQLSTATE (if any), both backend PIDs, `pg_stat_activity`, `pg_blocking_pids(R_pid)`, and relevant `pg_locks` rows. Verify that the only possible competing lock holder on N is Session R; otherwise the observation is invalid.
+7. Roll back Session R and Session H, releasing all locks.
+
+**Interpretation:**
+
+- **NOWAIT fails with 55P03**, while R is confirmed blocked by H on S and no third session can hold N: R has already acquired a conflicting lock on User N before it can finish waiting for Store S. The hypothesized O1 reverse edge is observed for this exact query, fixture and plan.
+- **NOWAIT succeeds**, with the same confirmed R→H wait on S and no competing session: R has not acquired a conflicting lock on User N at that observation point. The hypothesized reverse edge is not observed for this schedule.
+- Any timeout, unexpected blocker, extra session, fixture mismatch or unconfirmed wait makes the result **INCONCLUSIVE**.
+
+## 6. Schedule B — Reciprocal observation: does review hold Store S while waiting for User N?
+
+1. Recreate or reset the same isolated fixture and use fresh transactions.
+2. Session H begins a transaction and locks only User N using `SELECT id FROM accounts_user WHERE id = %s FOR UPDATE`. Keep this transaction open.
+3. Session R begins a transaction and executes the exact review queryset for R.
+4. Session H confirms through `pg_blocking_pids(R_pid)` that R is blocked by H on User N.
+5. While holding User N, Session H probes Store S with `SELECT id FROM stores_store WHERE id = %s FOR UPDATE NOWAIT`, again inside a savepoint.
+6. Capture the same session, lock, blocker and SQLSTATE evidence as Schedule A. Verify no third session can hold S.
+7. Roll back both sessions.
+
+**Interpretation:**
+
+- **NOWAIT fails with 55P03**, while R is confirmed blocked by H on N and no third session can hold S: R has already acquired a conflicting Store S lock before it waits on User N.
+- **NOWAIT succeeds** under those same conditions: R has not acquired a conflicting Store S lock at that observation point.
+- Any unconfirmed wait or contamination is **INCONCLUSIVE**.
+
+The pair of schedules identifies which joined row lock is already held at each deliberately induced wait. It does not establish a universal lock order for every PostgreSQL plan, row count, isolation context or future query shape.
+
+## 7. Required evidence bundle and acceptance
+
+Cloud must prepare an evidence bundle containing:
+
+1. run context: commit SHA, database identity, PG/PostGIS/Django versions, migration count and manifest SHA-256;
+2. fixture identities (Store S, User N, request R) and proof of isolated disposable scope;
+3. exact Django-generated SQL and parameter types (redact values not needed for reproduction);
+4. `EXPLAIN (VERBOSE, COSTS, SETTINGS)` for the same query/fixture, explicitly labelled as plan evidence only;
+5. Session H and Session R backend PIDs;
+6. for each schedule: exact holder statement, review-query start/wait, `pg_blocking_pids`, relevant `pg_stat_activity` and `pg_locks` snapshots, NOWAIT statement/result/SQLSTATE, and cleanup outcome;
+7. a machine-readable result for Schedule A and Schedule B: `OBSERVED`, `NOT_OBSERVED` or `INCONCLUSIVE`;
+8. checksums for every artifact file.
+
+Acceptance requires both schedules to have a confirmed blocker relationship, a clean NOWAIT probe result, no third-party lock contamination and successful rollback/cleanup. If either schedule is inconclusive, do not claim A5 closed. Do not report a deadlock: this protocol intentionally induces a one-way wait and probes the other row lock; it is not a deadlock reproduction.
+
+A result is scoped to the exact source commit, query, fixture, database and observed plan. If the two schedules produce contradictory or non-repeatable results, preserve all observations and classify A5 as unresolved pending architecture review; do not average or select the convenient result.
+
+## 8. Prohibited actions and separate authorization gate
+
+This document authorizes preparation of the protocol only. It does **not** authorize Cloud or any operator to:
+
+- run either schedule, SQL probe, Django command, test, or concurrency harness;
+- dispatch a GitHub Actions workflow or add/enable a workflow;
+- change `review_store_edit_request`, add `of=("self",)`, change lock order, or modify any application/model/migration/schema;
+- run C2/A4, C3/S.2, C4/S.3, Full Suite, or any unrelated test/CI;
+- connect to a shared or production database.
+
+Before execution, Cloud must return the proposed harness implementation/commands, exact disposable-database provisioning and cleanup plan, bounded timeouts, expected evidence files and resource impact for owner review. The Product Owner must then grant a separate explicit authorization for the exact A5 execution scope. No implied authorization is created by approval of this protocol.
+
+## 9. Decision after evidence
+
+- If Schedule A observes User N held while review waits for Store S, retain O1 as an observed reverse edge and prepare a separate narrow remediation proposal. Do not automatically change the query.
+- If Schedule A does not observe the User edge, record that the hypothesized reverse edge was not observed for this exact schedule; O1 remains open until the reciprocal result and architecture review are complete.
+- If Schedule B observes Store S held while review waits for User N, record that as the reciprocal joined-lock observation; assess whether it is consistent with the Store-first path and whether any relevant writer creates a reverse edge.
+- Only after both observations are reviewed may a separate owner decision consider narrowing the first query's lock target (for example, `of=("self",)`). Any change requires its own implementation and focused regression authorization.
+
+**Gate remains:** O1/A5 = OPEN / PROTOCOL PREPARED; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside already approved narrow slices.
