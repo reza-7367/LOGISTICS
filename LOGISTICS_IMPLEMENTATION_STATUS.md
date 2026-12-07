@@ -1806,3 +1806,13 @@ Run `47700284161` / job `146242530578` succeeded on `main` at `c38626e9f8088256a
 The protocol uses exactly two PostgreSQL sessions and two reciprocal observations to determine which joined row lock is already held when the review query is deliberately blocked: Store-held/User-NOWAIT probe, then User-held/Store-NOWAIT probe. It requires a disposable PostgreSQL 18.6/PostGIS 3.6.4/Django 6.1.3 database with the exact 47-migration manifest, isolated fixtures, confirmed `pg_blocking_pids`, relevant `pg_locks`/`pg_stat_activity`, savepoint-safe NOWAIT handling, rollback and checksummed evidence.
 
 **No A5 schedule, SQL probe, Django command, test, workflow or CI was executed for LOG-874.** The current owner approval is limited to protocol preparation and repository documentation. Cloud must submit the proposed harness, commands, database provisioning/cleanup plan and resource impact for review; a separate explicit owner authorization is required before execution. No ORM/code/schema change is authorized. A4/S.2/S.3 and Full Suite remain separately gated.
+
+## LOG-874 — A5 proposal review (2026-12-07)
+
+The Cloud proposal is archived in [LOG-874_A5_EXECUTION_PROPOSAL.md](LOG-874_A5_EXECUTION_PROPOSAL.md). Architecture review: [LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md](LOG-874_A5_EXECUTION_PROPOSAL_REVIEW.md). Baseline verification at review start confirmed main HEAD `d7a1a4acf35f7a7dbe0fa835bf13e72e38a2d90a` and source blob `0377c683baad74ccb93b12a04d2359879dda1938`.
+
+**Disposition: ACCEPTABLE IN PRINCIPLE WITH REQUIRED CORRECTIONS / OWNER AUTHORIZATION PENDING.** The reciprocal two-session schedules, isolated template-cloned databases, independent Django connection, bounded NOWAIT probes, no-write review SELECT, rollback and cleanup are suitable for the bounded O1 question.
+
+Required correction: a visible granted `tuple` row in `pg_locks` must not be mandatory because PostgreSQL normally does not expose row-level locks in that view. Primary blocker evidence is `pg_blocking_pids(R_pid)=[H_pid]` plus the controlled fact that H holds the only conflicting target row lock; tuple rows are supplemental if present. Capture actual emitted SQL once per schedule for the pinned hash guard and one non-ANALYZE EXPLAIN per schedule as plan-only evidence; no E1 catalog rerun and no lock-order inference from EXPLAIN. `pgrowlocks` remains off; no automatic rerun.
+
+No implementation, SQL probe, Django command, test or workflow was executed. Only the proposal and review documents were added and architecture/protocol documentation was updated. Approval for branch/PR implementation is pending. Merge and the single dispatch are not pre-authorized and require separate later owner approvals. A4/S.2/S.3 and Full Suite remain separately gated.
