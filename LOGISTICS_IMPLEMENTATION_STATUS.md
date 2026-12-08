@@ -1,3 +1,5 @@
+> **LATEST CHECKPOINT — 2026-12-08 / LOG-883:** Owner authorized the exact A4 Checkout ordering observation in two variants (with/without optional saved-address insert). A manual-only workflow and harness are prepared on `cloud/log-883-a4-checkout-observation`, but are not merged or dispatched. No runtime conclusion exists; connected GitHub tooling has no `workflow_dispatch` action. A4 is AUTHORIZED / PREPARED / NOT EXECUTED. O1 and C2 remain OPEN; no application ORM change, reciprocal deadlock test or Full Suite is authorized. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside separately approved narrow slices.
+
 > **LATEST CHECKPOINT — 2026-12-08 / LOG-882:** Read-only source reconciliation completed against main HEAD `5b3e31da08789b386e96f0aa13df71c2a16a54df`. A5 remains CLOSED for its exact bounded scope; O1 remains OPEN because Checkout's deferred User-before-Store FK-check order is not runtime-qualified. Named Store-side service paths are Store-first; Checkout is a conditional reverse-edge candidate. Next step: existing LOG-865 A4 observation under separate authorization. No A4, tests, SQL, Django command, workflow or application change was executed. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside separately approved narrow slices.
 
 > **PRECEDING CHECKPOINT — 2026-12-08 / LOG-880:** A5 run `48002865210` completed its two schedules but both are INCONCLUSIVE due to stale `pg_stat_activity` activity information in H's long-lived transaction. `pg_blocking_pids(R)` identified H; rollback and cleanup proofs passed. No lock-footprint conclusion. O1/A5 OPEN; Physical Design Freeze = **NO**.
@@ -1965,3 +1967,19 @@ The LOG-880 snapshot fix is now runtime-validated in this run. The result is not
 - StoreEditRequest.submitted_by and reviewed_by FK behavior, Django Admin/Collector paths, alternative production plans, and the complete cross-module writer inventory remain outside this bounded reconciliation.
 
 **Disposition:** A5 protocol CLOSED for exact scope; O1 broader architecture OPEN / EVIDENCE-FIRST; C2 Checkout ordering remains OPEN. Next evidence is the existing LOG-865 A4 observation: real Checkout blocked at COMMIT behind a Store holder, with User N `FOR UPDATE NOWAIT` probes, repeated with and without the optional saved-address insert. A4 requires separate explicit authorization and was not run. No ORM `of=("self",)` change is proposed or authorized. Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside separately approved narrow slices. Full source audit: [LOG-882_O1_WRITER_LOCK_ORDER_RECONCILIATION.md](LOG-882_O1_WRITER_LOCK_ORDER_RECONCILIATION.md).
+
+
+## LOG-883 — A4 harness readiness (2026-12-08)
+
+**Owner authorization:** GRANTED for exactly two real-Checkout observations: (1) with the optional UserAddress insert and (2) without it. The protocol is a Store-holder / Checkout-COMMIT-wait / independent User `FOR UPDATE NOWAIT` observation. It is not a deadlock test.
+
+**Prepared on branch:** `cloud/log-883-a4-checkout-observation` (based on main HEAD `fd6157d52ee1b700730a4fdf4ad3fc8365fcff8a`). Files:
+- [LOG-883_A4_EXECUTION_HARNESS.md](LOG-883_A4_EXECUTION_HARNESS.md)
+- `.github/scripts/wp02_a4_checkout_fk_order_observation.py`
+- `.github/workflows/wp02-a4-checkout-deferred-fk-order-observation.yml`
+
+The workflow is manual-only and requires `main`; it uses a job-local PostgreSQL 18/PostGIS service, the pinned 47-migration E1 provisioner, and the exact three C2 deferred FKs. The harness invokes the actual `orders.views.order_create` view through Django's test Client. It records backend identity, `pg_stat_activity`, `pg_blocking_pids`, `pg_locks`, redacted SQL trace, independent NOWAIT result, committed row counts and checksums.
+
+**Not executed:** No PR merge, Python syntax check, Django command, SQL experiment, test or Actions dispatch has occurred. The connected GitHub integration exposes no `workflow_dispatch` operation. The harness has source-level review only; runtime behavior remains unvalidated. Do not interpret preparation as A4 evidence. After PR review/merge, the workflow must be manually dispatched once on `main`, then its artifact independently audited.
+
+**Current gates:** A5 CLOSED for its exact bounded scope; O1 OPEN / EVIDENCE-FIRST; C2 OPEN pending A4 runtime observation; Physical Design Freeze = **NO**; global Implementation Authorization = **NO-GO** outside separately approved narrow slices. No ORM `of=("self",)` or other application change is proposed by LOG-883.
