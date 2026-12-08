@@ -3,7 +3,8 @@
 **Date:** 2026-12-09  
 **Repository:** `reza-7367/LOGISTICS`  
 **Preparation base:** `355baf78d5ef7d880da8feada0444ac0d96234a7`  
-**Status:** PREPARED ON BRANCH / NOT MERGED / NOT DISPATCHED / NOT EXECUTED  
+**Status:** MERGED TO MAIN via PR #17 / NOT DISPATCHED / NOT EXECUTED
+**Merge commit:** `f8015dac81b3721abdf3df9d17e9d22cdfc5ec34`  
 **Authorization:** Product Owner authorized preparation of this bounded experiment. Manual execution is intentionally left to the owner after merge.
 
 ## 1. Objective
@@ -90,7 +91,7 @@ A green GitHub Actions conclusion means the harness completed and cleaned up. It
 - Harness: `.github/scripts/wp02_log889_reciprocal_deadlock.py`
 - Reuses the existing A4 fixture/session and pinned migration helpers; does not alter them.
 
-After this PR is merged, the owner must manually run the workflow from GitHub Actions on `main`. The current connected GitHub integration does not expose a workflow-dispatch action, so this preparation does not dispatch it.
+The workflow is now merged to `main`. The owner must manually run it from GitHub Actions on `main`. The current connected GitHub integration does not expose a workflow-dispatch action, so this preparation does not dispatch it.
 
 ## 7. Governance
 
