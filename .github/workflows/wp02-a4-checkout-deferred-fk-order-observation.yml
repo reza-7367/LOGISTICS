@@ -1,0 +1,156 @@
+name: wp02-a4-checkout-deferred-fk-order-observation
+
+# LOG-883 / A4. Manual-only. Executes the real Checkout view against a
+# disposable PostgreSQL 18/PostGIS service; never targets a shared database.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp02-a4-checkout-deferred-fk-order-observation
+  cancel-in-progress: false
+
+jobs:
+  a4-observation:
+    name: A4 real Checkout deferred User/Store FK ordering
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_pinmarket_wp02_e1_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_pinmarket_wp02_e1_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: testserver,localhost
+      DB_NAME: test_pinmarket_wp02_e1_disposable
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGDATABASE: test_pinmarket_wp02_e1_disposable
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      GUARD_BASELINE: 53ee352320f37653d9c60be1615a21e6f59d5a7a
+      E1_OUTPUT_DIR: a4-checkout-output
+      A4_OUTPUT_DIR: a4-checkout-output
+      E1_MANIFEST_PATH: .github/scripts/wp02_e0_current_schema_manifest.json
+      E1_MANIFEST_SHA256: 37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require main and verify no application or migration drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "::error::A4 must be dispatched against main"; exit 1;
+          }
+          echo "commit=$(git rev-parse HEAD) baseline=$GUARD_BASELINE"
+          git merge-base --is-ancestor "$GUARD_BASELINE" HEAD || {
+            echo "::error::Pinned baseline is missing or not an ancestor of HEAD"; exit 1;
+          }
+          app_paths=(
+            FreshMarket accounts cart catalog common geo logistics
+            measurement media_assets orders stores manage.py requirements.txt
+          )
+          for path in "${app_paths[@]}"; do
+            git cat-file -e "$GUARD_BASELINE:$path" || {
+              echo "::error::Guarded path is absent at baseline: $path"; exit 1;
+            }
+          done
+          drift="$(git diff --no-renames --name-status "$GUARD_BASELINE" HEAD -- \
+            "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            ':(exclude,glob)**/test_*.py' \
+            ':(exclude,glob)**/*_tests.py' \
+            ':(exclude,glob)**/tests/**' \
+            ':(exclude)stores/services.py' \
+            ':(exclude).github')"
+          if [[ -n "$drift" ]]; then
+            echo "$drift"
+            echo "::error::Application source or migration drifted from the pinned baseline"
+            exit 1
+          fi
+          service_changes="$(git diff --no-ext-diff --no-renames --unified=0 \
+            "$GUARD_BASELINE" HEAD -- stores/services.py \
+            | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' || true)"
+          expected_service_changes="$(printf '%s\n' \
+            '-        new_owner = User.objects.select_for_update().get(' \
+            '+        new_owner = User.objects.select_for_update(no_key=True).get(')"
+          if [[ "$service_changes" != "$expected_service_changes" ]]; then
+            echo "$service_changes"
+            echo "::error::stores/services.py differs from the exact approved C1 change"; exit 1;
+          fi
+          echo "Application and migration baseline guard passed."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Prove fresh job-local disposable database
+        run: bash .github/scripts/wp02_e1_c2_c4_fk_trigger_report.sh preflight
+
+      - name: Record immutable run context
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$A4_OUTPUT_DIR"
+          {
+            echo "work_package=LOG-883-A4"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "ref=$GITHUB_REF"
+            echo "workflow=$GITHUB_WORKFLOW"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "image=postgis/postgis:18-3.6"
+            echo "database=$PGDATABASE"
+            echo "manifest_sha256=$E1_MANIFEST_SHA256"
+          } > "$A4_OUTPUT_DIR/run-context.txt"
+
+      - name: Apply only the pinned 47-migration disposable schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/wp02_e1_migrate.py 2>&1 | tee "$A4_OUTPUT_DIR/migrate.log"
+
+      - name: Execute the two real-Checkout A4 observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/wp02_a4_checkout_fk_order_observation.py \
+            2>&1 | tee "$A4_OUTPUT_DIR/a4-step.log"
+
+      - name: Upload A4 observation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp02-a4-checkout-deferred-fk-order-observation
+          path: a4-checkout-output/
+          if-no-files-found: warn
