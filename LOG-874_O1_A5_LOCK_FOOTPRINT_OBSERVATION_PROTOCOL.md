@@ -234,3 +234,14 @@ Reviewed the live GitHub branch `cloud/log-874-a5-lock-footprint` at head `d3b82
 ## LOG-874 — runtime observation result (2026-12-08)
 
 The single authorized run `47915191867` did not produce an admissible observation. Both schedules are **INCONCLUSIVE / MISSING** due to a `Recorder.event()` argument-name collision in the harness's rollback-check recording path. The artifact and checksums were independently verified; however, schedule result/SQL/EXPLAIN/blocker/NOWAIT/rollback evidence is absent or invalid. Database cleanup does not establish rollback. The protocol itself and expected outcomes are not validated by this run. See [LOG-874_A5_RUNTIME_EXECUTION_AUDIT.md](LOG-874_A5_RUNTIME_EXECUTION_AUDIT.md). No rerun is authorized; the one-time authorization is consumed. O1/A5 OPEN; Physical Design Freeze = **NO**.
+
+
+## 16. LOG-881 — corrected A5 runtime observation result (2026-12-08)
+
+The corrected manual workflow [run 48053725462](https://github.com/reza-7367/LOGISTICS/actions/runs/48053725462), attempt 1, ran on `main` commit `d6935aaf7d9933091c6fb4212d3070b7bbaa0933`. Both schedules produced conclusive results and all protocol acceptance conditions passed. Artifact `16164666637` was independently downloaded; its ZIP SHA-256 matches GitHub's API digest and all 29 entries in `SHA256SUMS` passed. The machine summary passed 23/23 checks; each schedule passed 36/36 checks. Full evidence: [LOG-881_A5_RUNTIME_OBSERVATION_AUDIT.md](LOG-881_A5_RUNTIME_OBSERVATION_AUDIT.md).
+
+- **Schedule A — NOT_OBSERVED:** H held Store S; R was confirmed blocked by H and actively waiting on a transaction-ID lock. The User N `FOR UPDATE NOWAIT` probe acquired successfully. R did not already hold a conflicting User N lock at that observation point.
+- **Schedule B — OBSERVED:** H held User N; R was confirmed blocked by H and actively waiting on a transaction-ID lock. The Store S `FOR UPDATE NOWAIT` probe returned SQLSTATE `55P03`, showing that R already held a conflicting Store S lock.
+- Both schedules used the exact E1 SQL hash, READ COMMITTED sessions, no third client backend, and the corrected live `pg_stat_activity` observation. H rollback, R server-confirmed abort/no-commit, disposable database cleanup and template drop passed. No `40P01` deadlock was recorded.
+
+**Protocol disposition:** A5 acceptance is **CLOSED for this exact source commit, query, fixture, database and observed plan**. The reciprocal evidence supports Store S before submitter User N in this tested execution and does not observe the hypothesized reverse User-before-Store edge. This is not a universal lock-order guarantee, does not establish a total order across every joined relation, and is not a deadlock reproduction. The broader O1 architecture review remains OPEN pending reconciliation with relevant writer lock orders and plan variability. No ORM/query change is authorized or implied; Physical Design Freeze remains **NO**.
