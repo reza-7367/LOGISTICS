@@ -3253,3 +3253,12 @@ No Python execution, tests, SQL, Django commands, workflow dispatch/run, or A5 r
 ### LOG-878 publication correction note (2026-12-08)
 
 During publication of the LOG-878 audit record, an unintended trailing literal token was briefly appended to the harness file by the documentation update operation. It was removed immediately in the next commit. The final harness blob was re-fetched and verified to have the exact same Git blob SHA as the reviewed pre-publication source (`01869b9d0b33ada2748d107aa710e2160b3f90ec`); therefore the net source state is unchanged from the audited revision. No harness, test, SQL, Django command or workflow was executed during this correction.
+
+
+## LOG-879 — A5 execution authorization received; dispatch capability unavailable (2026-12-08)
+
+The Product Owner explicitly authorized proceeding with the necessary work, including a new bounded A5 runtime attempt after the LOG-875 Recorder correction, PR #9 merge and LOG-878 static audit. The authorized next execution is one manual dispatch of `.github/workflows/wp02-o1-a5-lock-footprint.yml` from the corrected `main`, then independent artifact and run-log review. This does not authorize A4, C3 S.2, C4 S.3, Full Suite, unrelated workflows, production schema changes or a global implementation/physical-design freeze.
+
+The current GitHub integration has no workflow-dispatch/create-run operation. It can read workflow definitions, runs, jobs, logs and artifacts, and can rerun existing jobs/runs; rerunning historical run `47915191867` is not a valid substitute because it uses the pre-fix Recorder revision. Therefore no dispatch or runtime execution was performed in this session. Current `main` was verified at `65c37158aa7732025fdf82aab8083ffb7d6bdd8c`; corrected workflow/harness/runner were inspected. No test, Python harness, Django command or SQL was executed.
+
+Authorization is recorded as **GRANTED / NOT YET EXERCISED**. O1/A5 remains OPEN; the historical run remains INCONCLUSIVE/MISSING; Physical Design Freeze = **NO**. Next step: use an authorized GitHub Actions interface to dispatch the exact workflow once on current `main`, then audit the resulting run and artifact. No other execution scope is implied.
