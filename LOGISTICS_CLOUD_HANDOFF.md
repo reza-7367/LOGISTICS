@@ -368,3 +368,10 @@ Cause of the earlier A5 failure (run `47915191867`): `Recorder.check()` called `
 PR #9 was merged into `main` after explicit Product Owner authorization. Merge method: **merge commit**. Merge commit: `05ea391dfdee3266ab62b6e6ff9bbe64e6acec41`. The merged change is limited to the Recorder parameter rename (`name` → `event_type`, serialized timeline key remains `event`) and the PR's documentation updates.
 
 The prior LOG-876 static review was a COMMENT, not an approval; its statement that merge was not authorized described the state at review time. The owner subsequently gave separate explicit merge authorization, which was exercised for PR #9 only. This authorization did not include A5 runtime execution. Do not dispatch/rerun A5, run tests, SQL, Django commands or workflows without separate explicit authorization. The earlier A5 run `47915191867` remains INCONCLUSIVE/MISSING; O1/A5 remains OPEN and Physical Design Freeze remains **NO**.
+
+
+## LOG-878 — Post-merge Recorder/evidence-path static review (2026-12-08)
+
+Static review of the merged `wp02_o1_a5_harness.py`, its 15 event call sites, `wp02_o1_a5_run.sh`, and the manual-only A5 workflow found no blocking defect in the Recorder correction or the fail-closed evidence-finalization path. The earlier duplicate-`name` failure is corrected. The completion marker, rollback evidence, wrapper downgrade and final acceptance gates remain in place by source inspection.
+
+Non-blocking future hardening: prevent `detail` from overriding the reserved `event` and `ts` fields; no current call site supplies either key. No code change was made. This was static review only; no test, SQL, Django command, workflow run or A5 dispatch occurred. The previous A5 run remains INCONCLUSIVE/MISSING. A new runtime attempt requires separate explicit owner authorization.
