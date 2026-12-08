@@ -3237,3 +3237,14 @@ After the LOG-876 static COMMENT review and the subsequent final owner authoriza
 The merged code change remains narrowly limited to renaming the first parameter of `Recorder.event` from `name` to `event_type`, while preserving the serialized timeline key `event`. The PR also carries the five agreed documentation updates. LOG-876's statement that merge was not authorized accurately described the state at the time of that review; this LOG-877 entry records the later, separate owner authorization and its execution.
 
 **Validation boundary:** the merge is not runtime validation. The earlier A5 run `47915191867` remains INCONCLUSIVE/MISSING and does not establish a lock footprint, rollback proof, or lock-design conclusion. No A5 dispatch/rerun, test, SQL, Django command, or workflow execution was performed for this merge. Any new A5 runtime attempt requires separate explicit Product Owner authorization. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization remains **NO-GO** outside approved narrow slices.
+
+
+## LOG-878 — Post-merge Recorder and A5 evidence-path static audit (2026-12-08; no runtime or lock-design decision)
+
+Static review was performed against merged PR #9 on `main` (merge commit `05ea391dfdee3266ab62b6e6ff9bbe64e6acec41`). Reviewed the harness Recorder, all 15 event call sites, the two-session worker/teardown rollback evidence path, shell timeout/completion-marker handling, final jq acceptance, and the manual-only workflow.
+
+The `event_type` rename resolves the original duplicate-`name` argument failure while retaining the serialized `event` field. No current event call site supplies `event` or `ts` as detail keys. The teardown and wrapper remain fail-closed by source inspection: rollback must be evidenced, the completion marker must match the result and be written last, incomplete/non-zero runs are downgraded, and forced database drop is not treated as rollback proof. Final acceptance requires the full set of per-schedule evidence and cleanup checks.
+
+**Disposition:** no blocking defect found in this static pass. **Non-blocking hardening note:** because `{"ts": ..., "event": event_type, **detail}` permits mapping expansion to overwrite reserved envelope keys, a future caller could corrupt event metadata by supplying `event` or `ts`; no current caller does so. Consider rejecting these keys or making the envelope authoritative in a separately reviewed change.
+
+No Python execution, tests, SQL, Django commands, workflow dispatch/run, or A5 runtime attempt was performed. This does not validate runtime behavior or change the prior A5 evidence disposition: run `47915191867` remains INCONCLUSIVE/MISSING. O1/A5 remains OPEN; a new runtime attempt requires separate explicit Product Owner authorization. Physical Design Freeze remains **NO**.
