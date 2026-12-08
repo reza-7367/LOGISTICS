@@ -152,6 +152,10 @@ def setup_django():
     django.setup()
 
     from django.conf import settings
+    # This harness intentionally applies only the pinned 47-migration schema.
+    # Use signed-cookie sessions for the synthetic test-client login/cart so
+    # the observation does not require an unpinned django_session table.
+    settings.SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
     # Keep the request thread's connection alive across Django test-client
     # request_started/request_finished close_old_connections signals.
     settings.DATABASES["default"]["CONN_MAX_AGE"] = 60
@@ -476,7 +480,7 @@ def run_case(fixture: dict) -> dict:
         and result["post_request_counts"]["vendor_orders_for_store"] == 1
         and result["post_request_counts"]["saved_addresses_for_buyer"] == expected_addresses
     )
-    probe_ok = result.get("user_probe", {}).get("outcome") in {
+    probe_ok = (result.get("user_probe") or {}).get("outcome") in {
         "USER_LOCK_NOT_HELD_BY_CHECKOUT_AT_PROBE",
         "USER_LOCK_HELD_OR_CONFLICTING_AT_PROBE",
     }
@@ -563,7 +567,7 @@ def main():
             "committed after Store release. Either User probe outcome is valid evidence."
         ),
         "reverse_user_edge_observed": any(
-            item.get("user_probe", {}).get("outcome")
+            (item.get("user_probe") or {}).get("outcome")
             == "USER_LOCK_HELD_OR_CONFLICTING_AT_PROBE"
             for item in results
         ),
