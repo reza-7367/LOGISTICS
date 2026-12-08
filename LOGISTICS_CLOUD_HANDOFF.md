@@ -375,3 +375,8 @@ The prior LOG-876 static review was a COMMENT, not an approval; its statement th
 Static review of the merged `wp02_o1_a5_harness.py`, its 15 event call sites, `wp02_o1_a5_run.sh`, and the manual-only A5 workflow found no blocking defect in the Recorder correction or the fail-closed evidence-finalization path. The earlier duplicate-`name` failure is corrected. The completion marker, rollback evidence, wrapper downgrade and final acceptance gates remain in place by source inspection.
 
 Non-blocking future hardening: prevent `detail` from overriding the reserved `event` and `ts` fields; no current call site supplies either key. No code change was made. This was static review only; no test, SQL, Django command, workflow run or A5 dispatch occurred. The previous A5 run remains INCONCLUSIVE/MISSING. A new runtime attempt requires separate explicit owner authorization.
+
+
+### LOG-878 publication correction note (2026-12-08)
+
+A transient accidental trailing token was introduced while publishing the audit documentation and removed immediately in the following commit. The final harness blob was independently re-fetched and its Git blob SHA verified identical to the reviewed source (`01869b9d0b33ada2748d107aa710e2160b3f90ec`). No net harness source change remains; no runtime/test/SQL/Django/workflow execution occurred.
