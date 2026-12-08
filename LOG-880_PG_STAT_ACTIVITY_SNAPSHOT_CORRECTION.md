@@ -30,9 +30,16 @@ Official reference: https://www.postgresql.org/docs/18/monitoring-stats.html
 - Changed runtime file: `.github/scripts/wp02_o1_a5_harness.py` only.
 - This is a harness observation fix, not a lock-design decision.
 - No workflow, SQL, Django command, database migration, test or application behavior was run or changed as part of this correction.
-- The existing run remains INCONCLUSIVE. A5 must be run only against the corrected revision; historical run `47915191867` and run `48002865210` are not substitutes.
-- The owner authorized one corrected manual A5 dispatch. PR #10 has now been reviewed and merged to `main` by Merge Commit `6e9e5b7d5a3ab7fa8b4923cb978f6183c38e49d8`. The available GitHub integration has no workflow-dispatch operation, so the exact manual workflow `.github/workflows/wp02-o1-a5-lock-footprint.yml` remains to be dispatched once through an authorized GitHub Actions interface; its resulting run and artifact must be independently audited.
+- At the time this correction record was written, runtime validation was pending. It was subsequently completed by corrected run `48053725462` on `main`; see [LOG-881_A5_RUNTIME_OBSERVATION_AUDIT.md](LOG-881_A5_RUNTIME_OBSERVATION_AUDIT.md) for the independently verified result.
+- PR #10 was merged by Merge Commit `6e9e5b7d5a3ab7fa8b4923cb978f6183c38e49d8`. The corrected manual workflow ran once on commit `d6935aaf7d9933091c6fb4212d3070b7bbaa0933`; the LOG-880 snapshot correction worked in both schedules.
 
 ## Gate status
 
-O1/A5 remains OPEN pending a valid corrected run and artifact review. The correction is merged but not runtime-validated. C2/C3/C4 and all other gates are unchanged. Physical Design Freeze = **NO**. Global Implementation Authorization remains **NO-GO** outside separately approved narrow slices. A4, C3 S.2, C4 S.3, Full Suite, unrelated workflows and production changes are outside this authorization.
+The correction is now runtime-validated by run `48053725462`; A5 acceptance is CLOSED for the exact bounded protocol, with Schedule A = NOT_OBSERVED and Schedule B = OBSERVED. The result supports Store-before-User only for the exact tested query, fixture and plan. Broader O1 architecture review remains OPEN; C2/C3/C4 and all other gates are unchanged. Physical Design Freeze = **NO**. Global Implementation Authorization remains **NO-GO** outside separately approved narrow slices. A4, C3 S.2, C4 S.3, Full Suite, unrelated workflows and production changes remain separately gated.
+
+
+## Corrected runtime validation — LOG-881 (2026-12-08)
+
+Run [48053725462](https://github.com/reza-7367/LOGISTICS/actions/runs/48053725462) on corrected `main` commit `d6935aaf7d9933091c6fb4212d3070b7bbaa0933` completed successfully. Artifact `16164666637` was independently downloaded; ZIP digest `b555cc197fa60c70e35bf40d7788d57cdb78bca2924debdabd0f7c79762ac6cc` matches the GitHub API digest and all 29 SHA256SUMS entries pass. Both live `pg_stat_activity` snapshots include R, confirming the stale-snapshot issue is corrected at runtime.
+
+Schedule A is NOT_OBSERVED: R waited on H's Store S lock and acquired User N with NOWAIT. Schedule B is OBSERVED: R waited on H's User N lock and Store S NOWAIT returned `55P03`. Each schedule passed 36/36 checks; the summary passed 23/23. Both sessions' rollback/abort evidence, no-commit condition, no-third-backend condition, disposable database cleanup and template drop passed. No `40P01` deadlock was recorded. The exact bounded result supports Store-before-User; it is not a universal lock-order or deadlock proof. Full evidence and limits: [LOG-881_A5_RUNTIME_OBSERVATION_AUDIT.md](LOG-881_A5_RUNTIME_OBSERVATION_AUDIT.md).
