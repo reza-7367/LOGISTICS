@@ -233,8 +233,8 @@ def checkout_worker(
     try:
         conn.ensure_connection()
         with conn.cursor() as cur:
-            cur.execute("SELECT pg_backend_pid(), current_setting('application_name')")
-            result["pid"], actual_app = cur.fetchone()
+            cur.execute("SELECT pg_backend_pid(), current_setting('application_name'), current_setting('deadlock_timeout')")
+            result["pid"], actual_app, result["deadlock_timeout"] = cur.fetchone()
         if actual_app != application_name:
             raise RuntimeError(f"Checkout application_name mismatch: {actual_app!r}")
 
@@ -272,6 +272,7 @@ def checkout_worker(
                 )
                 forced["done"] = True
                 result["user_fk_constraint_forced_immediate_then_deferred"] = user_fk_constraint
+                result["user_fk_lock_staged"] = True
                 user_fk_ready.set()
                 if not release_vendor_insert.wait(timeout=25):
                     raise TimeoutError("Timed out waiting to resume the real VendorOrder INSERT")
@@ -321,8 +322,8 @@ def review_worker(fixture, application_name, result, finished):
         conn.ensure_connection()
         with conn.cursor() as cur:
             cur.execute("SELECT set_config('application_name', %s, false)", [application_name])
-            cur.execute("SELECT pg_backend_pid(), current_setting('application_name')")
-            result["pid"], actual_app = cur.fetchone()
+            cur.execute("SELECT pg_backend_pid(), current_setting('application_name'), current_setting('deadlock_timeout')")
+            result["pid"], actual_app, result["deadlock_timeout"] = cur.fetchone()
         if actual_app != application_name:
             raise RuntimeError(f"Review application_name mismatch: {actual_app!r}")
 
