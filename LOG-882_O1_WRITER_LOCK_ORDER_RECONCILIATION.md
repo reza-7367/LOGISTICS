@@ -122,3 +122,10 @@ Only if the reverse User edge is observed should a narrowly scoped Checkout-vers
 ## 7. Conclusion
 
 LOG-881 resolved the narrow question about the review query's observed Store/User lock footprint. The source reconciliation finds no reverse explicit User-before-Store lock prefix in the named Store service writers, but Checkout's deferred FK path remains a material unresolved counterparty. The correct decision is to keep O1 open, retain the current ORM query unchanged, and obtain the already-defined A4 runtime ordering evidence before proposing a query or lock-design change.
+
+
+## 8. LOG-883 follow-up — A4 owner authorization and harness preparation (2026-12-08)
+
+After LOG-882, the Product Owner explicitly authorized the bounded A4 Checkout ordering observation in two cases: with and without the optional saved-address insert. A manual-only workflow and harness were prepared on branch `cloud/log-883-a4-checkout-observation`; see [LOG-883_A4_EXECUTION_HARNESS.md](LOG-883_A4_EXECUTION_HARNESS.md).
+
+This follow-up does not alter LOG-882's source findings. It records preparation only: the PR has not been merged, the workflow has not been dispatched, and no A4 runtime result exists. The connected GitHub integration has no `workflow_dispatch` operation. O1 and C2 remain OPEN until the actual run artifact is independently inspected. No application code, ORM query, migration or production database was changed or exercised.
