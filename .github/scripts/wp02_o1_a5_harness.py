@@ -74,9 +74,9 @@ class Recorder:
         self.checks = []
         self.lock = threading.Lock()
 
-    def event(self, name, **detail):
+    def event(self, event_type, **detail):
         with self.lock:
-            self.timeline.append({"ts": now(), "event": name, **detail})
+            self.timeline.append({"ts": now(), "event": event_type, **detail})
 
     def check(self, name, passed, detail=None):
         self.checks.append({"name": name, "passed": bool(passed), "detail": detail})
