@@ -1,0 +1,77 @@
+{
+  "description": "LOG-886 A4-only current schema: the unchanged LOG-865 47-migration base plus the four Accounts migrations required to make UserAddress match the current model (including generated location and coordinate CHECK). Django 6.1.3 MigrationExecutor plan order.",
+  "base_manifest_path": ".github/scripts/wp02_e0_current_schema_manifest.json",
+  "base_migration_count": 47,
+  "targets": [
+    [
+      "stores",
+      "0024_store_nonhandover_attestation"
+    ],
+    [
+      "orders",
+      "0007_authorization_reference_and_outbox"
+    ],
+    [
+      "cart",
+      "0001_initial"
+    ],
+    [
+      "accounts",
+      "0005_useraddress_coordinates_check_not_valid"
+    ]
+  ],
+  "migration_count": 51,
+  "migrations": [
+    "contenttypes.0001_initial",
+    "contenttypes.0002_remove_content_type_name",
+    "auth.0001_initial",
+    "auth.0002_alter_permission_name_max_length",
+    "auth.0003_alter_user_email_max_length",
+    "auth.0004_alter_user_username_opts",
+    "auth.0005_alter_user_last_login_null",
+    "auth.0006_require_contenttypes_0002",
+    "auth.0007_alter_validators_add_error_messages",
+    "auth.0008_alter_user_username_max_length",
+    "auth.0009_alter_user_last_name_max_length",
+    "auth.0010_alter_group_name_max_length",
+    "auth.0011_update_proxy_permissions",
+    "auth.0012_alter_user_first_name_max_length",
+    "accounts.0001_initial",
+    "stores.0001_initial",
+    "stores.0002_store_hours_location",
+    "stores.0003_alter_store_options",
+    "stores.0004_store_delivery_settings",
+    "stores.0005_store_second_shift",
+    "stores.0006_category_unit",
+    "stores.0007_store_delivery_mode",
+    "stores.0008_remove_store_owner_vendor_store_vendor",
+    "stores.0009_alter_store_vendor",
+    "stores.0010_storemembership",
+    "stores.0011_remove_storemembership_unique_store_owner_and_more",
+    "stores.0012_storecategory_store_categories_and_more",
+    "stores.0013_storeweeklyhours",
+    "stores.0014_storeeditrequest",
+    "stores.0015_store_location_generated",
+    "stores.0016_store_coordinates_check_not_valid",
+    "stores.0017_store_preparation_and_courier_responsibility",
+    "stores.0018_storecouriernomination",
+    "stores.0019_storepackagehandover",
+    "orders.0001_initial",
+    "orders.0002_vendororder_deliver_at_opening",
+    "orders.0003_delivery_fields",
+    "orders.0004_address_title_status_log",
+    "orders.0005_vendororder_cancel_reason",
+    "orders.0006_vendororderfulfillmentauthorization",
+    "stores.0020_storehandover_fulfillment_authorization",
+    "stores.0021_storeorderreadiness",
+    "stores.0022_store_operating_hours_revision",
+    "stores.0023_storereturnreceipt_storereturninspection",
+    "stores.0024_store_nonhandover_attestation",
+    "orders.0007_authorization_reference_and_outbox",
+    "cart.0001_initial",
+    "accounts.0002_alter_useraddress_postal_code",
+    "accounts.0003_useraddress_latitude_longitude",
+    "accounts.0004_useraddress_location_generated",
+    "accounts.0005_useraddress_coordinates_check_not_valid"
+  ]
+}

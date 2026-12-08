@@ -152,7 +152,8 @@ def setup_django():
     django.setup()
 
     from django.conf import settings
-    # This harness intentionally applies only the pinned 47-migration schema.
+    # The A4-specific 51-migration schema preserves the pinned 47-migration base
+    # and adds Accounts migrations 0002..0005 so UserAddress matches its current model.
     # Use Django's cache session backend (default LocMemCache in this settings
     # module) so force_login and the synthetic cart share a persisted session
     # without requiring an unpinned django_session table.
@@ -540,7 +541,9 @@ def main():
         "server_version_num": context["server_version_num"],
         "postgis_version": context["postgis_version"],
         "django_version": django.get_version(),
-        "migration_manifest_sha256": os.environ.get("E1_MANIFEST_SHA256"),
+        "base_migration_manifest_sha256": os.environ.get("E1_MANIFEST_SHA256"),
+        "a4_migration_manifest_sha256": os.environ.get("A4_MANIFEST_SHA256"),
+        "migration_count": 51,
         "scope": (
             "Real orders.views.order_create through Django test Client; one Store holder; "
             "COMMIT wait observation; independent User FOR UPDATE NOWAIT probe; "

@@ -50,6 +50,8 @@ jobs:
       A4_OUTPUT_DIR: a4-checkout-output
       E1_MANIFEST_PATH: .github/scripts/wp02_e0_current_schema_manifest.json
       E1_MANIFEST_SHA256: 37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943
+      A4_MANIFEST_PATH: .github/scripts/wp02_a4_checkout_schema_manifest.json
+      A4_MANIFEST_SHA256: 4705875d43aa394abf4924568a0b4d956b44ea700213121b51a9618227396b1c
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -115,7 +117,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Compile the A4 harness before touching the database
-        run: python -m py_compile .github/scripts/wp02_a4_checkout_fk_order_observation.py
+        run: python -m py_compile .github/scripts/wp02_a4_migrate.py .github/scripts/wp02_a4_checkout_fk_order_observation.py
 
       - name: Prove fresh job-local disposable database
         run: bash .github/scripts/wp02_e1_c2_c4_fk_trigger_report.sh preflight
@@ -134,14 +136,16 @@ jobs:
             echo "run_attempt=$GITHUB_RUN_ATTEMPT"
             echo "image=postgis/postgis:18-3.6"
             echo "database=$PGDATABASE"
-            echo "manifest_sha256=$E1_MANIFEST_SHA256"
+            echo "base_manifest_sha256=$E1_MANIFEST_SHA256"
+            echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
+            echo "a4_migration_count=51"
           } > "$A4_OUTPUT_DIR/run-context.txt"
 
-      - name: Apply only the pinned 47-migration disposable schema
+      - name: Apply the pinned A4 51-migration disposable schema
         shell: bash
         run: |
           set -euo pipefail
-          python .github/scripts/wp02_e1_migrate.py 2>&1 | tee "$A4_OUTPUT_DIR/migrate.log"
+          python .github/scripts/wp02_a4_migrate.py 2>&1 | tee "$A4_OUTPUT_DIR/migrate.log"
 
       - name: Execute the two real-Checkout A4 observations
         shell: bash
