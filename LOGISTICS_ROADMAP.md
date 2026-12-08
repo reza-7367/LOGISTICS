@@ -2094,3 +2094,8 @@ Reviewed the live GitHub branch `cloud/log-874-a5-lock-footprint` at head `d3b82
 **P2-B — template cleanup:** remains ADDRESSED; exact `template_dropped=true` is required by the final summary.
 
 **Disposition:** the timeout/cleanup findings from the previous review are addressed in static review. No new blocking issue was identified in the reviewed changes. This is not runtime validation: the harness has not been run against Django/PostgreSQL. Cloud-reported `bash -n`, `py_compile` and synthetic jq checks are recorded as reported evidence, not independently rerun in this review. No SQL, test, Django command, harness, workflow dispatch/run, merge or schema/ORM/migration change was performed or authorized by this review. PR #8 remains open and unmerged; merge and dispatch still require separate explicit owner authorization. O1/A5 remains OPEN pending the owner's next gate decision; Physical Design Freeze = **NO**.
+
+
+## LOG-874 — A5 gate update (2026-12-08)
+
+**Current gate: BLOCKED — harness recorder defect; no observation result.** The one authorized A5 run `47915191867` ended with both schedules INCONCLUSIVE/MISSING because `Recorder.event()` receives duplicate `name` arguments while recording rollback checks. Artifact integrity was verified, and disposable DB cleanup is recorded, but no lock-footprint or rollback evidence is admissible. Next bounded step: propose/review a recorder-only code correction; then obtain separate owner authorization before any new A5 dispatch. Do not rerun under the consumed one-time authorization. O1/A5 remains OPEN; Physical Design Freeze = **NO**. Full details: [LOG-874_A5_RUNTIME_EXECUTION_AUDIT.md](LOG-874_A5_RUNTIME_EXECUTION_AUDIT.md).
