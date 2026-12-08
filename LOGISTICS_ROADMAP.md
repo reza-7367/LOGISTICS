@@ -2110,3 +2110,10 @@ Cause of the earlier A5 failure (run `47915191867`): `Recorder.check()` called `
 PR #9, containing the narrowly scoped A5 Recorder keyword-collision correction and its documentation updates, was merged into `main` using a merge commit. Merge commit / current `main` checkpoint at merge: `05ea391dfdee3266ab62b6e6ff9bbe64e6acec41`.
 
 This completes the authorized code-correction-and-merge slice only. It does not provide runtime evidence or change the O1 lock-design disposition. A5 run `47915191867` remains INCONCLUSIVE/MISSING; no A5 dispatch/rerun, tests, SQL, Django command or workflow execution occurred for this merge. Any new A5 attempt requires separate explicit Product Owner authorization. O1/A5 remains OPEN; Physical Design Freeze = **NO**; global Implementation Authorization remains **NO-GO** outside approved narrow slices.
+
+
+## LOG-878 — Post-merge static audit disposition (2026-12-08)
+
+Static inspection of the merged Recorder correction and the surrounding A5 evidence path found no blocking defect. All 15 event call sites were checked; current details do not collide with the reserved `event`/`ts` envelope keys. The worker rollback evidence, timeout/completion-marker gate, fail-closed classification downgrade, cleanup checks and final acceptance conditions remain consistent by source inspection. A low-priority future hardening note is recorded: reject reserved event-envelope keys in `detail` or ensure the envelope fields cannot be overwritten.
+
+No runtime validation, test, SQL, Django command, workflow execution or A5 dispatch was performed. The prior run `47915191867` remains INCONCLUSIVE/MISSING. O1/A5 remains OPEN; a new run requires separate explicit Product Owner authorization. Physical Design Freeze = **NO**.
