@@ -136,7 +136,9 @@ jobs:
             echo "run_attempt=$GITHUB_RUN_ATTEMPT"
             echo "image=postgis/postgis:18-3.6"
             echo "database=$PGDATABASE"
-            echo "manifest_sha256=$E1_MANIFEST_SHA256"
+            echo "base_manifest_sha256=$E1_MANIFEST_SHA256"
+            echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
+            echo "a4_migration_count=51"
           } > "$A4_OUTPUT_DIR/run-context.txt"
 
       - name: Apply the pinned A4 51-migration disposable schema
