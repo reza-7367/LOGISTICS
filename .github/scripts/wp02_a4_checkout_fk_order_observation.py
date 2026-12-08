@@ -153,9 +153,10 @@ def setup_django():
 
     from django.conf import settings
     # This harness intentionally applies only the pinned 47-migration schema.
-    # Use signed-cookie sessions for the synthetic test-client login/cart so
-    # the observation does not require an unpinned django_session table.
-    settings.SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+    # Use Django's cache session backend (default LocMemCache in this settings
+    # module) so force_login and the synthetic cart share a persisted session
+    # without requiring an unpinned django_session table.
+    settings.SESSION_ENGINE = "django.contrib.sessions.backends.cache"
     # Keep the request thread's connection alive across Django test-client
     # request_started/request_finished close_old_connections signals.
     settings.DATABASES["default"]["CONN_MAX_AGE"] = 60
@@ -232,8 +233,17 @@ def request_worker(fixture: dict, application_name: str, result: dict, finished:
         client = Client()
         client.force_login(buyer)
         session = client.session
-        session["cart"] = {str(fixture["product_id"]): {"quantity": 1}}
+        expected_cart = {str(fixture["product_id"]): {"quantity": 1}}
+        session["cart"] = expected_cart
         session.save()
+        # Verify the exact cookie/session round-trip before exercising Checkout.
+        # This catches harness session-backend mismatches as setup failures,
+        # rather than misclassifying an empty cart as a Checkout observation.
+        persisted_cart = client.session.get("cart")
+        if persisted_cart != expected_cart:
+            raise RuntimeError(
+                "A4 synthetic cart session did not persist across test-client requests"
+            )
 
         payload = {
             "first_name": "آزمایش",
