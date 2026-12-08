@@ -34,22 +34,28 @@ The harness first captures the review query without executing it and requires it
 
 `9040630bea974d975478746dce2b1233de23349ddc020f09a40d75aea587f43b`.
 
-It also captures the query actually executed by the review worker and records its hash.
+It also captures the query actually executed by the review worker and records its hash. A non-ANALYZE `EXPLAIN (VERBOSE, COSTS, SETTINGS)` plan is recorded after running `ANALYZE` on the small fixture tables; the plan is context only, not proof of lock acquisition order.
 
-## 3. Deterministic coordination protocol
+## 3. Controlled interleaving
 
-A temporary third connection is used only as a synchronization aid; it is not one of the application transactions and is released before the reciprocal-cycle observation.
+The experiment uses a harness-only timing hook to avoid relying on a race between two uncoordinated requests:
 
 1. Create a fresh disposable fixture: Store S, buyer/submitter User N, one product, one pending StoreEditRequest, and a separate reviewer.
-2. The coordination connection acquires `FOR KEY SHARE` on User N and holds it briefly.
-3. Start the real review service. The harness waits until its exact joined `FOR UPDATE` query is blocked by that coordination connection, then independently verifies that review already holds Store S using `FOR UPDATE NOWAIT` (expected SQLSTATE `55P03`).
-4. Start real Checkout. It must reach its real `COMMIT` wait, with `pg_blocking_pids(checkout_pid)` identifying the review backend as the Store blocker. This proves Checkout has progressed past its deferred User check and is waiting for Store S.
-5. Roll back and close the coordination connection. This removes the artificial staging blocker. The intended application-to-application cycle is now:
-   - Checkout C holds its conflicting User N lock and waits for Store S held by R.
-   - Review R holds Store S and waits for User N held by C.
-6. Capture both `pg_stat_activity` rows, both blocker lists and `pg_locks` before the deadlock detector's bounded timeout where possible. Then wait for both workers to finish and capture the worker SQLSTATEs and PostgreSQL service log.
+2. Start the real Checkout view. After it has inserted its Order but immediately before its real VendorOrder INSERT, a Django `execute_wrapper` hook runs the actual deferred `orders_order.user_id → accounts_user.id` FK check using `SET CONSTRAINTS <that-FK> IMMEDIATE`.
+3. The same constraint is immediately set back to DEFERRED. The actual FK RI check has now acquired its referenced User lock, which remains held by Checkout's transaction. The hook pauses Checkout before the real VendorOrder INSERT.
+4. An independent `FOR UPDATE NOWAIT` probe on User N must return SQLSTATE `55P03`, confirming that Checkout holds a conflicting lock before review begins.
+5. Start the real review service. The harness waits until its exact joined `FOR UPDATE` query is blocked by Checkout on User N, then independently verifies that review already holds Store S using `FOR UPDATE NOWAIT` (expected SQLSTATE `55P03`).
+6. Resume Checkout. It executes the real VendorOrder INSERT; the VendorOrder-to-Store FK remains deferred. Checkout reaches its real `COMMIT` and must wait for Store S held by review.
+7. Capture both `pg_stat_activity` rows, both blocker lists and `pg_locks` before the deadlock detector's bounded timeout where possible. Then wait for both workers to finish and capture worker SQLSTATEs and the PostgreSQL service log.
 
-The coordination lock is therefore not presented as an application lock edge. It only stages R's Store-first prefix while allowing Checkout's deferred FK checks to proceed to its Store wait; the blocker is removed before the final two-party wait graph is accepted.
+At the point where both application paths are blocked, the intended cycle is:
+
+```text
+Checkout C: holds User N  ──waits for──> Store S held by Review R
+Review R:    holds Store S ──waits for──> User N held by Checkout C
+```
+
+**Important limitation:** the hook forces the real deferred Order-to-User FK check earlier than its natural COMMIT timing, then re-defers the constraint. It does not fabricate a row lock or replace either application path; it uses the real FK RI check and preserves the lock for the rest of the real Checkout transaction. This is a controlled interleaving to test the reciprocal lock compatibility and cycle. It is not a claim that the unmodified request naturally pauses between those two deferred FK checks. LOG-887/A4 independently observed the natural User-before-Store COMMIT prefix.
 
 ## 4. Runtime acceptance and classifications
 
@@ -57,12 +63,12 @@ The report distinguishes these outcomes:
 
 | Outcome | Meaning |
 |---|---|
-| `DEADLOCK_REPRODUCED` | Both application transactions formed the reciprocal wait graph and one worker received SQLSTATE `40P01`. |
+| `DEADLOCK_REPRODUCED` | Both application wait edges were observed and one worker received SQLSTATE `40P01`; the executed review query matched the A5 hash. |
 | `RECIPROCAL_WAIT_GRAPH_OBSERVED_NO_40P01` | Both reciprocal blocker edges were observed, but neither worker reported `40P01`; investigate detector/log evidence. |
 | `NO_RECIPROCAL_WAIT_GRAPH_OBSERVED` | The intended reciprocal wait graph did not form in this execution. This does not invalidate A4/A5's bounded observations or prove absence under other schedules. |
 | `INCONCLUSIVE_*` | A required setup, identity, blocker, query-hash, worker or cleanup condition was not met. |
 
-The JSON report records database/server/PostGIS/Django identity, the 51-migration A4 schema, deferred FK catalog facts, fixture IDs, worker PIDs, SQL hashes, wait snapshots, lock snapshots, SQLSTATEs, final row counts and cleanup status.
+The JSON report records database/server/PostGIS/Django identity, the 51-migration A4 schema, deferred FK catalog facts, fixture IDs, worker PIDs, SQL hashes, EXPLAIN plan, wait snapshots, lock snapshots, SQLSTATEs, final row counts and cleanup status.
 
 A green GitHub Actions conclusion means the harness completed and cleaned up. It does **not** by itself mean a deadlock was reproduced; the JSON report and PostgreSQL log determine the result.
 
@@ -73,7 +79,7 @@ A green GitHub Actions conclusion means the harness completed and cleaned up. It
 - Uses the existing pinned A4 51-migration disposable schema. The original 47-migration E1 manifest and the A4 51-migration extension hashes are verified by the existing migrator.
 - The workflow retains the existing baseline guard for application source and migrations, including the sole exact approved C1 `no_key=True` edit.
 - Uses `deadlock_timeout=5s` and enables `log_lock_waits` only on the disposable service for evidence capture.
-- Temporary coordination lock is rolled back in `finally`; worker connections are joined/terminated on bounded cleanup paths. The service container is destroyed when the job ends.
+- The Checkout pause is bounded; a `finally` path always releases it. Worker connections are joined/terminated on bounded cleanup paths. The service container is destroyed when the job ends.
 - The harness creates only synthetic records and rejects a database host/name that do not match the pinned job-local target.
 - No application source, ORM, model, migration, production setting, shared database, or production database is changed.
 - No Full Suite, broad test suite, reciprocal experiment, or workflow dispatch has been run as part of preparation.
@@ -90,4 +96,4 @@ After this PR is merged, the owner must manually run the workflow from GitHub Ac
 
 LOG-888's candidate cycle remains a candidate until a valid LOG-889 execution records `40P01`. A4/C2 and A5 remain closed only for their exact evidence scopes. O1 broader writer inventory remains OPEN. C3/C4 remain separate. Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO** outside separately approved narrow slices.
 
-A positive LOG-889 result proves a deadlock for this exact application pair, fixture relationship, schema, source revision, PostgreSQL version and schedule. It does not by itself authorize an ORM change, migration, production rollout or global lock-order policy. Those require a separate remediation proposal and owner decision.
+A positive LOG-889 result proves a deadlock for this exact application pair, fixture relationship, schema, source revision, PostgreSQL version and controlled interleaving. It does not by itself authorize an ORM change, migration, production rollout or global lock-order policy. Those require a separate remediation proposal and owner decision.
