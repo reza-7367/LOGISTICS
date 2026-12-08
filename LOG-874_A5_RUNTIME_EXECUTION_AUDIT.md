@@ -1,0 +1,94 @@
+# LOG-874 — A5 one-time runtime execution audit
+
+**Date:** 2026-12-08  
+**Project:** PinMarket  
+**Active area:** Logistics  
+**Repository:** `reza-7367/LOGISTICS`  
+**Branch:** `main`  
+**Workflow:** `wp02-o1-a5-lock-footprint` (`.github/workflows/wp02-o1-a5-lock-footprint.yml`)  
+**Workflow ID:** `444577403`  
+**Run:** [`47915191867`](https://github.com/reza-7367/LOGISTICS/actions/runs/47915191867)  
+**Run attempt:** 1  
+**Run event/ref:** `workflow_dispatch` / `refs/heads/main`  
+**Commit under test:** `526ac2983f329eb1a87c39c6c9b86b816e09dbb8`
+
+## 1. Disposition
+
+**A5 result: INCONCLUSIVE / MISSING. Acceptance failed closed.** Neither Schedule A nor Schedule B produced an admissible `OBSERVED` or `NOT_OBSERVED` classification. This run does not establish a joined-row-lock footprint, a lock order, or the absence/presence of a deadlock. O1/A5 remains OPEN. Physical Design Freeze remains **NO**.
+
+The workflow completed its job with conclusion `failure`; the failure occurred at **Summary, acceptance and SHA-256 manifest**. The Schedule A and Schedule B workflow steps themselves completed as wrapper steps, but each underlying Python harness process exited with code 1.
+
+## 2. Run identity and environment
+
+GitHub metadata independently confirms:
+- Run ID `47915191867`, attempt `1`, event `workflow_dispatch`.
+- Branch `main`, tested commit `526ac2983f329eb1a87c39c6c9b86b816e09dbb8`.
+- Workflow path and ID match the approved A5 workflow.
+- One run attempt is recorded; no rerun was performed during this audit.
+
+The artifact's `run-context.txt` records:
+- PostgreSQL `18.6`, server version number `180006`.
+- PostGIS available version `3.6.4`.
+- Image `postgis/postgis:18-3.6`.
+- Pinned migration manifest SHA-256 `37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943`.
+- Exactly 47 pinned migrations were applied to the disposable template database; `migrate.log` records successful completion.
+- `template_dropped=true`.
+
+These are environment/provisioning facts only, not A5 observation evidence.
+
+## 3. Root cause
+
+Both `sched-a-harness.log` and `sched-b-harness.log` contain the same traceback:
+
+```text
+File ".github/scripts/wp02_o1_a5_harness.py", line 83, in check
+    self.event("check", name=name, passed=bool(passed))
+TypeError: Recorder.event() got multiple values for argument 'name'
+```
+
+The current source defines `Recorder.event(self, name, **detail)`. The positional string `"check"` already binds the parameter `name`; passing `name=name` again as a keyword causes the `TypeError`. The collision occurs while recording the rollback check in the harness's `finally` block, after `teardown(...)` has been called. It prevents the remaining result/cleanup/timeline/completion evidence from being written.
+
+This is a defect in the A5 evidence recorder, not evidence of a PostgreSQL lock behavior. The same defect is reached in both schedules.
+
+## 4. Artifact and schedule evidence
+
+Artifact:
+- ID: `16103371541`
+- Name: `wp02-o1-a5-lock-footprint-observation`
+- GitHub-reported ZIP digest: `sha256:2489146369f6483e58d1f6dde2ef959e7b7f35cc2cdccdf2d5d22e418f85472c`
+- Independently computed ZIP digest matched the GitHub digest.
+- Every entry listed in the artifact's `SHA256SUMS` was independently hashed and matched.
+
+Both schedule cleanup records show:
+- `harness_exit_code=1`
+- `harness_completed=false`
+- `harness_sigkilled=false`
+- `residual_backends_before_drop=0`
+- `database_dropped=true`
+
+Both result records were synthesized by the wrapper as `classification=MISSING`, with the reason that the harness did not complete cleanly and rollback/evidence are unproven. Both `sched-*-orm-sql.json` files are empty objects. The final summary classifies both schedules as `MISSING`; EXPLAIN evidence is absent; SQL hash, blocker attribution, NOWAIT, session isolation, rollback proof and completion checks do not pass.
+
+**Important cleanup distinction:** zero residual backends and successful force-drop of the disposable schedule databases are containment/cleanup facts. They do not prove the harness's H/R rollback conditions. The artifact does not contain admissible rollback evidence.
+
+The captured PostgreSQL service log contains no recorded deadlock marker, but because neither schedule produced valid observation evidence, this must not be interpreted as a successful negative deadlock or lock-footprint result.
+
+## 5. Scope and safety
+
+- No rerun or second A5 dispatch was performed.
+- No application code, ORM, model, migration, production schema, E0 or E1 artifact was changed by this audit.
+- The 47 migrations ran only while provisioning the disposable PostgreSQL template used by this workflow.
+- No Full Suite, A4, S.2, S.3, or unrelated workflow was run.
+- PR #6 and its branch remain outside this work.
+- The A5 harness source was inspected read-only; it was not modified here.
+
+## 6. Required correction and next gate
+
+A narrowly scoped harness correction is required before another A5 attempt. The recorder API must avoid reusing the same parameter name for the event type and a detail field. A robust form is to rename the positional parameter to `event_type` and retain the serialized `"event"` property, or to use a distinct detail key such as `check_name`. The change must preserve the evidence schema and must not alter the observation SQL, ORM query, fixture, migration manifest, database plan, timeout policy or lock protocol.
+
+Before any new runtime attempt:
+1. Cloud should implement only the recorder collision correction and provide the exact commit/diff.
+2. Review the corrected source and confirm that all evidence-writing and fail-closed paths remain intact.
+3. Obtain a separate explicit owner authorization for a new A5 dispatch. The earlier one-time execution authorization has been consumed; no rerun is authorized by this record.
+4. If separately authorized, execute only the corrected A5 workflow once and audit its artifact.
+
+Until those gates are met, **do not dispatch or rerun A5**. No architecture/physical-design conclusion is changed by this run.
