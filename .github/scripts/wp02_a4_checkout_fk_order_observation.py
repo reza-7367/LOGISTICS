@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 import threading
 import time
@@ -351,7 +350,6 @@ def probe_user_nowait(user_id: int, application_name: str) -> dict:
 
 def run_case(fixture: dict) -> dict:
     from django.db import connection
-    from django.contrib.auth import get_user_model
     from orders.models import Order, VendorOrder
     from accounts.models import UserAddress
 
@@ -375,7 +373,6 @@ def run_case(fixture: dict) -> dict:
     holder = pg_connect(holder_app)
     observer = pg_connect(observer_app, autocommit=True)
     thread = None
-    wait_activity = None
     try:
         with holder.cursor() as cursor:
             cursor.execute("SELECT pg_backend_pid()")
@@ -405,10 +402,34 @@ def run_case(fixture: dict) -> dict:
             result["blockers_exactly_holder"] = (
                 activity.get("blocking_pids") == [holder_pid]
             )
+            result["checkout_pid_matches_activity"] = (
+                worker_result.get("checkout_pid") == activity["pid"]
+            )
             result["locks_at_wait"] = capture_locks(
                 observer, [holder_pid, activity["pid"]]
             )
-            if result["wait_observed"] and result["blockers_exactly_holder"]:
+            result["client_backends_at_wait"] = observer.execute(
+                """
+                SELECT pid, application_name, state, wait_event_type, wait_event,
+                       query, pg_blocking_pids(pid) AS blocking_pids
+                  FROM pg_stat_activity
+                 WHERE datname=current_database()
+                   AND backend_type='client backend'
+                   AND pid <> pg_backend_pid()
+                 ORDER BY pid
+                """
+            ).fetchall()
+            expected_pids = sorted([holder_pid, activity["pid"]])
+            actual_pids = sorted(
+                row["pid"] for row in result["client_backends_at_wait"]
+            )
+            result["only_expected_client_backends"] = actual_pids == expected_pids
+            if (
+                result["wait_observed"]
+                and result["blockers_exactly_holder"]
+                and result["checkout_pid_matches_activity"]
+                and result["only_expected_client_backends"]
+            ):
                 result["user_probe"] = probe_user_nowait(
                     fixture["buyer_user_id"], probe_app
                 )
@@ -462,6 +483,8 @@ def run_case(fixture: dict) -> dict:
     protocol_ok = (
         result["wait_observed"]
         and result.get("blockers_exactly_holder") is True
+        and result.get("checkout_pid_matches_activity") is True
+        and result.get("only_expected_client_backends") is True
         and probe_ok
         and counts_ok
     )
@@ -480,17 +503,11 @@ def main():
     django = setup_django()
 
     from django.db import connection
-    from django.contrib.auth import get_user_model
-    from stores.models import Product, Store, Vendor
-    from orders.models import Order, VendorOrder
-    from accounts.models import UserAddress
 
     # Verify the exact three current-schema deferred FK relationships before
     # attempting the runtime observation; catalog flags are not treated as
     # evidence of trigger execution order.
     fk_evidence = verify_deferred_fks()
-    User = get_user_model()
-
     fixtures = [
         create_fixture("with-saved-address", True),
         create_fixture("without-saved-address", False),
@@ -530,6 +547,9 @@ def main():
         result = run_case(fixture)
         results.append(result)
         print(json.dumps(result, indent=2, default=str))
+        if result.get("worker_finished") is False:
+            print("Stopping after a Checkout worker failed to terminate; no overlapping case will start.")
+            break
 
     overall_passed = len(results) == 2 and all(
         item.get("protocol_passed") is True for item in results
