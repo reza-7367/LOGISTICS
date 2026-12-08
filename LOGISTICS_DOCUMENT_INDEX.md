@@ -193,3 +193,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md](LOG-873_E1_TOOLING_MERGE_AND_DISPATCH_STATUS.md) — PR #7 merge, exact one-time E1 run, independently downloaded artifact ZIP, verified ZIP digest and all 12 file checksums, FK/RI-trigger facts, O1 joined-lock footprint, evidence limits and proposed next gate.
 - Current E1 disposition: **CLOSED for bounded catalog + O1 SQL/EXPLAIN evidence only**. C2/C3/C4/O1 remain open; A4/A5/S.2/S.3 require separate authorization.
+
+
+## 1D. LOG-874 A5 one-time runtime execution audit
+
+- [LOG-874_A5_RUNTIME_EXECUTION_AUDIT.md](LOG-874_A5_RUNTIME_EXECUTION_AUDIT.md) — run `47915191867` (attempt 1), exact commit and environment, independently verified artifact and SHA-256 manifest, root cause of both schedule failures, evidence limits, current gate disposition and bounded next-step requirements.
+- Current A5 disposition: **INCONCLUSIVE / MISSING** for both schedules; recorder argument collision; no admissible lock-footprint or rollback evidence. O1/A5 remains OPEN; Physical Design Freeze = **NO**. No rerun without a narrow code correction and separate owner authorization.
