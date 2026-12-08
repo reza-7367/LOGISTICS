@@ -541,6 +541,10 @@ def run(schedule, rec, state, ctx, h, r_state, cleanup):
     rec.event("blocker_confirmed", blockers=blocking)
 
     def snapshot(label):
+        # PostgreSQL may retain pg_stat_activity's current-activity snapshot for the
+        # lifetime of H's transaction. H queried pg_stat_activity before R existed,
+        # so clear that transaction-local snapshot before observing R's live state.
+        q("SELECT pg_stat_clear_snapshot()")
         activity = q(
             "SELECT pid, datname, usename, application_name, backend_type, state, wait_event_type, "
             "wait_event, backend_xid::text AS backend_xid, backend_xmin::text AS backend_xmin, "
