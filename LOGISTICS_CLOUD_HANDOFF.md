@@ -380,3 +380,8 @@ Non-blocking future hardening: prevent `detail` from overriding the reserved `ev
 ### LOG-878 publication correction note (2026-12-08)
 
 A transient accidental trailing token was introduced while publishing the audit documentation and removed immediately in the following commit. The final harness blob was independently re-fetched and its Git blob SHA verified identical to the reviewed source (`01869b9d0b33ada2748d107aa710e2160b3f90ec`). No net harness source change remains; no runtime/test/SQL/Django/workflow execution occurred.
+
+
+## LOG-879 — Owner authorization received; manual A5 dispatch required (2026-12-08)
+
+Owner authorization is now explicit for one new A5 execution after the merged Recorder fix and LOG-878 static audit. Dispatch only `.github/workflows/wp02-o1-a5-lock-footprint.yml` from the corrected current `main`, then inspect the resulting run and artifact. Do not rerun historical run `47915191867` because it used the faulty Recorder revision. The current session's GitHub integration does not expose workflow dispatch/create-run, so no execution occurred here. Current `main` was verified at `65c37158aa7732025fdf82aab8083ffb7d6bdd8c`. Authorization status: **GRANTED / NOT YET EXERCISED**. No tests, SQL, Django command or harness execution occurred. O1/A5 remains OPEN; Physical Design Freeze = **NO**. A4, S.2, S.3 and Full Suite are not authorized by this record.
