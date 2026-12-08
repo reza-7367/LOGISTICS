@@ -3,7 +3,7 @@
 **Canonical repository:** reza-7367/LOGISTICS (reza-bagheri66/LOGISTICS is historical provenance only)  
 **Canonical branch:** main  
 **Scope:** Logistics only, with read-only inspection of shared-domain source where needed to understand ownership and lock interactions.  
-**Latest verified main HEAD:** `392ca9679dadb7e3886d7124aa1c830dcb6037e5` (LOG-870 / PR #5 merge commit, 2026-12-06). PR #5 is merged. C1 narrow production edit and E0/C1 validation preparation are in main; post-merge runs: C1 passed for its exact schedule (run `47668831836`); E0 failed in its report step (run `47668662236`) and is not validated. Latest verified main HEAD at the time of those runs: `c0b777504e5d8af1902d67ad365c1fbdb96a0d7c`. At every new task start, record actual main HEAD; do not assume this remains current.
+**Latest verified main HEAD at LOG-880 documentation start:** `0a9adcc2978a71993b2546222d8fb5b064f2b993` (LOG-870 / PR #5 merge commit, 2026-12-06). PR #5 is merged. C1 narrow production edit and E0/C1 validation preparation are in main; post-merge runs: C1 passed for its exact schedule (run `47668831836`); E0 failed in its report step (run `47668662236`) and is not validated. Latest verified main HEAD at the time of those runs: `c0b777504e5d8af1902d67ad365c1fbdb96a0d7c`. At every new task start, record actual main HEAD; do not assume this remains current.
 
 ## 1. Mission
 
@@ -385,3 +385,10 @@ A transient accidental trailing token was introduced while publishing the audit 
 ## LOG-879 — Owner authorization received; manual A5 dispatch required (2026-12-08)
 
 Owner authorization is now explicit for one new A5 execution after the merged Recorder fix and LOG-878 static audit. Dispatch only `.github/workflows/wp02-o1-a5-lock-footprint.yml` from the corrected current `main`, then inspect the resulting run and artifact. Do not rerun historical run `47915191867` because it used the faulty Recorder revision. The current session's GitHub integration does not expose workflow dispatch/create-run, so no execution occurred here. Current `main` was verified at `65c37158aa7732025fdf82aab8083ffb7d6bdd8c`. Authorization status: **GRANTED / NOT YET EXERCISED**. No tests, SQL, Django command or harness execution occurred. O1/A5 remains OPEN; Physical Design Freeze = **NO**. A4, S.2, S.3 and Full Suite are not authorized by this record.
+
+
+### LOG-880 — A5 runtime result and next gate (2026-12-08)
+
+Run [48002865210](https://github.com/reza-7367/LOGISTICS/actions/runs/48002865210), attempt 1, ran the exact manual A5 workflow on `main` at `0a9adcc2978a71993b2546222d8fb5b064f2b993`. Both schedules are **INCONCLUSIVE**. In each, `pg_blocking_pids(R)` correctly returned exactly H, but the subsequent `pg_stat_activity` snapshot did not include R. Static correlation identifies the cause: H had already queried `pg_stat_activity` earlier in its still-open transaction, before R existed; PostgreSQL 18 retains the current-activity snapshot for the transaction until `pg_stat_clear_snapshot()` is called. The narrow candidate correction is to clear that snapshot immediately before the activity observation, preserving the two-session invariant. Official reference: https://www.postgresql.org/docs/18/monitoring-stats.html.
+
+The artifact (ID `16141689855`) confirms both rollback proofs, no R commit, zero residual backends, both disposable DBs dropped, and `template_dropped=true`. Pre-captured SQL hashes match E1; execution hash and NOWAIT probe were not reached/recorded. No deadlock/40P01 was recorded. This run does not qualify the lock footprint or establish a deadlock result. O1/A5 remains OPEN; Physical Design Freeze = **NO**. The one-run authorization is consumed; do not change code or dispatch another A5 run without a separate owner authorization. No production code/schema, ORM, migration or other workflow changed.
