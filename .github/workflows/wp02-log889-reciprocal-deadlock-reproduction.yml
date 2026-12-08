@@ -76,13 +76,13 @@ jobs:
             FreshMarket accounts cart catalog common geo logistics
             measurement media_assets orders stores manage.py requirements.txt
           )
-          for path in "\${app_paths[@]}"; do
+          for path in "${app_paths[@]}"; do
             git cat-file -e "$GUARD_BASELINE:$path" || {
               echo "::error::Guarded path is absent at baseline: $path"; exit 1;
             }
           done
           drift="$(git diff --no-renames --name-status "$GUARD_BASELINE" HEAD -- \
-            "\${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
+            "${app_paths[@]}" ':(glob)**/*.py' ':(glob)**/migrations/**' \
             ':(exclude,glob)**/test_*.py' \
             ':(exclude,glob)**/*_tests.py' \
             ':(exclude,glob)**/tests/**' \
