@@ -51,7 +51,7 @@ It preserves the exact original 47-migration manifest as its prefix and adds onl
 4. `accounts.0005_useraddress_coordinates_check_not_valid`
 
 A4 manifest SHA-256:
-`6ceada415fac7f90e5fbd5fa6b530a82b9c28a4548e8cbce7340f9959f6d820a`.
+`4705875d43aa394abf4924568a0b4d956b44ea700213121b51a9618227396b1c`.
 
 New `.github/scripts/wp02_a4_migrate.py` validates both manifest hashes, exact 47-entry prefix, exact four-migration Accounts extension, app-head targets, migration DAG order, fresh disposable database, exact MigrationExecutor plan and final applied history. The A4 workflow now uses this dedicated migrator. The original shared 47-migration E0/E1 manifest and migrator remain unchanged.
 
