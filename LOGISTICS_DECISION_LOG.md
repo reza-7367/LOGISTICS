@@ -3248,3 +3248,8 @@ The `event_type` rename resolves the original duplicate-`name` argument failure 
 **Disposition:** no blocking defect found in this static pass. **Non-blocking hardening note:** because `{"ts": ..., "event": event_type, **detail}` permits mapping expansion to overwrite reserved envelope keys, a future caller could corrupt event metadata by supplying `event` or `ts`; no current caller does so. Consider rejecting these keys or making the envelope authoritative in a separately reviewed change.
 
 No Python execution, tests, SQL, Django commands, workflow dispatch/run, or A5 runtime attempt was performed. This does not validate runtime behavior or change the prior A5 evidence disposition: run `47915191867` remains INCONCLUSIVE/MISSING. O1/A5 remains OPEN; a new runtime attempt requires separate explicit Product Owner authorization. Physical Design Freeze remains **NO**.
+
+
+### LOG-878 publication correction note (2026-12-08)
+
+During publication of the LOG-878 audit record, an unintended trailing literal token was briefly appended to the harness file by the documentation update operation. It was removed immediately in the next commit. The final harness blob was re-fetched and verified to have the exact same Git blob SHA as the reviewed pre-publication source (`01869b9d0b33ada2748d107aa710e2160b3f90ec`); therefore the net source state is unchanged from the audited revision. No harness, test, SQL, Django command or workflow was executed during this correction.
