@@ -5,7 +5,7 @@
 **Preparation base:** `355baf78d5ef7d880da8feada0444ac0d96234a7`  
 **Status:** MERGED TO MAIN via PR #17 / NOT DISPATCHED / NOT EXECUTED
 **Merge commit:** `f8015dac81b3721abdf3df9d17e9d22cdfc5ec34`  
-**Authorization:** Product Owner authorized preparation of this bounded experiment. Manual execution is intentionally left to the owner after merge.
+**Authorization:** Product Owner authorized preparation of this bounded experiment. Manual execution is intentionally left to the owner now that the workflow is merged.
 
 ## 1. Objective
 
