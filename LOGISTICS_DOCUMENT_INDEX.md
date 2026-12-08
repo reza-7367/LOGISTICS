@@ -6,6 +6,10 @@
 
 ## 1. Canonical control documents
 
+- [LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md](LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md) — bounded reciprocal deadlock experiment design, real application entrypoints, deterministic coordination protocol, acceptance classifications, safety boundary and manual-dispatch instructions.
+- Workflow: `.github/workflows/wp02-log889-reciprocal-deadlock-reproduction.yml` (manual-only, main-only, disposable PostgreSQL).
+- Harness: `.github/scripts/wp02_log889_reciprocal_deadlock.py` (real Checkout + real Store review service; captures blocker graph, locks, SQLSTATE and cleanup). Status: prepared on branch; not merged or run.
+
 - [README-LOGISTICS.md](README-LOGISTICS.md) — concise project entry point.
 - [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) — binding owner decisions and current dispositions.
 - [LOGISTICS_IMPLEMENTATION_STATUS.md](LOGISTICS_IMPLEMENTATION_STATUS.md) — implemented behavior, exact evidence, remaining gaps and readiness.
