@@ -103,3 +103,22 @@ Cause of the earlier A5 failure (run `47915191867`): `Recorder.check()` called `
 With explicit Product Owner authorization, PR #9 was merged into `main` using the **merge commit** method. PR #9 is closed/merged; merge commit and new `main` HEAD are `05ea391dfdee3266ab62b6e6ff9bbe64e6acec41`. The merged scope is the narrowly reviewed `Recorder.event` parameter rename (`name` → `event_type`, preserving serialized key `event`) plus the PR's documentation updates.
 
 This merge does **not** rehabilitate A5 run `47915191867`: both schedules remain INCONCLUSIVE/MISSING, and no lock-footprint or rollback conclusion follows. No A5 dispatch/rerun, test, SQL, Django command, or workflow was executed as part of this merge. A new A5 runtime attempt still requires separate explicit Product Owner authorization. O1/A5 remains OPEN; Physical Design Freeze = **NO**.
+
+
+## LOG-878 — Post-merge static audit of Recorder and A5 evidence-finalization path (2026-12-08)
+
+**Reviewed revision:** merged PR #9 code on `main`; merge commit `05ea391dfdee3266ab62b6e6ff9bbe64e6acec41`. The current branch may contain later documentation-only commits; the reviewed harness blob is `01869b9d0b33ada2748d107aa710e2160b3f90ec`, and the reviewed runner blob is `b0af2de97b1c506a2c25f5a413338d113badd5de`.
+
+**Scope:** static source inspection only, covering `Recorder.event/check`, all event call sites, the two-session worker/teardown evidence path, the schedule wrapper's timeout/completion-marker handling, final jq acceptance, and the manual-only workflow definition. No Python execution, tests, SQL, Django command, workflow dispatch/run, or A5 runtime attempt was performed.
+
+**Findings:**
+- The merged correction is present: `Recorder.event(self, event_type, **detail)` serializes the event type under the existing JSON key `event`. The former duplicate-`name` call in `Recorder.check` is now valid.
+- All 15 event call sites were inspected (14 `rec.event` and one `self.event`). Current static call sites do not supply reserved detail keys `event` or `ts`; the `identity` mapping also contains no collision with the event envelope. No current call-site regression was identified.
+- The worker's no-commit guard, atomic rollback, post-atomic connection-state capture, server-side `pg_xact_status` check, and H transaction-idle check remain represented in the evidence and required by final acceptance.
+- The shell wrapper requires exit code zero plus a matching completion marker written last. Missing/mismatched completion or non-zero exit downgrades a prior conclusive classification to INCONCLUSIVE/MISSING. Force-dropping disposable databases is treated as containment, not rollback proof.
+- Final acceptance independently requires conclusive schedule classifications, all validity checks, matching SQL hashes, clean NOWAIT/savepoint recovery, successful completion, zero residual backends, database cleanup, both rollback proofs, read-committed isolation, absence of SQLSTATE 40P01, PostgreSQL log capture, plan-only EXPLAIN labels, and template cleanup.
+- The A5 workflow remains manual-only (`workflow_dispatch`); this review did not dispatch it.
+
+**Low-priority hardening note (not a current blocker):** `Recorder.event` currently constructs `{"ts": now(), "event": event_type, **detail}`. Python mapping expansion allows a future caller to override the reserved `event` or `ts` fields if those keys are ever added to `detail`. No current call site does so. Consider rejecting reserved keys or making the envelope fields authoritative in a future separately reviewed change; no code change is requested or made by this audit.
+
+**Disposition:** no blocking defect was found in the merged Recorder correction or the statically inspected fail-closed evidence path. This is not runtime validation and does not rehabilitate A5 run `47915191867`, which remains INCONCLUSIVE/MISSING. O1/A5 remains OPEN; a new A5 execution still requires separate explicit Product Owner authorization. Physical Design Freeze remains **NO**.
