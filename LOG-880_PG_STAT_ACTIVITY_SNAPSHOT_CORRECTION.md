@@ -23,7 +23,7 @@ Official reference: https://www.postgresql.org/docs/18/monitoring-stats.html
 ## Change and validation boundary
 
 - Branch: `cloud/log-880-clear-pg-stat-snapshot`
-- Base: `main` at `0a9adcc2978a71993b2546222d8fb5b064f2b993`
+- Base: `main` at `32976dbef58a240ec82da3b68227f61fcb2254b3` (the latest main commit when the correction branch was created)
 - Correction commit: `5c99d3c4700054c25afc625ada9e05bdbb4196f9`
 - Changed runtime file: `.github/scripts/wp02_o1_a5_harness.py` only.
 - This is a harness observation fix, not a lock-design decision.
