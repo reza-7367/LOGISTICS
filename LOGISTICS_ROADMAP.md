@@ -2210,3 +2210,10 @@ Run [48301763215](https://github.com/reza-7367/LOGISTICS/actions/runs/4830176321
 ## LOG-895 — expanded O1 writer inventory (2026-12-09)
 
 Read-only source review on `main` HEAD `5bdb571547352562c4d0e5446a5d55f2e8c0d863` expanded the Store/User and Orders/Store writer map. Two additional conditional Store→User reverse-lock candidates were found in `add_store_member` and `reactivate_store_member` (Store `FOR UPDATE` followed by target User `FOR UPDATE`). Ownership transfer is distinct because it uses `FOR NO KEY UPDATE`, compatible with FK `KEY SHARE`. The previously identified S10/P1 return-inspection discrepancy remains open: joined Receipt/Store/VendorOrder/Authorization locks without first locking Order, unlike adjacent Order-first paths. Admin CRUD/deletion and User/address writers are recorded as privileged or unqualified lanes. No cycle is claimed for the new candidates; no code, SQL, tests or workflow were run. O1 remains OPEN; C3/C4 separate; Physical Design Freeze = **NO**. See [LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md](LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md).
+
+
+## LOG-897 — next gate after Run #2
+
+Run [48401582088](https://github.com/reza-7367/LOGISTICS/actions/runs/48401582088) completed successfully. The two membership paths (`add_store_member`, `reactivate_store_member`) each have PostgreSQL-confirmed reciprocal deadlock evidence for their exact controlled interleavings; see [LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md). Their bounded evidence slices are closed. Do not infer natural production frequency or authorize remediation from these experiments.
+
+The return-inspection SQL/EXPLAIN audit is complete, but runtime row-lock footprint and the proposed one-way serialization observation remain the next bounded evidence question. Keep it separate; do not call it a deadlock absent a reverse wait edge. O1 remains PARTIALLY MAPPED / OPEN; C3/C4 remain separate; Physical Design Freeze NO; Global Implementation Authorization NO-GO; no Full Suite.

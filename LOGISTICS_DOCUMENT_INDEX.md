@@ -276,3 +276,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Run [48350453240](https://github.com/reza-7367/LOGISTICS/actions/runs/48350453240), job `148469225880`, artifact `16306214530`.
 - Setup, baseline guard, compile, disposable PostgreSQL preflight and all 51 A4 migrations passed. Both Checkout requests returned HTTP 200/no payment redirect; no member service, FK staging, NOWAIT or reciprocal wait graph was reached. No `40P01` was observed.
 - Return-inspection SQL compilation failed because `select_for_update()` was compiled outside `transaction.atomic()`. Artifact ZIP SHA-256 and internal checksums verified. Full record: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
+
+
+## 1M. LOG-897 corrected Run #2 evidence audit
+
+- [LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md) — run `48401582088`, job/artifact identity, verified ZIP digest and seven internal checksums, two independent real Checkout + membership-service reciprocal deadlocks with PostgreSQL `40P01`, successful worker cleanup, read-only return-inspection SQL/EXPLAIN audit and exact controlled-interleaving limits.
+- `add_store_member` and `reactivate_store_member` are **PROVEN only for their exact staged schedules**. Return-inspection runtime lock-footprint/one-way serialization remains open; no return-inspection deadlock is claimed. O1 remains PARTIALLY MAPPED / OPEN; Physical Design Freeze NO.

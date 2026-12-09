@@ -78,3 +78,8 @@ The correction changes only the dedicated LOG-897 harness and its documentation.
 - Even if a corrected run completes, a deadlock is proven only by the actual reciprocal wait graph plus PostgreSQL `40P01` and the required lock probes.
 - Any proof remains limited to the exact staged interleaving; the deferred User FK is forced IMMEDIATE then DEFERRED earlier than its natural COMMIT timing.
 - O1 remains **PARTIALLY MAPPED / OPEN**. C3/C4 remain separate. Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO**. No Full Suite.
+
+
+## 7. Superseding corrected execution — Run #2
+
+Run #1 remains FAILED / NO LOCK EXPERIMENT CONCLUSION. The corrected harness was manually executed in [Run #2](https://github.com/reza-7367/LOGISTICS/actions/runs/48401582088), which passed and produced independent evidence for both real membership service paths. See [LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md). Run #2 does not retroactively change Run #1's outcome.

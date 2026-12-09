@@ -2046,3 +2046,13 @@ Read-only source inventory on main HEAD `5bdb571547352562c4d0e5446a5d55f2e8c0d86
 ## LOG-897 Run #1 — failure audit and correction gate (2026-12-09)
 
 The first manual run passed baseline guard, Python compilation, disposable PostgreSQL preflight and 51 pinned A4 migrations. It then failed before either membership service was called: Checkout returned HTTP 200 instead of the expected payment redirect, so no deferred User FK staging, NOWAIT probes, reciprocal wait graph or PostgreSQL `40P01` occurred. The SQL audit separately failed on Django's transaction requirement for compiling `select_for_update()`. Artifact ZIP digest and all payload checksums were verified. The reports show no residual experiment backends; the cleanup flag remains false/inconclusive because the exception path omitted worker-finished state. A narrow harness-only correction was merged via [PR #29](https://github.com/reza-7367/LOGISTICS/pull/29); application source, ORM, models, migrations and schema are unchanged. Full audit: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
+
+
+## LOG-897 Run #2 — evidence status (2026-12-09)
+
+- Workflow [48401582088](https://github.com/reza-7367/LOGISTICS/actions/runs/48401582088): SUCCESS; artifact `16333640773`; ZIP SHA-256 `b153eb4ea28e7619145d454d19c48bab3053c21c845209ab13829f2c7de43b7f`.
+- `add_store_member`: controlled reciprocal deadlock PROVEN by PostgreSQL `40P01`; real Checkout redirect, reciprocal wait graph, both NOWAIT probes `55P03`, cleanup PASS.
+- `reactivate_store_member`: same independent acceptance, separately proven.
+- Return-inspection SQL/EXPLAIN audit PASS (plain EXPLAIN only); runtime lock footprint/one-way serialization NOT YET TESTED.
+- These proofs are limited to exact harness-controlled deferred-FK interleavings; not evidence of natural production occurrence/frequency.
+- O1 PARTIALLY MAPPED / OPEN; C3/C4 separate/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO. No application/schema remediation and no Full Suite.
