@@ -1,6 +1,6 @@
 # LOG-897 — bounded O1 membership-writer and return-inspection evidence plan
 
-> **LOG-898 FOLLOW-UP:** The separate runtime qualification for the S10 Return Inspection query is specified in [`LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md`](LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md). It measures the actual joined-row lock footprint and the real Order-first `record_store_return_receipt` wait. It is not a deadlock reproduction. The dedicated workflow is manual-only and has not been dispatched. LOG-897's Run #2 SQL/EXPLAIN evidence remains a separate, earlier layer of evidence.
+> **LOG-898 FOLLOW-UP:** The separate runtime qualification for the S10 Return Inspection query is specified in [`LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md`](LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md). It measures the actual joined-row lock footprint and the real Order-first `record_store_return_receipt` wait. It is not a deadlock reproduction. The dedicated [workflow](.github/workflows/wp02-log898-return-inspection-runtime.yml) was merged via [PR #32](https://github.com/reza-7367/LOGISTICS/pull/32) and is active on `main`, but has not been dispatched. LOG-897's Run #2 SQL/EXPLAIN evidence remains a separate, earlier layer of evidence.
 
 
 **Date:** 2026-12-09  
