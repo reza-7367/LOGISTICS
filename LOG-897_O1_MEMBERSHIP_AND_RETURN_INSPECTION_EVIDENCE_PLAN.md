@@ -126,7 +126,7 @@ Use the same controlled Checkout FK schedule and evidence contract as A, with a 
 
 ## 6. Harness/workflow design constraints
 
-If the owner approves preparation after reviewing this proposal:
+The owner approved preparation of the dedicated harness/workflow on 2026-12-09. Preparation is implemented as described in the LOG-897 harness-preparation record; this approval does not authorize manual dispatch:
 
 - Create a **new** manual-only, main-only workflow and a dedicated harness; do not alter or repurpose the accepted LOG-889 workflow/report contract.
 - Use one job-local disposable PostgreSQL/PostGIS service and the pinned A4 51-migration manifest; record exact commit, image, Django/PostgreSQL versions, schema manifest and source hashes.
@@ -153,4 +153,19 @@ This document is a proposal only. It does **not** authorize test execution or wo
 | Physical Design Freeze | **NO** |
 | Global Implementation Authorization | **NO-GO** outside separately approved narrow slices |
 
-**Requested next decision:** approve or decline preparation of the dedicated disposable harness/workflow for the two membership cases (A and B), with C1 return-inspection SQL/row-mark review included as a non-deadlock qualification track. Any manual Workflow dispatch will still require its own explicit approval after the workflow and exact scope are presented.
+**Next action:** review and merge the preparation PR. After merge, the owner may separately authorize one manual dispatch on main. No workflow run is authorized by the preparation approval.
+
+
+## 8. LOG-897 harness preparation record — 2026-12-09
+
+Owner approval to prepare the dedicated Harness and Workflow was received. The preparation is recorded in [PR #28](https://github.com/reza-7367/LOGISTICS/pull/28) and contains:
+
+- `.github/workflows/wp02-log897-membership-return-inspection.yml` — manual-only, main-only, disposable PostgreSQL 18/PostGIS 3.6 service, pinned 51-migration A4 schema, source-baseline guard, bounded logging, checksums and evidence artifact.
+- `.github/scripts/wp02_log897_membership_return_inspection.py` — two separate real Checkout/member-service cases (add and reactivate), PID-scoped wait graph and lock snapshots, independent User/Store NOWAIT probes, actual deferred User FK staging, cleanup checks, and return-inspection ORM SQL plus EXPLAIN without ANALYZE.
+- Application code, ORM behavior, models, migrations, production settings and database schema are not modified.
+
+The two membership cases are independent. A deadlock is classified as proven only when the harness observes the reciprocal wait graph and a worker receives PostgreSQL SQLSTATE '40P01', with the expected NOWAIT lock probes and staged FK check. A successful workflow/cleanup alone is not deadlock proof. Any finding remains limited to the exact controlled schedule; the deferred User FK check is staged earlier than its natural COMMIT timing.
+
+The return-inspection track is deliberately SQL/EXPLAIN-only in this preparation. It does not execute the service, claim physical row-lock acquisition order, or run the proposed one-way runtime observation from section 5 C2. C2 remains deferred until the SQL/row-mark report is reviewed.
+
+**Execution status:** files prepared on a dedicated branch; no workflow dispatched, no test or SQL executed, no database started. Manual dispatch remains a separate owner decision.
