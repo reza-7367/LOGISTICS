@@ -414,6 +414,9 @@ def main():
         (OUT / (case + "-report.json")).write_text(
             json.dumps(item, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
     report["return_inspection_sql_audit"] = return_inspection_sql_audit()
+    report["overall_audit_passed"] = (
+        report["return_inspection_sql_audit"].get("explain_succeeded") is True
+    )
     report["overall_cleanup_passed"] = all(
         item.get("cleanup_passed", False) for item in report["membership_cases"])
     report["deadlock_proofs"] = {item["case"]: item.get("deadlock_proven", False)
@@ -424,6 +427,8 @@ def main():
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     if not report["overall_cleanup_passed"]:
         raise SystemExit(2)
+    if not report["overall_audit_passed"]:
+        raise SystemExit(3)
 
 
 if __name__ == "__main__":
