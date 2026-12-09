@@ -344,6 +344,7 @@ def main():
     inspection_result, writer_result = {}, {}
     inspection_thread = writer_thread = None
     observer = a4.pg_connect("log898-observer", autocommit=True)
+    probes = {}
     try:
         inspection_thread = threading.Thread(
             target=inspection_worker,
