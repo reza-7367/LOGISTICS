@@ -1,0 +1,156 @@
+# LOG-897 — bounded O1 membership-writer and return-inspection evidence plan
+
+**Date:** 2026-12-09  
+**Repository / branch:** `reza-7367/LOGISTICS` / `main`  
+**Reviewed main HEAD:** `fab83c9a419472377cbb4cf8b4ff4513d4f8b931`  
+**Review type:** read-only source/lock-order analysis and proposal only. No test, SQL, Django command, workflow, database, production or runtime action was executed.
+
+## 1. Executive disposition
+
+O1 remains **PARTIALLY MAPPED / OPEN**. LOG-889/LOG-896 proves a reciprocal deadlock only for the exact controlled Checkout + Store edit-request Review schedule. The next bounded qualification should address the two additional Store-first/User-`FOR UPDATE` service paths independently:
+
+1. `stores.services.add_store_member`
+2. `stores.services.reactivate_store_member`
+
+Both take the Store lock, then the active owner-membership lock, then acquire a default target-User `FOR UPDATE`. Checkout can use that same target User as buyer and, in its real order-creation transaction, retain the conflicting FK `KEY SHARE` lock before it reaches the deferred Store FK wait. This is a credible reciprocal cycle with a concrete lock-mode conflict; it is still a source-level candidate until each real service path is exercised and PostgreSQL evidence is captured.
+
+The S10 return-inspection concern needs more careful classification. `record_store_return_inspection` locks the Receipt and joined Store, VendorOrder and FulfillmentAuthorization rows, but it does not then acquire or wait for the parent Order. An Order-first writer may block behind the joined VendorOrder/Store locks, but that one-way wait alone does not create a reciprocal deadlock. Therefore this plan does **not** pre-label S10 as a deadlock candidate. First qualify the actual joined-query lock footprint and one-way serialization behavior; only design a deadlock schedule if a separate source/runtime observation establishes a reverse dependency.
+
+No remediation is proposed or accepted here. No application, ORM, model, migration, schema, trigger, production setting or database change is authorized by this document.
+
+## 2. Reviewed source baseline
+
+Current `main` was verified at `fab83c9a419472377cbb4cf8b4ff4513d4f8b931`.
+
+| Source | Reviewed identity / relevant behavior |
+|---|---|
+| `stores/services.py` | Blob SHA `9260c4a839b596e9f2d1c7b48bb38f54ee0fc328`; `add_store_member` lines 250 onward; `reactivate_store_member` lines 305 onward; `record_store_return_inspection` lines 824–857. |
+| `stores/permissions.py` | `get_store_membership_or_404` uses `select_related` but no `select_for_update`; it is not itself an explicit row-lock edge. |
+| `orders/views.py` | Blob SHA `15313bb5892f185fef0123410f17c1ce60a570cf`; `order_create` creates optional UserAddress, then Order, then VendorOrder inside one atomic block. |
+| `orders/services.py` | Blob SHA `d149e6de8becb0ce720b5b245e33054e6f3b3443`; Order-first Store writers include fulfillment authorization and revocation. |
+| `stores/models.py` | Blob SHA `326ae776a51c46207907ad2e1825050a73669086`; StoreReturnReceipt and StoreReturnInspection are append-only/protected evidence models. |
+| `LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md` | Prior source inventory and known limitations; superseded only by the narrower clarifications in this proposal. |
+
+### 2.1 Membership lock prefixes
+
+**A. `add_store_member`**
+
+1. `_lock_store(store)` — Store `FOR UPDATE`.
+2. `_require_owner(...)` — active owner StoreMembership `FOR UPDATE`.
+3. Target User lookup — default `User.objects.select_for_update()`, i.e. User `FOR UPDATE`.
+4. Membership lookup — StoreMembership `FOR UPDATE`.
+5. Insert StoreMembership if no prior membership exists.
+
+The target cannot be the actor or current Store owner, and must be an active registered user with no existing membership for this Store. The source does not exclude the target from being a Checkout buyer.
+
+**B. `reactivate_store_member`**
+
+1. Store `FOR UPDATE`.
+2. Active owner StoreMembership `FOR UPDATE`.
+3. Target User default `FOR UPDATE`.
+4. Existing StoreMembership `FOR UPDATE`.
+5. Update `is_active=True` on an existing inactive non-owner membership.
+
+The target must have an inactive membership and an active User account. The source does not exclude that User from simultaneously being a Checkout buyer.
+
+**Lock compatibility relevant to both candidates:** Checkout's deferred FK check can hold a User `KEY SHARE`; default User `FOR UPDATE` conflicts with it. Both member services already hold the same Store row before requesting that User lock. This gives the necessary reverse edge against Checkout's User-before-Store transaction, subject to the exact FK check timing and Store FK behavior. Do not group `transfer_store_ownership` into these cases: it intentionally uses `FOR NO KEY UPDATE`, compatible with FK `KEY SHARE`.
+
+### 2.2 Return-inspection lock footprint
+
+Current service query:
+
+```python
+locked_receipt = StoreReturnReceipt.objects.select_for_update().select_related(
+    "store", "vendor_order", "fulfillment_authorization"
+).get(pk=receipt.pk)
+```
+
+With no `of=` restriction, PostgreSQL's row mark applies to the lockable rows selected through the joined query, not only the Receipt. The service then checks Store membership with a non-locking joined read, checks/locks prior StoreReturnInspection rows, and inserts one append-only inspection record. It does not lock the parent Order.
+
+**Important correction to the earlier risk framing:** an Order-first writer (Order → VendorOrder → Store → Authorization) can wait on VendorOrder/Store held by inspection. But inspection has no observed Order wait edge, so this pair alone is a one-way blocker relationship, not a proven cycle. The missing Order lock may still deserve a serialization/invariant review, but it is not sufficient evidence for a P1 deadlock claim.
+
+## 3. Proposed qualification A — real Checkout + add_store_member
+
+**Goal:** determine whether the actual `add_store_member` service and real Checkout view can form the same User/Store reciprocal wait cycle under a bounded, explicitly staged interleaving.
+
+**Disposable fixture:**
+- One Store with an active owner and valid owner StoreMembership.
+- A separate active target User, with no membership in that Store.
+- The target User is also the authenticated buyer in Checkout.
+- A valid Cart item from that Store and the minimum Checkout data.
+- No production records or shared database.
+
+**Controlled schedule:**
+1. Checkout worker enters the real `orders.views.order_create` path and creates its real Order.
+2. A harness-only execute wrapper runs the actual deferred Order.user FK RI check IMMEDIATE then DEFERRED at a deterministic point before the real VendorOrder insert, matching the documented LOG-889 technique. This deliberately stages the real FK `KEY SHARE` earlier than natural COMMIT timing; it must be reported as a controlled interleaving.
+3. Pause Checkout after the real FK check has acquired the conflicting lock.
+4. Member worker invokes the real `stores.services.add_store_member` service with the target buyer User. Capture its real Store lock and its wait on the target User.
+5. Independently prove the expected lock footprint using PID-scoped `pg_blocking_pids` and NOWAIT probes; do not infer ownership from a synthetic graph.
+6. Resume Checkout so it reaches the real deferred VendorOrder.store FK check/COMMIT path.
+7. Capture both directed waits, PostgreSQL service log, worker outcomes and SQLSTATE. Do not assume which transaction PostgreSQL chooses as victim.
+
+**Expected acceptance if the cycle is real:** both directed waits are observed with exact backend/transaction identities; PostgreSQL itself logs `deadlock detected` and a worker receives `40P01`; the other worker resolves; both workers finish; cleanup and rollback/commit accounting pass; no residual experiment backend remains.
+
+**Inconclusive/fail-closed cases:** service rejects the fixture before the target-User lock; Checkout does not retain the expected FK lock; Store FK wait is not reached; observer misses either wait; no PostgreSQL `40P01`; worker/cleanup timeout; artifact/checksum incomplete. A green workflow alone is not acceptance.
+
+## 4. Proposed qualification B — real Checkout + reactivate_store_member
+
+This is a separate case, not a parameter variation that can be inferred from A.
+
+**Disposable fixture:** same owner/Store/Checkout buyer arrangement, but the target User has one existing inactive MANAGER or STAFF membership. The service must invoke the actual `reactivate_store_member` path and reactivate that exact row.
+
+Use the same controlled Checkout FK schedule and evidence contract as A, with a separate run-case identifier and report section. Acceptance requires its own reciprocal wait graph and PostgreSQL log evidence. Do not treat A's outcome as evidence for B.
+
+## 5. Proposed qualification C — return-inspection lock-footprint and one-way serialization
+
+**Goal:** qualify what the current inspection query actually locks and whether the known Order-first receipt writer is blocked by those locks. This phase is deliberately **not** a deadlock reproduction.
+
+**Phase C1 — SQL/plan/row-mark audit (first):**
+- Capture the exact generated SQL for the real `record_store_return_inspection` joined `SELECT FOR UPDATE`.
+- Capture `EXPLAIN (FORMAT JSON)` without ANALYZE.
+- Record all joined relations, row marks and nullable/outer-join behavior.
+- Confirm the exact model FK/PROTECT relationships and that no parent Order is selected or explicitly locked.
+- Do not infer physical row-lock acquisition order solely from SQL text or plan shape.
+
+**Phase C2 — disposable lock-footprint observation (only after C1 is reviewed):**
+- In worker A, invoke the real inspection service against a disposable existing StoreReturnReceipt. A harness-only SQL observer pauses immediately after the exact joined locking query has completed, while the service transaction remains open.
+- In independent worker/probes, attempt `FOR UPDATE NOWAIT` on the exact Receipt, Store, VendorOrder, Authorization and parent Order rows. Record which rows are actually blocked and the SQLSTATEs.
+- In worker B, invoke the real Order-first `record_store_return_receipt` service for the same VendorOrder, Store and active authorization, using a distinct shipment/return-attempt/idempotency tuple. It follows Order → VendorOrder → Store → Authorization. Observe whether it waits on the inspection-held VendorOrder/Store and whether inspection ever waits on Order.
+- Release worker A and require both workers to finish with expected disposable evidence counts and no residual backends.
+
+**Interpretation:**
+- If worker B waits behind inspection while inspection has no wait on Order, record this as one-way serialization/blocking, not a deadlock.
+- If the inspection query does not actually lock one or more joined rows, revise the source claim to match the observed row-mark footprint.
+- Only if a separate real reverse wait dependency is observed should a further deadlock schedule be proposed.
+- Do not change the service to add an Order lock or add `of=("self",)` merely to make the graph look uniform. Any such design must be justified by the business invariant and complete writer review.
+
+## 6. Harness/workflow design constraints
+
+If the owner approves preparation after reviewing this proposal:
+
+- Create a **new** manual-only, main-only workflow and a dedicated harness; do not alter or repurpose the accepted LOG-889 workflow/report contract.
+- Use one job-local disposable PostgreSQL/PostGIS service and the pinned A4 51-migration manifest; record exact commit, image, Django/PostgreSQL versions, schema manifest and source hashes.
+- Keep the two membership cases isolated in separate transactions/cases with fresh fixtures. The report must identify which real service function ran.
+- Reuse the LOG-889 proven observer timing/cleanup lessons: observer timeout must exceed the measured wait plus deadlock detection and teardown budget; use PID-scoped observations; record release markers in all finally paths; require both workers finished and no residual experiment backends.
+- Capture SQL, `pg_locks`, `pg_blocking_pids`, independent NOWAIT probes, PostgreSQL service logs, SQLSTATEs, rollback/commit outcomes, row counts, checksums and artifact digest.
+- Add an explicit workflow guard that application source, ORM, models, migrations and production configuration are unchanged from the approved baseline. Harness/workflow/docs are the only intended changes.
+- No automatic trigger, no Full Suite, no production database, no deployment, no ORM/schema/remediation changes.
+- The return-inspection C phase should be a separate report case and must not be used to hold up the two membership cases if its SQL audit remains inconclusive.
+
+## 7. Owner gates and exact next action
+
+This document is a proposal only. It does **not** authorize test execution or workflow dispatch.
+
+| Work item | Current disposition |
+|---|---|
+| LOG-889 Checkout/Review exact controlled schedule | CLOSED / PASS; repeat proof in LOG-896 |
+| add_store_member reciprocal qualification | PROPOSED; requires owner approval of harness preparation and then separate manual run authorization |
+| reactivate_store_member reciprocal qualification | PROPOSED; separate case and evidence |
+| return-inspection SQL/row-mark audit | PROPOSED; stage C1 before any runtime schedule |
+| return-inspection vs Order-first one-way observation | PROPOSED; only after C1 review |
+| O1 broader writer inventory | PARTIALLY MAPPED / OPEN |
+| C3/C4 deletion/cascade review | SEPARATE / OPEN |
+| Physical Design Freeze | **NO** |
+| Global Implementation Authorization | **NO-GO** outside separately approved narrow slices |
+
+**Requested next decision:** approve or decline preparation of the dedicated disposable harness/workflow for the two membership cases (A and B), with C1 return-inspection SQL/row-mark review included as a non-deadlock qualification track. Any manual Workflow dispatch will still require its own explicit approval after the workflow and exact scope are presented.
