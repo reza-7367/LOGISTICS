@@ -61,7 +61,7 @@ Expected footprint for this exact query: the four joined rows return SQLSTATE `5
 While Worker A remains paused, Worker B invokes the real `record_store_return_receipt` service with a distinct shipment/attempt/idempotency tuple for the same Store, VendorOrder and active authorization.
 
 That service's source lock order is Order → VendorOrder → Store → Authorization. The observer records:
-- B's actual wait event and `pg_blocking_pids`;
+- B's actual wait event, blocking SQL targeting `orders_vendororder`, and `pg_blocking_pids`;
 - whether A is the blocker;
 - whether A itself has any blocker;
 - B's parent-Order lock while B is waiting;
@@ -75,7 +75,7 @@ Classify as `ONE_WAY_SERIALIZATION_OBSERVED` only if all of these are true:
 1. the real inspection joined locking SELECT is observed and paused;
 2. NOWAIT probes confirm locks on Receipt, Store, VendorOrder and Authorization;
 3. the parent Order NOWAIT probe succeeds before Worker B starts;
-4. the real Order-first receipt writer is observed waiting on Worker A;
+4. the real Order-first receipt writer is observed waiting on Worker A specifically while its blocking SQL targets `orders_vendororder`;
 5. Worker A has no observed wait edge back to the parent Order / Worker B;
 6. Worker B is shown to hold the parent Order while waiting;
 7. both real services complete successfully after release;
