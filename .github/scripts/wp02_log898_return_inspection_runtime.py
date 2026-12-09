@@ -411,7 +411,16 @@ def main():
         report["inspection_activity_during_writer_wait"] = activity(
             observer, inspection_pid
         )
-        if writer_result.get("pid") and writer_wait and writer_wait.get("wait_event_type") == "Lock":
+        report["writer_wait_query_targets_vendor_order"] = (
+            "orders_vendororder" in (writer_wait.get("query") or "").lower()
+            if writer_wait else False
+        )
+        if (
+            writer_result.get("pid")
+            and writer_wait
+            and writer_wait.get("wait_event_type") == "Lock"
+            and inspection_pid in (writer_wait.get("blockers") or [])
+        ):
             report["order_nowait_while_writer_waits"] = nowait_probe(
                 "orders_order", fixture["order_id"], "log898-probe-writer-order"
             )
@@ -423,6 +432,7 @@ def main():
             writer_wait
             and writer_wait.get("wait_event_type") == "Lock"
             and inspection_pid in (writer_wait.get("blockers") or [])
+            and report.get("writer_wait_query_targets_vendor_order") is True
             and not (activity(observer, inspection_pid) or {}).get("blockers")
         )
     except BaseException as exc:
