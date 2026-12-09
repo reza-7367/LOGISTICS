@@ -1,7 +1,7 @@
 name: wp02-log897-membership-return-inspection
 
 # LOG-897. Manual-only, main-only. Uses one job-local disposable PostgreSQL service.
-# Invokes the real Checkout view and real Store edit-request review service.
+# Invokes the real Checkout view and real Store membership services.
 on:
   workflow_dispatch:
 
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  reciprocal-deadlock:
+  log897-evidence:
     name: LOG-897 membership cases and return-inspection SQL audit
     runs-on: ubuntu-26.04
     timeout-minutes: 25
