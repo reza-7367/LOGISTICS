@@ -233,12 +233,12 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - A5 protocol acceptance is **CLOSED for the exact tested scope**. Do not infer a universal lock order or deadlock absence. Broader O1 review remains OPEN; Physical Design Freeze = **NO**.
 
 
-## 1G. LOG-883 A4 Checkout observation
+## 1G. LOG-883 A4 Checkout observation — historical preparation record
 
-- [LOG-883_A4_EXECUTION_HARNESS.md](LOG-883_A4_EXECUTION_HARNESS.md) — current preparation record and owner authorization for A4 with/without saved-address insertion.
+- [LOG-883_A4_EXECUTION_HARNESS.md](LOG-883_A4_EXECUTION_HARNESS.md) — original owner authorization and harness-preparation record; its execution-status section is historical and superseded by LOG-887 and LOG-892.
 - Workflow: `.github/workflows/wp02-a4-checkout-deferred-fk-order-observation.yml` (manual-only; requires `main`).
 - Harness: `.github/scripts/wp02_a4_checkout_fk_order_observation.py` (real Checkout view, Store holder, COMMIT wait observation, independent User NOWAIT probe).
-- Status: AUTHORIZED / PREPARED ON BRANCH / NOT MERGED / NOT DISPATCHED. No runtime result; O1/C2 remain OPEN. The GitHub integration used for this checkpoint cannot dispatch Actions workflows.
+- Current A4/C2 evidence: [LOG-887_A4_RUNTIME_OBSERVATION_AUDIT.md](LOG-887_A4_RUNTIME_OBSERVATION_AUDIT.md) and its LOG-892 repeat-run addendum. C2 is CLOSED only for the exact two variants/fixture/schema/plan; no reciprocal deadlock is claimed.
 
 
 ## 1H. LOG-892 A4 repeat-run artifact audit
