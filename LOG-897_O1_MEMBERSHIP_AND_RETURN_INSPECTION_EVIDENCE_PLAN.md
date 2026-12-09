@@ -158,7 +158,7 @@ This document is a proposal only. It does **not** authorize test execution or wo
 
 ## 8. LOG-897 harness preparation record — 2026-12-09
 
-Owner approval to prepare the dedicated Harness and Workflow was received. The preparation is recorded in the associated PR and contains:
+Owner approval to prepare the dedicated Harness and Workflow was received. The preparation is recorded in [PR #28](https://github.com/reza-7367/LOGISTICS/pull/28) and contains:
 
 - `.github/workflows/wp02-log897-membership-return-inspection.yml` — manual-only, main-only, disposable PostgreSQL 18/PostGIS 3.6 service, pinned 51-migration A4 schema, source-baseline guard, bounded logging, checksums and evidence artifact.
 - `.github/scripts/wp02_log897_membership_return_inspection.py` — two separate real Checkout/member-service cases (add and reactivate), PID-scoped wait graph and lock snapshots, independent User/Store NOWAIT probes, actual deferred User FK staging, cleanup checks, and return-inspection ORM SQL plus EXPLAIN without ANALYZE.
