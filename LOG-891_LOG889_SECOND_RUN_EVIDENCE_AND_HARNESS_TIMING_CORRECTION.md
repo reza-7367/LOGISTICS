@@ -95,3 +95,10 @@ No application view/service, ORM query, model, migration, production setting, sc
 ## 7. Next gate
 
 LOG-891's harness-only timing correction was merged via PR #21 at `60ad42ed61e69b1bbc91dd5d95c4860183fb6c3c`. The owner may now manually dispatch the same bounded workflow on `main`. Do not dispatch automatically or run Full Suite. The next artifact must show the Review wait snapshot, Review's Store lock probe, Checkout's reciprocal COMMIT wait, captured reciprocal graph/locks, SQLSTATE `40P01`, completed workers and successful cleanup.
+
+
+## 8. LOG-893 follow-up — reciprocal deadlock independently proven; observer predicate corrected (2026-12-09)
+
+The corrected timing run [48280684066](https://github.com/reza-7367/LOGISTICS/actions/runs/48280684066) reached the real reciprocal deadlock. PostgreSQL logged both transaction wait edges (Checkout PID 183 ↔ Review PID 185) and SQLSTATE `40P01`; the Review SQL hash exactly matched A5. The report's observer path failed earlier because it required `FOR UPDATE` in `pg_stat_activity.query`, whose 1,023-character value was truncated before the clause. The last activity row still showed Review waiting on Checkout's transaction. Both workers finished, no experiment backend remained, and cleanup passed.
+
+This supersedes §7's pending-deadlock-evidence expectation: the deadlock itself is now proven for the exact controlled interleaving, but structured observer capture is still incomplete. LOG-893 prepares a harness-only correction that does not depend on the truncated query tail. Natural production timing remains unproven; no application or production change is authorized. See [LOG-893_LOG889_RECIPROCAL_DEADLOCK_EVIDENCE_AND_QUERY_TRUNCATION_FIX.md](LOG-893_LOG889_RECIPROCAL_DEADLOCK_EVIDENCE_AND_QUERY_TRUNCATION_FIX.md).

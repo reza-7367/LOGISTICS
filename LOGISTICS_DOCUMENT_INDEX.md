@@ -245,3 +245,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-892_A4_REPEAT_RUN_AUDIT.md](LOG-892_A4_REPEAT_RUN_AUDIT.md) — run `48275789724` (A4 run #5), source commit, PostgreSQL/PostGIS/Django environment, A4 51-migration manifest, independently verified ZIP digest and seven internal checksums, both Checkout COMMIT waits, User `55P03` probes, committed row counts, bounded interpretation and remaining reciprocal-test gate.
 - This run independently repeats the accepted LOG-887 A4/C2 observation; it does not broaden the exact-scope closure or prove a reciprocal deadlock. O1 remains OPEN; Physical Design Freeze remains **NO**.
+
+
+## 1I. LOG-893 LOG-889 reciprocal deadlock evidence and observer correction
+
+- [LOG-893_LOG889_RECIPROCAL_DEADLOCK_EVIDENCE_AND_QUERY_TRUNCATION_FIX.md](LOG-893_LOG889_RECIPROCAL_DEADLOCK_EVIDENCE_AND_QUERY_TRUNCATION_FIX.md) — run `48280684066`, PostgreSQL's reciprocal transaction wait DETAIL and `40P01`, exact A5 Review SQL hash, independently verified artifact digest/checksums, the 1,023-character `pg_stat_activity.query` truncation false negative, successful worker cleanup, bounded proof scope and prepared harness-only correction.
+- Exact controlled Checkout/Review deadlock: **PROVEN by PostgreSQL**. Structured harness protocol: **INCOMPLETE pending correction and manual rerun**. No production lock-order or physical-design authorization follows.
