@@ -39,8 +39,9 @@ EXPECTED_REVIEW_SQL_SHA256 = (
     "9040630bea974d975478746dce2b1233de23349ddc020f09a40d75aea587f43b"
 )
 OUTPUT = Path(os.environ["LOG889_OUTPUT_DIR"])
-OBSERVE_TIMEOUT_S = 35
-WORKER_JOIN_TIMEOUT_S = 35
+OBSERVE_TIMEOUT_S = 45
+WORKER_JOIN_TIMEOUT_S = 60
+CHECKOUT_PAUSE_TIMEOUT_S = 75
 POLL_INTERVAL_S = 0.025
 
 
@@ -72,16 +73,16 @@ def write_json(name, value):
     )
 
 
-def activity_for(observer, application_name):
+def activity_for_pid(observer, pid):
     return observer.execute(
         """
         SELECT pid, application_name, state, wait_event_type, wait_event,
                query, backend_xid::text AS backend_xid,
                pg_blocking_pids(pid) AS blocking_pids
           FROM pg_stat_activity
-         WHERE application_name = %s
+         WHERE pid = %s
         """,
-        [application_name],
+        [pid],
     ).fetchone()
 
 
@@ -101,13 +102,15 @@ def capture_locks(observer, pids):
     ).fetchall()
 
 
-def wait_until(observer, app_name, predicate, timeout=OBSERVE_TIMEOUT_S):
+def wait_until_pid(observer, pid, predicate, timeout=OBSERVE_TIMEOUT_S):
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
-        last = activity_for(observer, app_name)
+        last = activity_for_pid(observer, pid)
         if last and predicate(last):
             return last, last
+        if last is None:
+            break
         time.sleep(POLL_INTERVAL_S)
     return None, last
 
@@ -274,7 +277,7 @@ def checkout_worker(
                 result["user_fk_constraint_forced_immediate_then_deferred"] = user_fk_constraint
                 result["user_fk_lock_staged"] = True
                 user_fk_ready.set()
-                if not release_vendor_insert.wait(timeout=25):
+                if not release_vendor_insert.wait(timeout=CHECKOUT_PAUSE_TIMEOUT_S):
                     raise TimeoutError("Timed out waiting to resume the real VendorOrder INSERT")
 
             values = list(params.values()) if isinstance(params, dict) else list(params or [])
@@ -309,7 +312,7 @@ def checkout_worker(
         finished.set()
 
 
-def review_worker(fixture, application_name, result, finished):
+def review_worker(fixture, application_name, result, pid_ready, finished):
     from django.contrib.auth import get_user_model
     from django.db import close_old_connections, connections
     from stores.review_services import review_store_edit_request
@@ -326,6 +329,9 @@ def review_worker(fixture, application_name, result, finished):
             result["pid"], actual_app, result["deadlock_timeout"] = cur.fetchone()
         if actual_app != application_name:
             raise RuntimeError(f"Review application_name mismatch: {actual_app!r}")
+        # Publish this exact backend before the application query can block.
+        # Observation is PID-scoped rather than dependent on application_name filtering.
+        pid_ready.set()
 
         def capture(execute, sql, params, many, context):
             if "stores_storeeditrequest" in sql.lower() and "for update" in sql.lower():
@@ -420,6 +426,7 @@ def main():
     release_vendor_insert = threading.Event()
     checkout_finished = threading.Event()
     review_finished = threading.Event()
+    review_pid_ready = threading.Event()
     checkout_result = {}
     review_result = {}
     checkout_thread = None
@@ -504,16 +511,21 @@ def main():
 
         review_thread = threading.Thread(
             target=review_worker,
-            args=(fixture, review_app, review_result, review_finished),
+            args=(fixture, review_app, review_result, review_pid_ready, review_finished),
             name=review_app,
             daemon=True,
         )
         review_thread.start()
+        if not review_pid_ready.wait(timeout=OBSERVE_TIMEOUT_S):
+            raise RuntimeError("Review worker did not publish its PostgreSQL backend PID")
+        review_pid = review_result.get("pid")
+        if not review_pid:
+            raise RuntimeError("Review worker published no PostgreSQL backend PID")
 
         checkout_pid = checkout_result["pid"]
-        review_wait, review_last = wait_until(
+        review_wait, review_last = wait_until_pid(
             observer,
-            review_app,
+            review_pid,
             lambda row: (
                 row["state"] == "active"
                 and row["wait_event_type"] == "Lock"
@@ -540,9 +552,9 @@ def main():
         release_vendor_insert.set()
         result["checkout_vendor_insert_released"] = True
 
-        checkout_wait, checkout_last = wait_until(
+        checkout_wait, checkout_last = wait_until_pid(
             observer,
-            checkout_app,
+            checkout_pid,
             lambda row: (
                 row["state"] == "active"
                 and row["wait_event_type"] == "Lock"
@@ -562,8 +574,8 @@ def main():
         cycle_deadline = time.monotonic() + 3.5
         cycle_snapshot = None
         while time.monotonic() < cycle_deadline:
-            review_activity = activity_for(observer, review_app)
-            checkout_activity = activity_for(observer, checkout_app)
+            review_activity = activity_for_pid(observer, review_pid)
+            checkout_activity = activity_for_pid(observer, checkout_pid)
             if (
                 review_activity
                 and checkout_activity
@@ -644,6 +656,14 @@ def main():
         for thread in (checkout_thread, review_thread):
             if thread is not None:
                 thread.join(5)
+        result["checkout_worker_finished"] = (
+            checkout_thread is None or not checkout_thread.is_alive()
+        )
+        result["review_worker_finished"] = (
+            review_thread is None or not review_thread.is_alive()
+        )
+        result["checkout_worker"] = checkout_result
+        result["review_worker"] = review_result
         if observer:
             try:
                 live = observer.execute(
