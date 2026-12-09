@@ -6,11 +6,12 @@
 
 ## 1. Canonical control documents
 
+- [LOG-896_LOG889_RUN5_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-896_LOG889_RUN5_INDEPENDENT_EVIDENCE_AUDIT.md) — independently verified fifth manual run: structured reciprocal-wait protocol PASS, PostgreSQL `40P01`, both `55P03` probes, artifact digest and seven payload checksums, and explicit controlled-interleaving limitation.
 - [LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md](LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md) — second LOG-889 run: PostgreSQL `40P01` proof, observer timeout/cleanup-marker diagnosis, verified artifact and bounded harness correction.
 - [LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) — first LOG-889 run evidence reconciliation, observer/pause coordination failure, PID-scoped harness correction, and next manual-dispatch gate.
 - [LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md](LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md) — bounded reciprocal deadlock experiment design, real application entrypoints, controlled interleaving protocol, acceptance classifications, safety boundary and manual-dispatch instructions.
 - Workflow: `.github/workflows/wp02-log889-reciprocal-deadlock-reproduction.yml` (manual-only, main-only, disposable PostgreSQL).
-- Harness: `.github/scripts/wp02_log889_reciprocal_deadlock.py` (real Checkout + real Store review service; captures blocker graph, locks, SQLSTATE and cleanup). Status: merged to `main` via PR #17; first manual run `48228664876` was INCONCLUSIVE. Run `48230707602` proves the deadlock in PostgreSQL logs but the harness observation protocol was incomplete. LOG-890 and LOG-891 harness corrections are merged via PRs #20 and #21; next rerun remains owner-dispatched/manual.
+- Harness: `.github/scripts/wp02_log889_reciprocal_deadlock.py` (real Checkout + real Store review service; captures blocker graph, locks, SQLSTATE and cleanup). Merged to `main` via PR #17; observer/coordination corrections were merged through PRs #20, #21 and #23. LOG-889 run #4 (`48301763215`) and run #5 (`48307525286`) both completed the corrected structured protocol and independently proved the reciprocal deadlock for the exact controlled interleaving; run #5 artifact `16286236924` and all seven payload checksums are verified. See LOG-894 and LOG-896. The workflow remains manual-only and main-only; no automatic dispatch.
 
 - [README-LOGISTICS.md](README-LOGISTICS.md) — concise project entry point.
 - [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) — binding owner decisions and current dispositions.
