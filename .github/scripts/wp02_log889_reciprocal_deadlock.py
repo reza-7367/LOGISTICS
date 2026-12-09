@@ -552,9 +552,9 @@ def main():
         release_vendor_insert.set()
         result["checkout_vendor_insert_released"] = True
 
-        checkout_wait, checkout_last = wait_until(
+        checkout_wait, checkout_last = wait_until_pid(
             observer,
-            checkout_app,
+            checkout_pid,
             lambda row: (
                 row["state"] == "active"
                 and row["wait_event_type"] == "Lock"
