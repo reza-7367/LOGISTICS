@@ -1,4 +1,4 @@
-> **LOG-898 — CURRENT FOLLOW-UP:** [`LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md`](LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md) defines the dedicated disposable runtime lock-footprint / one-way serialization experiment. Its [manual-only Workflow](.github/workflows/wp02-log898-return-inspection-runtime.yml) is active on `main` following [PR #32](https://github.com/reza-7367/LOGISTICS/pull/32), but no run has been dispatched. See the plan for exact scope and acceptance criteria.
+ > **LATEST O1 CHECKPOINT — LOG-899:** [LOG-898 run 48408339185](https://github.com/reza-7367/LOGISTICS/actions/runs/48408339185) passed with exact-scope one-way serialization evidence. [LOG-899 source audit](LOG-899_RETURN_INSPECTION_REVERSE_EDGE_SOURCE_AUDIT.md) found no reverse Order edge in the reviewed Inspection service path. S10/P1 remains open as a lock-scope/business-invariant question; O1 and C3/C4 remain open.
 
 # Logistics Documentation Index
 
@@ -279,6 +279,11 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Setup, baseline guard, compile, disposable PostgreSQL preflight and all 51 A4 migrations passed. Both Checkout requests returned HTTP 200/no payment redirect; no member service, FK staging, NOWAIT or reciprocal wait graph was reached. No `40P01` was observed.
 - Return-inspection SQL compilation failed because `select_for_update()` was compiled outside `transaction.atomic()`. Artifact ZIP SHA-256 and internal checksums verified. Full record: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
 
+
+## 1N. LOG-899 Return Inspection reverse-edge source audit
+
+- [LOG-899_RETURN_INSPECTION_REVERSE_EDGE_SOURCE_AUDIT.md](LOG-899_RETURN_INSPECTION_REVERSE_EDGE_SOURCE_AUDIT.md) — reviewed HEAD, exact LOG-898 run/artifact/checksum evidence, complete Return Inspection service path, competing Store/Orders writers, one-way wait graph, absent source-supported reverse Order edge, S10/P1 narrowed disposition and next owner/business-invariant gate.
+- LOG-898 is CLOSED / PASS only for the exact runtime lock footprint and one-way schedule. No deadlock was proven. LOG-899 is read-only; no code, SQL, tests or workflow were run. S10/P1 remains OPEN; O1 PARTIALLY MAPPED / OPEN; C3/C4 separate; Physical Design Freeze = NO.
 
 ## 1M. LOG-897 corrected Run #2 evidence audit
 
