@@ -1,3 +1,5 @@
+> **NEXT BOUNDED WORK PACKAGE — LOG-897 (2026-12-09):** Prepare (subject to owner approval) two independent disposable-PostgreSQL qualifications using the real Checkout view and respectively `add_store_member` / `reactivate_store_member`. Keep the return-inspection issue separate: first audit its exact joined SQL, row marks and lock footprint; compare against an Order-first return-receipt writer as a one-way serialization observation, not a presumed deadlock. LOG-897 is a proposal only; no code, SQL, tests, workflow or runtime action is authorized by it. Each manual workflow dispatch requires separate explicit approval. O1 remains PARTIALLY MAPPED / OPEN; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**. See `LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md`.
+
 # Logistics V1 — نقشه راه اجرایی مرجع
 
 > **مرجع دائمی ترتیب Gateها، اولویت‌ها و گام بعدی پروژه.** برای تصمیمات binding به Decision Log، برای شواهد و شکاف‌ها به Implementation Status و برای نقش اسناد به Document Index مراجعه کن.
