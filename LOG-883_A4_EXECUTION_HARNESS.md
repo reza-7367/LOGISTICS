@@ -94,3 +94,12 @@ The job-local PostgreSQL service is disposable and is destroyed with the Actions
 
 Next: review and merge the harness PR, then manually dispatch the workflow exactly once on `main`. After the run, independently inspect its job log, `a4-observation-report.json`, both case records, and every artifact checksum. Do not start a reciprocal deadlock test or change application code based solely on a NOWAIT result; first reconcile the observed result with the named Store writers and the exact Checkout plan.
 
+
+
+## 6. Historical status correction — runtime execution supersedes preparation (2026-12-09)
+
+This file is the original LOG-883 preparation record. Its §1–§5 accurately preserve what was authorized and prepared on 2026-12-08, but its "NOT DISPATCHED / NO RUNTIME RESULT" status is historical and is no longer the current project status.
+
+The harness was merged to `main` via PR #11. The initial runs exposed harness/session and schema-closure issues, which were corrected in subsequent bounded changes. The accepted A4 runtime observation is recorded in [LOG-887_A4_RUNTIME_OBSERVATION_AUDIT.md](LOG-887_A4_RUNTIME_OBSERVATION_AUDIT.md); the independent repeat run and checksum verification are recorded in [LOG-892_A4_REPEAT_RUN_AUDIT.md](LOG-892_A4_REPEAT_RUN_AUDIT.md).
+
+The final accepted A4 workflow used the A4-specific 51-migration manifest, not the original 47-migration E1 base manifest described in this preparation snapshot. The exact final manifest hash, run identity and evidence limits are in LOG-892. Do not use this preparation document's old pending status or 47-migration description as current execution state.
