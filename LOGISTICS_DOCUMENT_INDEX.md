@@ -255,5 +255,12 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 ## 1J. LOG-894 corrected LOG-889 reciprocal deadlock run
 
+- [LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md](LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md) — expanded read-only Store/User/Orders writer map, add/reactivate reverse-lock candidates, distinction of `FOR NO KEY UPDATE`, S10/P1 return-inspection lock-scope anomaly, admin/account/cascade lanes, and next bounded evidence plan.
 - [LOG-894_LOG889_CORRECTED_RECIPROCAL_DEADLOCK_RUN_AUDIT.md](LOG-894_LOG889_CORRECTED_RECIPROCAL_DEADLOCK_RUN_AUDIT.md) — run `48301763215`, job/artifact identity, independently verified ZIP digest and seven internal checksums, full structured protocol, reciprocal wait graph and lock snapshots, both NOWAIT probes, PostgreSQL `40P01`, cleanup and the crucial controlled-interleaving limitation.
 - LOG-889 corrected observer protocol: **PASS / CLOSED for exact scope**. The reciprocal deadlock is proven for the deliberately staged interleaving; natural production timing is not established. O1 remains OPEN; C3/C4 remain separate; Physical Design Freeze = **NO**.
+
+
+## 1K. LOG-895 expanded O1 writer inventory
+
+- [LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md](LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md) — source baseline, current Checkout/Review bounded evidence, two additional Store→User `FOR UPDATE` candidates in member add/reactivate, the intentional `FOR NO KEY UPDATE` distinction in ownership transfer, Store/Order lock-order map, S10/P1 return-inspection anomaly, admin/account/cascade writers, unqualified schema/trigger boundaries and proposed next evidence slices.
+- O1 is **PARTIALLY MAPPED / OPEN**. No new runtime cycle was tested or proven. C3/C4 remain separate; Physical Design Freeze = **NO**.
