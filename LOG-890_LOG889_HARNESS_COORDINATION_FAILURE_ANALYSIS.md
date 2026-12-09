@@ -6,7 +6,7 @@
 **Related run:** [LOG-889 Actions run 48228664876](https://github.com/reza-7367/LOGISTICS/actions/runs/48228664876)  
 **Job:** `148046662431` — LOG-889 real Checkout/review reciprocal lock schedule  
 **Artifact:** `wp02-log889-reciprocal-deadlock-evidence`, ID `16247809732`, GitHub digest `sha256:53d86d8dfc89d8ad814c7fb873d2a7b9c4aafa302733be4a1552a8d4a9daf675`  
-**Disposition:** FIRST RUN INCONCLUSIVE; bounded harness correction prepared on branch `cloud/log-890-harness-pid-coordination`; [PR #20](https://github.com/reza-7367/LOGISTICS/pull/20) is open for review; no rerun dispatched.
+**Disposition:** FIRST RUN INCONCLUSIVE; bounded harness correction and evidence reconciliation merged via [PR #20](https://github.com/reza-7367/LOGISTICS/pull/20), merge commit `b4d03601b58b65c1788aef10a9b86026c4e69a59`; no rerun dispatched.
 
 ## 1. Executive finding
 
