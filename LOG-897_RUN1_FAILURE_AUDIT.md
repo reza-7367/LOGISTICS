@@ -72,8 +72,8 @@ The correction changes only the dedicated LOG-897 harness and its documentation.
 
 ## 6. Authorization and next gate
 
-- The correction PR is for review only.
-- No workflow was rerun by the assistant.
+- The harness-only correction was merged through [PR #29](https://github.com/reza-7367/LOGISTICS/pull/29), merge commit `eb7a7cb908018266b57fffcbef0ba46fb0001796`.
+- No workflow was rerun by the assistant after the correction merge.
 - Any next manual dispatch remains a separate explicit owner action after the correction is merged.
 - Even if a corrected run completes, a deadlock is proven only by the actual reciprocal wait graph plus PostgreSQL `40P01` and the required lock probes.
 - Any proof remains limited to the exact staged interleaving; the deferred User FK is forced IMMEDIATE then DEFERRED earlier than its natural COMMIT timing.
