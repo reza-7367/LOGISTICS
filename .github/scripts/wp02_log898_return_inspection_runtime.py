@@ -64,9 +64,8 @@ def create_fixture():
     from orders.models import (
         Order, VendorOrder, VendorOrderFulfillmentAuthorization,
     )
-    from stores.models import (
-        Store, StoreMembership, StoreReturnReceipt, Vendor,
-    )
+    from stores.models import Store, StoreMembership, Vendor
+    from stores.services import record_store_return_receipt
 
     User = get_user_model()
     with transaction.atomic():
@@ -125,14 +124,15 @@ def create_fixture():
         authorization.record_lifecycle_event(
             event_type="authorization.activated", lifecycle_version=1
         )
-        receipt = StoreReturnReceipt.objects.create(
+        # Seed the initial receipt through the real Order-first service too.
+        receipt = record_store_return_receipt(
+            actor=actor,
             store=store,
             vendor_order=vendor_order,
             fulfillment_authorization=authorization,
             shipment_ref="log898-initial-shipment",
             return_attempt_ref="log898-initial-attempt",
             idempotency_key="log898-initial-receipt",
-            received_by=actor,
         )
     return {
         "actor_id": actor.pk,
