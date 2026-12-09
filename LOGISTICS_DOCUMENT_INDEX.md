@@ -6,7 +6,9 @@
 
 ## 1. Canonical control documents
 
-- [LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md](LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md) — proposed independent real-Checkout qualifications for add/reactivate Store membership, plus a staged return-inspection SQL/row-mark and one-way serialization audit; proposal only, no execution authorization.
+- [LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md](LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md) — source-level O1 plan and the owner-approved, bounded membership/return-inspection harness preparation record.
+- Workflow: `.github/workflows/wp02-log897-membership-return-inspection.yml` — manual-only, main-only, disposable PostgreSQL; no automatic dispatch.
+- Harness: `.github/scripts/wp02_log897_membership_return_inspection.py` — independent real Checkout + add/reactivate Store-member cases, plus return-inspection SQL/EXPLAIN without ANALYZE. Preparation only; manual dispatch not yet authorized.
 - [LOG-896_LOG889_RUN5_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-896_LOG889_RUN5_INDEPENDENT_EVIDENCE_AUDIT.md) — independently verified fifth manual run: structured reciprocal-wait protocol PASS, PostgreSQL `40P01`, both `55P03` probes, artifact digest and seven payload checksums, and explicit controlled-interleaving limitation.
 - [LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md](LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md) — second LOG-889 run: PostgreSQL `40P01` proof, observer timeout/cleanup-marker diagnosis, verified artifact and bounded harness correction.
 - [LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) — first LOG-889 run evidence reconciliation, observer/pause coordination failure, PID-scoped harness correction, and next manual-dispatch gate.
