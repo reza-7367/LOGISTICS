@@ -6,9 +6,10 @@
 
 ## 1. Canonical control documents
 
-- [LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md](LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md) — source-level O1 plan and the owner-approved, bounded membership/return-inspection harness preparation record.
+- [LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md](LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md) — source-level O1 plan, owner-approved Harness/Workflow scope and execution history.
+- [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md) — independent Run #1 artifact/log audit: setup and 51 migrations passed; both membership cases stopped before FK staging; SQL audit failed outside atomic; bounded correction scope and no-deadlock conclusion.
 - Workflow: `.github/workflows/wp02-log897-membership-return-inspection.yml` — manual-only, main-only, disposable PostgreSQL; no automatic dispatch.
-- Harness: `.github/scripts/wp02_log897_membership_return_inspection.py` — independent real Checkout + add/reactivate Store-member cases, plus return-inspection SQL/EXPLAIN without ANALYZE. Preparation only; manual dispatch not yet authorized.
+- Harness: `.github/scripts/wp02_log897_membership_return_inspection.py` — two independent real Checkout + add/reactivate Store-member cases and return-inspection SQL/EXPLAIN without ANALYZE. Run #1 failed before lock testing; harness-only correction is under review.
 - [LOG-896_LOG889_RUN5_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-896_LOG889_RUN5_INDEPENDENT_EVIDENCE_AUDIT.md) — independently verified fifth manual run: structured reciprocal-wait protocol PASS, PostgreSQL `40P01`, both `55P03` probes, artifact digest and seven payload checksums, and explicit controlled-interleaving limitation.
 - [LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md](LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md) — second LOG-889 run: PostgreSQL `40P01` proof, observer timeout/cleanup-marker diagnosis, verified artifact and bounded harness correction.
 - [LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) — first LOG-889 run evidence reconciliation, observer/pause coordination failure, PID-scoped harness correction, and next manual-dispatch gate.
@@ -268,3 +269,10 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md](LOG-895_EXPANDED_O1_STORE_USER_AND_ORDER_WRITER_INVENTORY.md) — source baseline, current Checkout/Review bounded evidence, two additional Store→User `FOR UPDATE` candidates in member add/reactivate, the intentional `FOR NO KEY UPDATE` distinction in ownership transfer, Store/Order lock-order map, S10/P1 return-inspection anomaly, admin/account/cascade writers, unqualified schema/trigger boundaries and proposed next evidence slices.
 - O1 is **PARTIALLY MAPPED / OPEN**. No new runtime cycle was tested or proven. C3/C4 remain separate; Physical Design Freeze = **NO**.
+
+
+## 1L. LOG-897 Run #1 execution audit
+
+- Run [48350453240](https://github.com/reza-7367/LOGISTICS/actions/runs/48350453240), job `148469225880`, artifact `16306214530`.
+- Setup, baseline guard, compile, disposable PostgreSQL preflight and all 51 A4 migrations passed. Both Checkout requests returned HTTP 200/no payment redirect; no member service, FK staging, NOWAIT or reciprocal wait graph was reached. No `40P01` was observed.
+- Return-inspection SQL compilation failed because `select_for_update()` was compiled outside `transaction.atomic()`. Artifact ZIP SHA-256 and internal checksums verified. Full record: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).

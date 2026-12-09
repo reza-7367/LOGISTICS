@@ -168,4 +168,11 @@ The two membership cases are independent. A deadlock is classified as proven onl
 
 The return-inspection track is deliberately SQL/EXPLAIN-only in this preparation. It does not execute the service, claim physical row-lock acquisition order, or run the proposed one-way runtime observation from section 5 C2. C2 remains deferred until the SQL/row-mark report is reviewed.
 
-**Execution status:** files prepared on a dedicated branch; no workflow dispatched, no test or SQL executed, no database started. Manual dispatch remains a separate owner decision.
+**Initial preparation status:** files were prepared and merged. The owner then manually dispatched Run #1; see section 9 for its failure audit and the harness-only correction. No application code, schema or production behavior changed.
+
+
+## 9. LOG-897 Run #1 — evidence and correction record (2026-12-09)
+
+The owner manually dispatched [Run #1](https://github.com/reza-7367/LOGISTICS/actions/runs/48350453240) on main commit `08cf98afeaa8876f4aa8d548bae6bfa5ad7ac54a`. Baseline guard, harness compilation, disposable PostgreSQL preflight and 51 A4 migrations passed. Both Checkout requests returned HTTP 200 with no payment redirect; therefore neither deferred User FK staging nor the actual member service was reached. No member worker, NOWAIT probe, reciprocal wait graph or PostgreSQL `40P01` was observed. The return-inspection SQL audit raised `TransactionManagementError` because `select_for_update()` SQL compilation was outside `transaction.atomic()`. The artifact ZIP digest and internal checksums were verified. Both reports show no residual experiment backends, but the cleanup flag is false because worker-finished state was not recorded on the exception path. Full details: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
+
+A bounded harness-only correction is prepared: use the known-good Persian A4 Checkout payload, capture form/cart errors when Checkout does not redirect, classify early Checkout failure separately, record thread completion independently from worker start, and compile/EXPLAIN the joined locking queryset inside `transaction.atomic()` with ANALYZE disabled. No application/ORM/model/migration/schema/production change is included. This correction requires review/merge; any subsequent manual dispatch remains a separate owner action. Run #1 is not deadlock evidence for or against either membership service. O1 remains PARTIALLY MAPPED / OPEN; C3/C4 separate; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**.
