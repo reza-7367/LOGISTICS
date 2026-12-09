@@ -525,6 +525,12 @@ def main():
             raise RuntimeError("Review worker published no PostgreSQL backend PID")
 
         checkout_pid = checkout_result["pid"]
+        # pg_stat_activity.query is truncated at track_activity_query_size (1024 bytes
+        # on the disposable server). The joined SELECT's trailing FOR UPDATE clause is
+        # beyond that boundary, so do not require the truncated query text to contain it.
+        # The exact review worker PID/application_name, its wait on Checkout's PID, and
+        # the StoreEditRequest table marker identify this wait; the worker separately
+        # records and SHA-256 verifies the complete executed locking SQL against A5.
         review_wait, review_last = wait_until_pid(
             observer,
             review_pid,
@@ -532,8 +538,8 @@ def main():
                 row["state"] == "active"
                 and row["wait_event_type"] == "Lock"
                 and checkout_pid in (row["blocking_pids"] or [])
+                and row["application_name"] == review_app
                 and "stores_storeeditrequest" in (row["query"] or "").lower()
-                and "for update" in (row["query"] or "").lower()
             ),
         )
         result["review_wait_on_checkout_user"] = review_wait
