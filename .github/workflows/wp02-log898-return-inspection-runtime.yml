@@ -1,0 +1,210 @@
+name: wp02-log898-return-inspection-runtime
+
+# LOG-898. Manual-only, main-only. Uses one fresh job-local disposable PostgreSQL service.
+# It observes the real inspection lock footprint and one-way Order-first serialization.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp02-log898-return-inspection-runtime
+  cancel-in-progress: false
+
+jobs:
+  log898-runtime-evidence:
+    name: LOG-898 return-inspection runtime lock footprint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_pinmarket_wp02_e1_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_pinmarket_wp02_e1_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: testserver,localhost
+      DB_NAME: test_pinmarket_wp02_e1_disposable
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGDATABASE: test_pinmarket_wp02_e1_disposable
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGOPTIONS: "-c deadlock_timeout=5s"
+      LOG898_BASELINE: 82c9f1be92b50f46706f58f1e05197fbf24649d2
+      LOG898_OUTPUT_DIR: log898-output
+      A4_OUTPUT_DIR: log898-output
+      E1_OUTPUT_DIR: log898-output
+      A4_MANIFEST_PATH: .github/scripts/wp02_a4_checkout_schema_manifest.json
+      A4_MANIFEST_SHA256: 4705875d43aa394abf4924568a0b4d956b44ea700213121b51a9618227396b1c
+      E1_MANIFEST_PATH: .github/scripts/wp02_e0_current_schema_manifest.json
+      E1_MANIFEST_SHA256: 37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require main and verify application/migration baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "::error::LOG-898 must be dispatched against main"; exit 1;
+          }
+          echo "commit=$(git rev-parse HEAD) baseline=$LOG898_BASELINE"
+          git merge-base --is-ancestor "$LOG898_BASELINE" HEAD || {
+            echo "::error::Pinned LOG-897 application baseline is missing"; exit 1;
+          }
+          for path in FreshMarket accounts cart catalog common geo logistics measurement media_assets orders stores manage.py requirements.txt; do
+            git cat-file -e "$LOG898_BASELINE:$path" || {
+              echo "::error::Guarded path is absent at baseline: $path"; exit 1;
+            }
+          done
+          drift="$(git diff --no-renames --name-status "$LOG898_BASELINE" HEAD -- FreshMarket accounts cart catalog common geo logistics measurement media_assets orders stores manage.py requirements.txt)"
+          if [[ -n "$drift" ]]; then
+            echo "$drift"
+            echo "::error::Application, ORM, migration or dependency drift since LOG-897 baseline"
+            exit 1
+          fi
+          [[ "$(git rev-parse HEAD:stores/services.py)" == "9260c4a839b596e9f2d1c7b48bb38f54ee0fc328" ]]
+          [[ "$(git rev-parse HEAD:stores/models.py)" == "326ae776a51c46207907ad2e1825050a73669086" ]]
+          [[ "$(git rev-parse HEAD:orders/models.py)" == "c22700a6fd321ccb7b8e4da3d08f256614ee564e" ]]
+          echo "Application and migration baseline guard passed."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile LOG-898 harness before touching the database
+        run: |
+          python -m py_compile \
+            .github/scripts/wp02_log898_return_inspection_runtime.py \
+            .github/scripts/wp02_a4_checkout_fk_order_observation.py \
+            .github/scripts/wp02_a4_migrate.py
+
+      - name: Prove fresh job-local disposable database
+        run: bash .github/scripts/wp02_e1_c2_c4_fk_trigger_report.sh preflight
+
+      - name: Enable bounded lock-wait logging on the disposable server
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -d postgres -c "ALTER SYSTEM SET log_lock_waits = on"
+          psql -X -v ON_ERROR_STOP=1 -d postgres -c "SELECT pg_reload_conf()"
+          [[ "$(psql -X -At -d postgres -c 'SHOW log_lock_waits')" == "on" ]]
+
+      - name: Record immutable run context
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$LOG898_OUTPUT_DIR"
+          {
+            echo "work_package=LOG-898"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "ref=$GITHUB_REF"
+            echo "workflow=$GITHUB_WORKFLOW"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "image=postgis/postgis:18-3.6"
+            echo "database=$PGDATABASE"
+            echo "deadlock_timeout=5s"
+            echo "log_lock_waits=on"
+            echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
+            echo "a4_migration_count=51"
+            echo "experiment=runtime-lock-footprint-and-one-way-serialization"
+          } > "$LOG898_OUTPUT_DIR/run-context.txt"
+
+      - name: Apply the pinned A4 51-migration disposable schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/wp02_a4_migrate.py 2>&1 | tee "$LOG898_OUTPUT_DIR/migrate.log"
+
+      - name: Execute the real Return Inspection and Order-first writer experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/wp02_log898_return_inspection_runtime.py \
+            2>&1 | tee "$LOG898_OUTPUT_DIR/harness.log"
+
+      - name: Collect PostgreSQL service log
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          id="$(docker ps -q --filter 'ancestor=postgis/postgis:18-3.6' | head -n 1)"
+          mkdir -p "$LOG898_OUTPUT_DIR"
+          docker logs "$id" > "$LOG898_OUTPUT_DIR/postgres-service.log" 2>&1
+          grep -n -i -E 'deadlock detected|process .* waits for|process .* acquired' \
+            "$LOG898_OUTPUT_DIR/postgres-service.log" || true
+
+      - name: Finalize evidence checksums and workflow summary
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$LOG898_OUTPUT_DIR"
+          if [[ -f "$LOG898_OUTPUT_DIR/log898-report.json" ]]; then
+            outcome="$(jq -r '.outcome // "UNKNOWN"' "$LOG898_OUTPUT_DIR/log898-report.json")"
+            sql="$(jq -r '.sql_plan_audit.sql_shape_passed // false' "$LOG898_OUTPUT_DIR/log898-report.json")"
+            locks="$(jq -r '.row_lock_footprint_confirmed // false' "$LOG898_OUTPUT_DIR/log898-report.json")"
+            one_way="$(jq -r '.one_way_wait_observed // false' "$LOG898_OUTPUT_DIR/log898-report.json")"
+            cleanup="$(jq -r '.overall_cleanup_passed // false' "$LOG898_OUTPUT_DIR/log898-report.json")"
+            passed="$(jq -r '.overall_audit_passed // false' "$LOG898_OUTPUT_DIR/log898-report.json")"
+          else
+            outcome="NO_REPORT"
+            sql="false"
+            locks="false"
+            one_way="false"
+            cleanup="false"
+            passed="false"
+          fi
+          {
+            echo "## LOG-898 Return Inspection runtime evidence"
+            echo
+            echo "- Outcome: **$outcome**"
+            echo "- SQL/EXPLAIN shape passed: **$sql**"
+            echo "- Runtime joined-row lock footprint confirmed: **$locks**"
+            echo "- One-way Order-first wait observed: **$one_way**"
+            echo "- Cleanup passed: **$cleanup**"
+            echo "- Overall audit passed: **$passed**"
+            echo
+            echo "This workflow is not a deadlock reproduction. A successful result qualifies only the exact disposable one-way schedule; it does not prove that all production interleavings are safe."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ -d "$LOG898_OUTPUT_DIR" ]]; then
+            (cd "$LOG898_OUTPUT_DIR" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          fi
+
+      - name: Upload LOG-898 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp02-log898-return-inspection-runtime-evidence
+          path: log898-output/
+          if-no-files-found: warn
