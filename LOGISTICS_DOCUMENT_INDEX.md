@@ -6,6 +6,7 @@
 
 ## 1. Canonical control documents
 
+- [LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md](LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md) — second LOG-889 run: PostgreSQL `40P01` proof, observer timeout/cleanup-marker diagnosis, verified artifact and bounded harness correction.
 - [LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) — first LOG-889 run evidence reconciliation, observer/pause coordination failure, PID-scoped harness correction, and next manual-dispatch gate.
 - [LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md](LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md) — bounded reciprocal deadlock experiment design, real application entrypoints, controlled interleaving protocol, acceptance classifications, safety boundary and manual-dispatch instructions.
 - Workflow: `.github/workflows/wp02-log889-reciprocal-deadlock-reproduction.yml` (manual-only, main-only, disposable PostgreSQL).
