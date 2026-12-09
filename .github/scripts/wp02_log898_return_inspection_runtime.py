@@ -71,7 +71,7 @@ def create_fixture():
     User = get_user_model()
     with transaction.atomic():
         actor = User.objects.create_user(
-            mobile="+98912112901", password="log898-disposable-only"
+            mobile="+989121122901", password="log898-disposable-only"
         )
         vendor = Vendor.objects.create(
             user=actor, name="LOG-898 disposable vendor", is_active=True
