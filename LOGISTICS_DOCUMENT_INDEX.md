@@ -1,4 +1,4 @@
-> **LOG-898 — CURRENT FOLLOW-UP:** [`LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md`](LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md) defines the dedicated disposable runtime lock-footprint / one-way serialization experiment and links its manual-only Workflow. No run has been dispatched; see the plan for exact scope and acceptance criteria.
+> **LOG-898 — CURRENT FOLLOW-UP:** [`LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md`](LOG-898_RETURN_INSPECTION_RUNTIME_LOCK_EVIDENCE_PLAN.md) defines the dedicated disposable runtime lock-footprint / one-way serialization experiment. Its [manual-only Workflow](.github/workflows/wp02-log898-return-inspection-runtime.yml) is active on `main` following [PR #32](https://github.com/reza-7367/LOGISTICS/pull/32), but no run has been dispatched. See the plan for exact scope and acceptance criteria.
 
 # Logistics Documentation Index
 
