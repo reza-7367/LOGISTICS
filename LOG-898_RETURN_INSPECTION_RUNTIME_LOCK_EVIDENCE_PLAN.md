@@ -5,6 +5,8 @@
 **Scope:** disposable PostgreSQL runtime evidence for the existing Store Return Inspection and Order-first Store Return Receipt services.  
 **Execution status at preparation:** Workflow/harness prepared for review; not merged or dispatched. Manual dispatch on `main` remains owner-controlled.
 
+**Current repository status (2026-12-10):** PR #32 merged to `main` with merge commit `2773b23cea1ea3eb9cc4b6b0530c8e7f28989d25`. The workflow is active at [wp02-log898-return-inspection-runtime](https://github.com/reza-7367/LOGISTICS/actions/workflows/wp02-log898-return-inspection-runtime.yml), but no run has been dispatched.
+
 ## 1. Purpose and classification
 
 LOG-897's corrected Run #2 established the generated SQL and plain EXPLAIN shape for the inspection query, but did not measure physical runtime row locks. LOG-898 qualifies that gap using the real services:
