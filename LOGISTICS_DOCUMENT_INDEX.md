@@ -251,3 +251,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-893_LOG889_RECIPROCAL_DEADLOCK_EVIDENCE_AND_QUERY_TRUNCATION_FIX.md](LOG-893_LOG889_RECIPROCAL_DEADLOCK_EVIDENCE_AND_QUERY_TRUNCATION_FIX.md) — run `48280684066`, PostgreSQL's reciprocal transaction wait DETAIL and `40P01`, exact A5 Review SQL hash, independently verified artifact digest/checksums, the 1,023-character `pg_stat_activity.query` truncation false negative, successful worker cleanup, bounded proof scope and prepared harness-only correction.
 - Exact controlled Checkout/Review deadlock: **PROVEN by PostgreSQL**. Structured harness protocol: **INCOMPLETE pending correction and manual rerun**. No production lock-order or physical-design authorization follows.
+
+
+## 1J. LOG-894 corrected LOG-889 reciprocal deadlock run
+
+- [LOG-894_LOG889_CORRECTED_RECIPROCAL_DEADLOCK_RUN_AUDIT.md](LOG-894_LOG889_CORRECTED_RECIPROCAL_DEADLOCK_RUN_AUDIT.md) — run `48301763215`, job/artifact identity, independently verified ZIP digest and seven internal checksums, full structured protocol, reciprocal wait graph and lock snapshots, both NOWAIT probes, PostgreSQL `40P01`, cleanup and the crucial controlled-interleaving limitation.
+- LOG-889 corrected observer protocol: **PASS / CLOSED for exact scope**. The reciprocal deadlock is proven for the deliberately staged interleaving; natural production timing is not established. O1 remains OPEN; C3/C4 remain separate; Physical Design Freeze = **NO**.
