@@ -75,3 +75,12 @@ They do **not** prove that the two workflows have been executed concurrently in 
 
 Prepare a read-only, exact two-workflow lock-graph reconciliation using the A5 Store-before-User evidence and A4 Checkout User-before-Store evidence. Identify the common Store/User rows, actual lock modes, transaction boundaries and required preconditions. Only after that specification is reviewed should a separate reciprocal concurrency/deadlock reproduction be considered under its own explicit scope and execution gate. Do not infer that A4's success authorizes such a run.
 
+
+
+## 7. LOG-892 follow-up — independent A4 repeat run (2026-12-09)
+
+A further manual A4 run, [48275789724](https://github.com/reza-7367/LOGISTICS/actions/runs/48275789724), completed successfully on `main` source commit `fc10b192d019d0f79208cede3e01a558df86856c`. Both variants again reached the verified COMMIT wait behind exactly the Store holder; independent buyer-User `FOR UPDATE NOWAIT` probes returned `55P03` in both cases; both requests completed after Store release with the expected Order/VendorOrder and optional UserAddress counts. The only two client backends at the wait snapshots were the expected holder and Checkout backend.
+
+The independently downloaded artifact ZIP SHA-256 matched GitHub's digest (`1cbbaa2c3713db8b60edced37691e77347b01b2b40946c48208e7070dfa862bf`); all seven internal SHA256SUMS entries passed. This run used the A4-specific 51-migration manifest (SHA-256 `4705875d43aa394abf4924568a0b4d956b44ea700213121b51a9618227396b1c`), PostgreSQL 18.6, PostGIS 3.6.4 and Django 6.1.3.
+
+This is repeat confirmation of the already-closed bounded A4/C2 result, not a broader claim. It does not instrument the exact deferred RI trigger order or lock mode and is not the reciprocal schedule; no `40P01` or deadlock was produced. LOG-888 already records the A4/A5 candidate reconciliation, so the former §6 next-step recommendation is superseded by that record and the LOG-889 reciprocal experiment gate. Full repeat-run audit: [LOG-892_A4_REPEAT_RUN_AUDIT.md](LOG-892_A4_REPEAT_RUN_AUDIT.md).
