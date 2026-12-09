@@ -3,9 +3,9 @@
 **Date:** 2026-12-09  
 **Repository:** `reza-7367/LOGISTICS`  
 **Preparation base:** `355baf78d5ef7d880da8feada0444ac0d96234a7`  
-**Status:** PR #17 and LOG-890 correction merged; run 48228664876 INCONCLUSIVE; run 48230707602 has PostgreSQL-proven deadlock but incomplete harness protocol; LOG-891 timing correction prepared
+**Status:** PR #17 and LOG-890 correction merged; run 48228664876 INCONCLUSIVE; run 48230707602 has PostgreSQL-proven deadlock but incomplete harness protocol; LOG-891 timing correction merged via PR #21
 **Merge commit:** `f8015dac81b3721abdf3df9d17e9d22cdfc5ec34`  
-**Authorization:** Product Owner authorized preparation of this bounded experiment. The owner manually dispatched the first run; it was inconclusive. A bounded PID-observer correction is prepared in LOG-890. Any rerun remains manual and owner-dispatched after review/merge.
+**Authorization:** Product Owner authorized preparation of this bounded experiment. The owner manually dispatched the runs; run 48230707602 proves the deadlock in PostgreSQL logs but the Harness protocol was incomplete. LOG-890 and LOG-891 contain harness-only corrections. The next rerun remains manual and owner-dispatched.
 
 ## 1. Objective
 

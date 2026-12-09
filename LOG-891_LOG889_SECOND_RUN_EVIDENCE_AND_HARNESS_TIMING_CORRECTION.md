@@ -94,4 +94,4 @@ No application view/service, ORM query, model, migration, production setting, sc
 
 ## 7. Next gate
 
-LOG-891's harness-only timing correction is prepared on branch `cloud/log-891-log889-observation-window`. It must be reviewed/merged, then the owner manually dispatches the same bounded workflow on `main`. Do not dispatch automatically or run Full Suite. The next artifact must show the Review wait snapshot, Review's Store lock probe, Checkout's reciprocal COMMIT wait, captured reciprocal graph/locks, SQLSTATE `40P01`, completed workers and successful cleanup.
+LOG-891's harness-only timing correction was merged via PR #21 at `60ad42ed61e69b1bbc91dd5d95c4860183fb6c3c`. The owner may now manually dispatch the same bounded workflow on `main`. Do not dispatch automatically or run Full Suite. The next artifact must show the Review wait snapshot, Review's Store lock probe, Checkout's reciprocal COMMIT wait, captured reciprocal graph/locks, SQLSTATE `40P01`, completed workers and successful cleanup.

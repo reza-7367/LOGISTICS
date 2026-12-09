@@ -10,7 +10,7 @@
 - [LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) — first LOG-889 run evidence reconciliation, observer/pause coordination failure, PID-scoped harness correction, and next manual-dispatch gate.
 - [LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md](LOG-889_RECIPROCAL_DEADLOCK_EXPERIMENT_DESIGN.md) — bounded reciprocal deadlock experiment design, real application entrypoints, controlled interleaving protocol, acceptance classifications, safety boundary and manual-dispatch instructions.
 - Workflow: `.github/workflows/wp02-log889-reciprocal-deadlock-reproduction.yml` (manual-only, main-only, disposable PostgreSQL).
-- Harness: `.github/scripts/wp02_log889_reciprocal_deadlock.py` (real Checkout + real Store review service; captures blocker graph, locks, SQLSTATE and cleanup). Status: merged to `main` via PR #17; first manual run `48228664876` was INCONCLUSIVE. LOG-890 records the evidence and PID-scoped correction merged via PR #20; rerun remains owner-dispatched/manual.
+- Harness: `.github/scripts/wp02_log889_reciprocal_deadlock.py` (real Checkout + real Store review service; captures blocker graph, locks, SQLSTATE and cleanup). Status: merged to `main` via PR #17; first manual run `48228664876` was INCONCLUSIVE. Run `48230707602` proves the deadlock in PostgreSQL logs but the harness observation protocol was incomplete. LOG-890 and LOG-891 harness corrections are merged via PRs #20 and #21; next rerun remains owner-dispatched/manual.
 
 - [README-LOGISTICS.md](README-LOGISTICS.md) — concise project entry point.
 - [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) — binding owner decisions and current dispositions.
