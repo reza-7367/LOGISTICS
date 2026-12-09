@@ -176,10 +176,12 @@ jobs:
           mkdir -p "$LOG897_OUTPUT_DIR"
           if [[ -f "$LOG897_OUTPUT_DIR/log897-report.json" ]]; then
             cleanup="$(jq -r '.overall_cleanup_passed // false' "$LOG897_OUTPUT_DIR/log897-report.json")"
+            audit="$(jq -r '.overall_audit_passed // false' "$LOG897_OUTPUT_DIR/log897-report.json")"
             add="$(jq -r '.deadlock_proofs.add_store_member // false' "$LOG897_OUTPUT_DIR/log897-report.json")"
             reactivate="$(jq -r '.deadlock_proofs.reactivate_store_member // false' "$LOG897_OUTPUT_DIR/log897-report.json")"
           else
             cleanup="false"
+            audit="false"
             add="false"
             reactivate="false"
           fi
@@ -187,6 +189,7 @@ jobs:
             echo "## LOG-897 membership and return-inspection evidence"
             echo
             echo "- Cleanup passed: **$cleanup**"
+            echo "- Return-inspection SQL/EXPLAIN audit passed: **$audit**"
             echo "- add_store_member controlled deadlock proven: **$add**"
             echo "- reactivate_store_member controlled deadlock proven: **$reactivate**"
             echo

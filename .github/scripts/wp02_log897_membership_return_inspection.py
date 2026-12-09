@@ -127,13 +127,31 @@ def checkout_worker(f, app, fk_name, result, staged, resume, done):
 
         with db.execute_wrapper(wrapper):
             response = client.post("/orders/create/", data={
-                "first_name": "LOG", "last_name": "897",
-                "phone_number": "09121111301" if f["case"] == "add_store_member" else "09121111302",
-                "address": "Disposable test address",
+                "first_name": "آزمایش",
+                "last_name": "کاربر",
+                "phone_number": "09121111302",
+                "address": "تهران، خیابان نمونه، پلاک ۱",
             }, follow=False)
         result["http_status"] = response.status_code
         result["location"] = response.get("Location")
         result["deferred_user_fk_staged"] = forced
+        result["checkout_success_redirect"] = (
+            response.status_code == 302
+            and (response.get("Location") or "").startswith("/orders/payment/")
+        )
+        if not result["checkout_success_redirect"]:
+            context = response.context
+            if context:
+                context = context[-1]
+                form = context.get("form")
+                if form is not None:
+                    result["form_errors"] = {
+                        name: [str(error) for error in errors]
+                        for name, errors in form.errors.items()
+                    }
+                result["cart_errors"] = [
+                    str(error) for error in context.get("cart_errors", [])
+                ]
     except BaseException as exc:
         result.update(error=type(exc).__name__ + ": " + str(exc),
                       sqlstate=exc_state(exc), traceback=traceback.format_exc())
@@ -203,7 +221,12 @@ def run_case(case):
             args=(f, checkout_app, fk["constraint_name"], cr, staged, resume, cdone), daemon=True)
         ct.start()
         if not staged.wait(WAIT):
-            raise RuntimeError("Checkout did not stage the real deferred User FK")
+            if cdone.is_set():
+                raise RuntimeError(
+                    "Checkout worker finished before deferred User FK staging: "
+                    + json.dumps(cr, ensure_ascii=False, default=str)
+                )
+            raise RuntimeError("Checkout did not stage the real deferred User FK before timeout")
         cpid = cr.get("pid")
         if not cpid:
             raise RuntimeError("Checkout backend PID was not captured")
@@ -296,6 +319,12 @@ def run_case(case):
         for thread in (ct, mt):
             if thread:
                 thread.join(JOIN)
+        report["checkout_thread_finished"] = ct is None or not ct.is_alive()
+        report["member_thread_finished"] = mt is None or not mt.is_alive()
+        report["workers_finished"] = (
+            report["checkout_thread_finished"] and report["member_thread_finished"]
+        )
+        report["member_worker_started"] = mt is not None
         report["checkout_worker"], report["member_worker"] = cr, mr
         try:
             observer.execute(
@@ -324,27 +353,37 @@ def run_case(case):
         cleanup.close()
     if not report["cleanup_passed"]:
         report["outcome"] = "INCONCLUSIVE_CLEANUP_FAILURE"
+    elif report.get("harness_error"):
+        report["outcome"] = (
+            "INCONCLUSIVE_CHECKOUT_PRECONDITION"
+            if "Checkout worker finished before deferred User FK staging" in report["harness_error"]
+            else "INCONCLUSIVE_HARNESS_ERROR"
+        )
     return report
 
 
 def return_inspection_sql_audit():
-    from django.db import connection
+    from django.db import connection, transaction
     from stores.models import StoreReturnReceipt
 
     qs = (StoreReturnReceipt.objects.select_for_update()
           .select_related("store", "vendor_order", "fulfillment_authorization")
           .filter(pk=-987654321))
-    sql, params = qs.query.sql_with_params()
     result = {"scope": "ORM SQL compilation and EXPLAIN only; no service call or runtime lock claim",
-              "sql": sql, "sql_sha256": hashlib.sha256(sql.encode()).hexdigest(),
               "explain_analyze": False}
     try:
-        with connection.cursor() as cur:
-            rendered = cur.cursor.mogrify(sql, params)
-            if isinstance(rendered, bytes):
-                rendered = rendered.decode("utf-8")
-            cur.execute("EXPLAIN (FORMAT JSON, VERBOSE, COSTS, SETTINGS) " + rendered)
-            result["plan"] = cur.fetchone()[0]
+        # Django requires select_for_update SQL compilation to occur inside
+        # transaction.atomic(), even though EXPLAIN does not execute the query.
+        with transaction.atomic():
+            sql, params = qs.query.sql_with_params()
+            result["sql"] = sql
+            result["sql_sha256"] = hashlib.sha256(sql.encode()).hexdigest()
+            with connection.cursor() as cur:
+                rendered = cur.cursor.mogrify(sql, params)
+                if isinstance(rendered, bytes):
+                    rendered = rendered.decode("utf-8")
+                cur.execute("EXPLAIN (FORMAT JSON, VERBOSE, COSTS, SETTINGS) " + rendered)
+                result["plan"] = cur.fetchone()[0]
         result["explain_succeeded"] = True
     except Exception as exc:
         result["explain_succeeded"] = False
@@ -360,6 +399,8 @@ def main():
     if os.environ.get("PGHOST") != "127.0.0.1" or os.environ.get("PGDATABASE") != a4.EXPECTED_DATABASE:
         raise RuntimeError("Refusing anything except the pinned job-local disposable database")
     a4.setup_django()
+    from django.test.utils import setup_test_environment
+    setup_test_environment()
     identity = a4.assert_disposable_database()
     report = {"work_package": "LOG-897", "database": identity["database"],
               "server_version": identity["server_version"],
@@ -373,6 +414,9 @@ def main():
         (OUT / (case + "-report.json")).write_text(
             json.dumps(item, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
     report["return_inspection_sql_audit"] = return_inspection_sql_audit()
+    report["overall_audit_passed"] = (
+        report["return_inspection_sql_audit"].get("explain_succeeded") is True
+    )
     report["overall_cleanup_passed"] = all(
         item.get("cleanup_passed", False) for item in report["membership_cases"])
     report["deadlock_proofs"] = {item["case"]: item.get("deadlock_proven", False)
@@ -383,6 +427,8 @@ def main():
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     if not report["overall_cleanup_passed"]:
         raise SystemExit(2)
+    if not report["overall_audit_passed"]:
+        raise SystemExit(3)
 
 
 if __name__ == "__main__":
