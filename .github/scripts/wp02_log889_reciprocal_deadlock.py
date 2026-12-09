@@ -39,9 +39,9 @@ EXPECTED_REVIEW_SQL_SHA256 = (
     "9040630bea974d975478746dce2b1233de23349ddc020f09a40d75aea587f43b"
 )
 OUTPUT = Path(os.environ["LOG889_OUTPUT_DIR"])
-OBSERVE_TIMEOUT_S = 45
-WORKER_JOIN_TIMEOUT_S = 60
-CHECKOUT_PAUSE_TIMEOUT_S = 75
+OBSERVE_TIMEOUT_S = 75
+WORKER_JOIN_TIMEOUT_S = 90
+CHECKOUT_PAUSE_TIMEOUT_S = 105
 POLL_INTERVAL_S = 0.025
 
 
@@ -236,6 +236,7 @@ def checkout_worker(
     try:
         conn.ensure_connection()
         with conn.cursor() as cur:
+            cur.execute("SET deadlock_timeout = '5s'")
             cur.execute("SELECT pg_backend_pid(), current_setting('application_name'), current_setting('deadlock_timeout')")
             result["pid"], actual_app, result["deadlock_timeout"] = cur.fetchone()
         if actual_app != application_name:
@@ -325,6 +326,7 @@ def review_worker(fixture, application_name, result, pid_ready, finished):
         conn.ensure_connection()
         with conn.cursor() as cur:
             cur.execute("SELECT set_config('application_name', %s, false)", [application_name])
+            cur.execute("SET deadlock_timeout = '5s'")
             cur.execute("SELECT pg_backend_pid(), current_setting('application_name'), current_setting('deadlock_timeout')")
             result["pid"], actual_app, result["deadlock_timeout"] = cur.fetchone()
         if actual_app != application_name:
@@ -653,9 +655,10 @@ def main():
     finally:
         # Never leave Checkout paused in its transaction if any precondition fails.
         release_vendor_insert.set()
+        result["checkout_release_signal_sent"] = True
         for thread in (checkout_thread, review_thread):
             if thread is not None:
-                thread.join(5)
+                thread.join(WORKER_JOIN_TIMEOUT_S)
         result["checkout_worker_finished"] = (
             checkout_thread is None or not checkout_thread.is_alive()
         )
@@ -707,7 +710,7 @@ def main():
             result["residual_experiment_backends"] == []
             and result.get("checkout_worker_finished", False)
             and result.get("review_worker_finished", False)
-            and result.get("checkout_vendor_insert_released", False)
+            and result.get("checkout_release_signal_sent", False)
         )
     finally:
         cleanup_conn.close()

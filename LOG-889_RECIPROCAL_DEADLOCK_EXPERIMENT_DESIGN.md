@@ -3,7 +3,7 @@
 **Date:** 2026-12-09  
 **Repository:** `reza-7367/LOGISTICS`  
 **Preparation base:** `355baf78d5ef7d880da8feada0444ac0d96234a7`  
-**Status:** MERGED TO MAIN via PR #17; first manual run 48228664876 FAILED / INCONCLUSIVE; harness correction prepared under LOG-890
+**Status:** PR #17 and LOG-890 correction merged; run 48228664876 INCONCLUSIVE; run 48230707602 has PostgreSQL-proven deadlock but incomplete harness protocol; LOG-891 timing correction prepared
 **Merge commit:** `f8015dac81b3721abdf3df9d17e9d22cdfc5ec34`  
 **Authorization:** Product Owner authorized preparation of this bounded experiment. The owner manually dispatched the first run; it was inconclusive. A bounded PID-observer correction is prepared in LOG-890. Any rerun remains manual and owner-dispatched after review/merge.
 
@@ -103,3 +103,12 @@ A positive LOG-889 result proves a deadlock for this exact application pair, fix
 ## 10. First execution result — LOG-889 run 48228664876
 
 The first manual run on 2026-12-09 failed in the reciprocal schedule step and is **INCONCLUSIVE**, not a deadlock pass/fail. PostgreSQL logs show the real Review joined `SELECT ... FOR UPDATE` waiting on Checkout's User transaction (backend 192 blocked by backend 190); the User `FOR UPDATE NOWAIT` probe returned `55P03`. The harness did not capture the Review wait snapshot, did not probe Review's Store lock, and did not observe Checkout's reciprocal COMMIT wait. Checkout's 25-second harness pause expired before the observer's 35-second window, releasing the User lock; no `40P01` or reciprocal wait graph was captured. The artifact's internal checksums pass, but its report correctly says `deadlock_proven=false`, `protocol_completed=false`, and `cleanup_passed=false`. See [LOG-890](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) for the full evidence and bounded PID-scoped observer correction. No rerun was dispatched as part of LOG-890 preparation.
+
+
+## 11. Second execution result — LOG-889 run 48230707602 / LOG-891
+
+PostgreSQL independently proved the reciprocal deadlock between real Checkout PID 171 and real Store-review PID 173. The server log records both transaction wait edges, Checkout `COMMIT` waiting on the Store FK `FOR KEY SHARE`, Review's exact A5 joined `SELECT ... FOR UPDATE`, and SQLSTATE `40P01`. The review SQL hash matches A5 exactly. The User NOWAIT probe returned `55P03`.
+
+The Actions run failed because the 45-second observer timed out just before Review's wait completed at approximately 46.008 seconds. The harness then released Checkout in its safety `finally` path; resuming the real VendorOrder insert caused the reciprocal COMMIT wait and PostgreSQL deadlock detection. The harness did not capture the expected Store probe, Checkout wait snapshot or pre-deadlock cycle snapshot. Both workers finished and no residual experiment backends remained, but `cleanup_passed=false` because the finally-path release signal was not recorded in the cleanup predicate. Thus the server evidence proves the deadlock for this exact controlled interleaving, while the full harness protocol remains INCOMPLETE. See [LOG-891](LOG-891_LOG889_SECOND_RUN_EVIDENCE_AND_HARNESS_TIMING_CORRECTION.md).
+
+LOG-891 prepares a harness-only correction: 75-second observer window, 105-second Checkout pause, 90-second worker join, explicit 5-second `deadlock_timeout` for both worker sessions, and a recorded finally-path release signal for cleanup. No application/ORM/model/migration/schema/production change or Full Suite. A4/C2 and A5 remain closed only for exact scopes; O1 remains OPEN; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**. The next corrected run remains manual owner dispatch after merge.
