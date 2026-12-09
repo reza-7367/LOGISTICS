@@ -239,3 +239,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Workflow: `.github/workflows/wp02-a4-checkout-deferred-fk-order-observation.yml` (manual-only; requires `main`).
 - Harness: `.github/scripts/wp02_a4_checkout_fk_order_observation.py` (real Checkout view, Store holder, COMMIT wait observation, independent User NOWAIT probe).
 - Status: AUTHORIZED / PREPARED ON BRANCH / NOT MERGED / NOT DISPATCHED. No runtime result; O1/C2 remain OPEN. The GitHub integration used for this checkpoint cannot dispatch Actions workflows.
+
+
+## 1H. LOG-892 A4 repeat-run artifact audit
+
+- [LOG-892_A4_REPEAT_RUN_AUDIT.md](LOG-892_A4_REPEAT_RUN_AUDIT.md) — run `48275789724` (A4 run #5), source commit, PostgreSQL/PostGIS/Django environment, A4 51-migration manifest, independently verified ZIP digest and seven internal checksums, both Checkout COMMIT waits, User `55P03` probes, committed row counts, bounded interpretation and remaining reciprocal-test gate.
+- This run independently repeats the accepted LOG-887 A4/C2 observation; it does not broaden the exact-scope closure or prove a reciprocal deadlock. O1 remains OPEN; Physical Design Freeze remains **NO**.
