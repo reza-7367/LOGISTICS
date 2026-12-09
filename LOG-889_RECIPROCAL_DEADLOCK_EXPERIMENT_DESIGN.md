@@ -3,9 +3,9 @@
 **Date:** 2026-12-09  
 **Repository:** `reza-7367/LOGISTICS`  
 **Preparation base:** `355baf78d5ef7d880da8feada0444ac0d96234a7`  
-**Status:** MERGED TO MAIN via PR #17 / NOT DISPATCHED / NOT EXECUTED
+**Status:** MERGED TO MAIN via PR #17; first manual run 48228664876 FAILED / INCONCLUSIVE; harness correction prepared under LOG-890
 **Merge commit:** `f8015dac81b3721abdf3df9d17e9d22cdfc5ec34`  
-**Authorization:** Product Owner authorized preparation of this bounded experiment. Manual execution is intentionally left to the owner now that the workflow is merged.
+**Authorization:** Product Owner authorized preparation of this bounded experiment. The owner manually dispatched the first run; it was inconclusive. A bounded PID-observer correction is prepared in LOG-890. Any rerun remains manual and owner-dispatched after review/merge.
 
 ## 1. Objective
 
@@ -98,3 +98,8 @@ The workflow is now merged to `main`. The owner must manually run it from GitHub
 LOG-888's candidate cycle remains a candidate until a valid LOG-889 execution records `40P01`. A4/C2 and A5 remain closed only for their exact evidence scopes. O1 broader writer inventory remains OPEN. C3/C4 remain separate. Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO** outside separately approved narrow slices.
 
 A positive LOG-889 result proves a deadlock for this exact application pair, fixture relationship, schema, source revision, PostgreSQL version and controlled interleaving. It does not by itself authorize an ORM change, migration, production rollout or global lock-order policy. Those require a separate remediation proposal and owner decision.
+
+
+## 10. First execution result — LOG-889 run 48228664876
+
+The first manual run on 2026-12-09 failed in the reciprocal schedule step and is **INCONCLUSIVE**, not a deadlock pass/fail. PostgreSQL logs show the real Review joined `SELECT ... FOR UPDATE` waiting on Checkout's User transaction (backend 192 blocked by backend 190); the User `FOR UPDATE NOWAIT` probe returned `55P03`. The harness did not capture the Review wait snapshot, did not probe Review's Store lock, and did not observe Checkout's reciprocal COMMIT wait. Checkout's 25-second harness pause expired before the observer's 35-second window, releasing the User lock; no `40P01` or reciprocal wait graph was captured. The artifact's internal checksums pass, but its report correctly says `deadlock_proven=false`, `protocol_completed=false`, and `cleanup_passed=false`. See [LOG-890](LOG-890_LOG889_HARNESS_COORDINATION_FAILURE_ANALYSIS.md) for the full evidence and bounded PID-scoped observer correction. No rerun was dispatched as part of LOG-890 preparation.
