@@ -74,6 +74,11 @@ def fail(message: str):
     raise RuntimeError(message)
 
 
+def exception_sqlstate(exc):
+    cause = getattr(exc, "__cause__", None) or exc
+    return getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+
+
 def make_fixture():
     User = get_user_model()
     if db_identity()[0] != EXPECTED_DB or os.environ.get("PGHOST") != "127.0.0.1":
@@ -231,7 +236,7 @@ def admin_worker(admin_user, store):
         })
         event("admin_request_completed", http_status=response.status_code)
     except BaseException as exc:
-        admin_state.update({"error": repr(exc), "traceback": traceback.format_exc()})
+        admin_state.update({"error": repr(exc), "sqlstate": exception_sqlstate(exc), "traceback": traceback.format_exc()})
         event("admin_request_exception", error=repr(exc))
     finally:
         admin_done.set()
@@ -254,7 +259,7 @@ def membership_worker(owner, store, target_mobile):
         member_state.update({"created_membership_id": created.pk})
         event("membership_service_completed", membership_id=created.pk)
     except BaseException as exc:
-        member_state.update({"error": repr(exc), "traceback": traceback.format_exc()})
+        member_state.update({"error": repr(exc), "sqlstate": exception_sqlstate(exc), "traceback": traceback.format_exc()})
         event("membership_service_exception", error=repr(exc))
     finally:
         member_done.set()
@@ -423,7 +428,13 @@ def finalize():
         for match in re.finditer(r"Process\s+(\d+)\s+waits for", log_text, re.IGNORECASE):
             deadlock_pids.add(int(match.group(1)))
     reciprocal = all(report.get("wait_edges", {}).values()) if report.get("wait_edges") else False
-    deadlock_proven = reciprocal and bool(pids_seen) and pids_seen.issubset(deadlock_pids)
+    sqlstates = {report.get("admin_worker", {}).get("sqlstate"), report.get("membership_worker", {}).get("sqlstate")}
+    deadlock_proven = (
+        reciprocal
+        and bool(pids_seen)
+        and pids_seen.issubset(deadlock_pids)
+        and "40P01" in sqlstates
+    )
     if deadlock_proven:
         report["outcome"] = "DEADLOCK_REPRODUCED"
     elif reciprocal:
@@ -438,6 +449,7 @@ def finalize():
 
     report["server_deadlock_log_pids"] = sorted(deadlock_pids)
     report["server_log_contains_deadlock_detected"] = "deadlock detected" in log_text.lower()
+    report["worker_sqlstates"] = sorted(x for x in sqlstates if x)
     report["deadlock_proven"] = deadlock_proven
     report["overall_audit_passed"] = bool(
         report.get("fixture_preflight", {}).get("exact_fixture_passed")
