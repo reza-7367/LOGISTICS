@@ -135,7 +135,13 @@ def collector_preflight(request, store):
             "model": queryset.model._meta.label,
             "count": queryset.count(),
         })
-    normalized_counts = dict(sorted(data_counts.items()))
+    combined_counts = dict(data_counts)
+    for item in fast_delete_counts:
+        if item["count"]:
+            combined_counts[item["model"]] = combined_counts.get(item["model"], 0) + item["count"]
+    normalized_counts = dict(sorted(
+        (model, count) for model, count in combined_counts.items() if count
+    ))
     if protected:
         fail(f"Collector protected dependants are present: {protected!r}")
     if perms_needed:
@@ -145,15 +151,14 @@ def collector_preflight(request, store):
         "stores.StoreMembership": 1,
     }:
         fail(f"Unexpected Collector object set: {normalized_counts!r}")
-    if any(item["count"] for item in fast_delete_counts):
-        fail(f"Unexpected fast-delete dependants: {fast_delete_counts!r}")
     result = {
         "deleted_objects_display": deleted,
         "model_count_display": model_count,
         "perms_needed": sorted(perms_needed),
         "protected": [str(x) for x in protected],
-        "collector_data_counts": normalized_counts,
+        "collector_data_counts": dict(sorted(data_counts.items())),
         "fast_delete_counts": fast_delete_counts,
+        "combined_collector_object_counts": normalized_counts,
         "exact_fixture_passed": True,
     }
     (OUT / "collector-preflight.json").write_text(
