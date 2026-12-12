@@ -606,6 +606,9 @@ def finalize():
         support_migration.get("status") == "passed"
         and support_migration.get("support_migration") == "admin.0001_initial"
         and support_migration.get("a4_application_migration_count") == 51
+        and support_migration.get("application_schema_migration_count_unchanged") == 51
+        and support_migration.get("migration_plan") == ["admin.0001_initial"]
+        and support_migration.get("support_migration_operation") == "CreateModel LogEntry"
         and support_migration.get("added_tables") == ["django_admin_log"]
         and support_migration.get("removed_tables") == []
     )
