@@ -409,3 +409,12 @@ LOG-901 Run #5 [49018745720](https://github.com/reza-7367/LOGISTICS/actions/runs
 Read-only source review: `stores/services.py` uses `_lock_store()` (`SELECT FOR UPDATE`) before OWNER membership authorization; `stores/admin.py` StoreAdmin has no `delete_model` or `delete_queryset` overrides. Proposed remediation is a shared transaction-aware Store-first deletion service used by both single and bulk Admin callbacks. Bulk deletion locks all selected Store rows in ascending PK order before Collector work. Full design and lock-winner analysis: [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md).
 
 Branch `cloud/log-902-c3-store-delete-remediation-design`; design and documentation only. No application code, tests, Django commands, SQL, migration, schema, trigger, production setting, or workflow execution. Do not treat this as implementation approval. Next gate: finish repository-wide Store deletion call-site inventory and obtain explicit owner approval before code changes; obtain separate explicit approval for any runtime experiment. C4/S.3 remains deferred; O1 remains partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-903 handoff — Store deletion call-site audit (2026-12-12)
+
+LOG-903's bounded source inventory found StoreAdmin's default single/bulk Collector paths as the only explicit in-repository Store deletion entry points in reviewed application source. No direct Store deletion service or Store instance/queryset `.delete()` call was found in inspected modules. The LOG-902 shared Store-first service remains a suitable target for both Admin callbacks, but it does not intercept arbitrary direct ORM/raw-SQL callers; future supported callers must opt into it.
+
+Important newly highlighted policy gate: `VendorOrder.store` is CASCADE, so Store deletion can collect VendorOrder and cascading order items/status logs. PROTECT relations block some deletion sets but do not guarantee all order history is protected. Preserve Collector preview and review the exact deletion set; owner decision needed if any VendorOrder history must categorically block Store deletion.
+
+Audit: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). No app changes, tests, Django commands, SQL, migrations, database operations or workflow runs. Implementation and runtime validation remain separately gated.
