@@ -1,4 +1,4 @@
-> **LATEST LOG-901 RUN #4 UPDATE — 2026-12-12:** The fourth owner-authorized run [48978921912](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912) passed baseline, bootstrap, disposable PostgreSQL preflight, all 51 pinned A4 migrations, fixture creation and exact Collector preflight. It then failed / remained INCONCLUSIVE before concurrency because the real StoreAdmin delete request attempted to write the absent `django_admin_log` table. The membership DELETE pause hook did not fire; the membership-service worker, wait graph and SQLSTATE 40P01 were not reached. Artifact [16618926635](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912/artifacts/16618926635), ZIP SHA-256 `ea7ecf258d5c298c71d1fff0dc2af6f3dac890d19bc34eb10634b13f1e070e6b`; all nine internal checksums verified. See `LOG-901_RUN4_FAILURE_AUDIT.md`. The fourth-run authorization is consumed; a fifth attempt requires fresh explicit approval. C3 remains OPEN / NOT CLASSIFIED; C4/S.3 deferred.
+> **LATEST LOG-901 HARNESS CORRECTION — 2026-12-12:** Run #4 [48978921912](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912) failed before Collector/concurrency because the real StoreAdmin request attempted to write the missing `django_admin_log` table. A harness-only correction is prepared on `cloud/log-901-admin-log-harness-fix`: after the exact A4 51-migration baseline, it applies only official `admin.0001_initial` with dependency/history/table-delta guards; the Membership DELETE observer now checks target table, affected rowcount, exact OWNER-row absence and the still-open Admin atomic transaction. Run #4 did not exercise the old observer because `log_deletions()` precedes Collector deletion. No tests, Django command, SQL or workflow were run while preparing the correction. No fifth attempt is authorized; the fourth-run approval is consumed. Full details: `LOG-901_RUN4_HARNESS_CORRECTION.md`. C3 OPEN / NOT CLASSIFIED; C4/S.3 deferred.
 
 > **LOG-901 RUN #1 UPDATE — 2026-12-12:** The first authorized manual run [48962790234](https://github.com/reza-7367/LOGISTICS/actions/runs/48962790234) failed before migrations or the C3 schedule. Root causes: LOG-901 omitted the E1 base-manifest environment pair required by the A4 migration helper; the always-run finalizer also could not import `FreshMarket` because the repository root was absent from `sys.path`. Both bounded harness/workflow corrections are prepared on `cloud/log-901-first-run-fixes`; no retry has run. The original one-run authorization is consumed. A second run requires fresh explicit owner approval. Full audit: [LOG-901_RUN1_FAILURE_AUDIT.md](LOG-901_RUN1_FAILURE_AUDIT.md).
 
@@ -7,13 +7,13 @@
 **Date:** 2026-12-12  
 **Repository / branch:** `reza-7367/LOGISTICS` / `main`  
 **Design baseline:** `a370b24d892e623c40c285aa19fb3c3aaf79db94`  
-**Scope:** one-run C3/S.2 evidence package. The first owner-approved disposable run has now failed before migration/experiment execution; bounded corrections are prepared on a review branch. A second run is not authorized.
+**Scope:** C3/S.2 disposable runtime evidence package, with manual-only workflow and harness-only corrections. Four owner-authorized runs have been consumed; no fifth run is authorized.
 
 ## 1. Decision and status
 
-**Current status: RUN #1 FAILED BEFORE EXPERIMENT; FIX BRANCH PREPARED; SECOND DISPATCH NOT AUTHORIZED.** The initial authorization covered one attempt only and was consumed by run 48962790234. See `LOG-901_RUN1_FAILURE_AUDIT.md`.
+**Current status: FOUR RUNTIME ATTEMPTS FAILED / INCONCLUSIVE BEFORE CONCURRENCY; HARNESS CORRECTION PREPARED; FIFTH DISPATCH NOT AUTHORIZED.** Runs #1–#4 are documented in the corresponding failure audits. Run #4 passed all 51 A4 migrations and Collector preflight, then failed at the missing `django_admin_log` table before Collector deletion. The correction branch is `cloud/log-901-admin-log-harness-fix`; see `LOG-901_RUN4_HARNESS_CORRECTION.md`.
 
-This document specifies the narrow C3/S.2 evidence attempt. The owner approved one run on 2026-12-12. That run failed before applying migrations; a narrowly scoped correction is now proposed in branch `cloud/log-901-first-run-fixes`. The implementation remains limited to a CI harness and manual-only workflow; it does not change application code, schema, migrations or production settings.
+The implementation remains limited to the disposable CI harness and manual-only workflow. No application code, ORM models, application migrations, production settings, or business-service behavior is changed. The official `admin.0001_initial` migration is added only as a guarded harness-support migration after the exact A4 51-migration baseline, with an asserted schema delta of one table.
 
 **Question:** Can the real StoreAdmin deletion Collector and the real `add_store_member` service form a reciprocal row-lock wait when the Collector has deleted the Store's owner-membership row inside an uncommitted transaction, while the service has acquired the Store row and then needs that same owner-membership row?
 
@@ -109,14 +109,14 @@ A timeout is not a deadlock proof. A wrapper step that reports success is not su
 
 ## 7. Approval and execution status
 
-**Owner approval received:** 2026-12-12, for this exact C3/S.2 schedule, the job-local disposable PostgreSQL boundary, the real StoreAdmin delete view, the real `add_store_member` service, and one manual dispatch/run attempt.
+**Owner approvals / execution history:** Four separate owner-approved manual attempts were executed on 2026-12-12: #1 `48962790234`, #2 `48966339066`, #3 `48973166179`, and #4 `48978921912`. All four authorizations are consumed. Run #4 failed before Collector/concurrency because the admin log table was missing; see `LOG-901_RUN4_FAILURE_AUDIT.md`.
 
 Implementation committed:
 - Workflow: `.github/workflows/wp02-log901-c3-store-delete-membership.yml` (GitHub workflow ID `450995071`, state `active`, trigger `workflow_dispatch` only).
 - Harness: `.github/scripts/wp02_log901_c3_store_delete_membership.py`.
 - The workflow requires `refs/heads/main`, pins the application/migration source blobs and the A4 51-migration manifest, creates only a job-local PostgreSQL 18/PostGIS service, and uploads a checksummed evidence artifact.
 
-**Dispatch status:** NOT DISPATCHED. The available GitHub connection can create/read repository files and inspect Actions metadata but does not expose a workflow-dispatch operation. The owner must open the workflow in GitHub Actions and click **Run workflow** once, selecting `main`. This is the already-approved single run, not a request for additional approval. Do not start a second run or rerun a failed attempt without a new decision.
+**Current dispatch status:** No fifth run has been dispatched or authorized. The harness correction is being prepared on `cloud/log-901-admin-log-harness-fix`; it is not on `main` until reviewed/merged. The available GitHub connection does not expose a workflow-dispatch operation. A fifth attempt requires fresh explicit owner approval, and then must be manually dispatched from `main` if no dispatch action becomes available.
 
 No authorization is requested or implied for C4/S.3, C2/A4, O1/A5, Full Suite, production actions, or application/schema remediation.
 
@@ -129,7 +129,7 @@ A valid run answers only whether this exact StoreAdmin/Collector + `add_store_me
 
 ## 9. Implementation record — 2026-12-12
 
-The manual-only workflow and Python harness were added to the repository. The harness compiles before any database writes, proves the expected empty job-local database, applies the pinned A4 51-migration closure, creates the exact one-Store/one-owner-membership fixture, verifies the Django admin Collector preview, pauses only after the actual membership DELETE using a process event, invokes the real membership service on a separate backend, records both possible wait edges, and requires reciprocal waits plus both backend PIDs in PostgreSQL's deadlock log plus worker SQLSTATE 40P01 before reporting DEADLOCK_REPRODUCED. It records cleanup and final fixture counts and uploads a SHA-256 manifest. The workflow is active but has not been dispatched. No test, Django command, SQL or database operation has been run in this turn.
+The manual-only workflow and Python harness were added to the repository. This paragraph records the original pre-run package design; execution history and subsequent corrections are recorded below. The workflow is active and manual-only. No application/schema/production change was part of the original package.
 
 
 ## 8. Subsequent execution status — Run #2 failure (2026-12-12)
@@ -143,3 +143,10 @@ The next correction is limited to moving repository-root setup before Django ini
 Run [48973166179](https://github.com/reza-7367/LOGISTICS/actions/runs/48973166179) passed the baseline, compile, disposable PostgreSQL preflight, all 51 pinned A4 migrations, fixture creation and exact Collector preflight. It then failed before the C3 schedule: the Admin test client's `force_login()` attempted to query the absent `django_session` table, so the real StoreAdmin request never reached the expected Membership DELETE. The membership-service worker did not start; no wait edge or `40P01` was observed. Artifact [16615834989](https://github.com/reza-7367/LOGISTICS/actions/runs/48973166179), ZIP SHA-256 `5fb73e03084b00b17d0d1bd589d4fb3b6ce9711369e6445316ec160ee07acf57`; all nine internal checksums verified. Full audit: [LOG-901_RUN3_FAILURE_AUDIT.md](LOG-901_RUN3_FAILURE_AUDIT.md).
 
 A bounded harness-only correction is prepared on `cloud/log-901-run3-session-backend-fix`: use signed-cookie sessions only for the disposable Admin test client, leaving the real Admin view, authentication and Collector path intact. No app/settings/schema/migration/schedule change and no validation or dispatch occurred on the branch. **The third-run authorization is consumed; a fourth run requires fresh explicit owner approval.** C3 remains OPEN / NOT CLASSIFIED; C4/S.3 remains deferred.
+
+
+## Run #4 and current harness correction — 2026-12-12
+
+Run #4 [48978921912](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912) passed baseline/bootstrap, disposable PostgreSQL preflight, all 51 pinned A4 migrations, fixture creation and exact Collector preflight. It then failed before Collector deletion because Django's real Admin deletion view first writes `django_admin_log` in `log_deletions()`. No Membership DELETE, membership-service worker, wait graph or SQLSTATE `40P01` was observed. Artifact [16618926635](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912/artifacts/16618926635); ZIP SHA-256 `ea7ecf258d5c298c71d1fff0dc2af6f3dac890d19bc34eb10634b13f1e070e6b`; all nine internal checksums verified.
+
+The correction branch `cloud/log-901-admin-log-harness-fix` adds a guarded support step applying only official `admin.0001_initial` after exact A4/51 history and asserts that the only new database table is `django_admin_log`. The observer no longer depends on the Membership PK being a bound SQL parameter; it requires target table + rowcount one + absence of the exact OWNER row + the Admin outer atomic transaction still open. Run #4 did not test the old observer because execution never reached Collector deletion. No tests, `py_compile`, Django command, SQL or workflow were run while preparing the correction. A fifth runtime attempt is not authorized.

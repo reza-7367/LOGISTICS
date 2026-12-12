@@ -2,6 +2,7 @@
 """LOG-901 C3/S.2: real StoreAdmin deletion vs add_store_member on disposable PostgreSQL."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -56,13 +57,14 @@ def event(name: str, **fields):
         EVENTS.append(item)
 
 
-def record_sql(worker: str, sql: str, params):
+def record_sql(worker: str, sql: str, params, rowcount=None):
     with LOCK:
         SQL.append({
             "worker": worker,
             "sql": sql,
             "parameter_types": [type(x).__name__ for x in (params or [])],
             "parameters": "<redacted>",
+            "rowcount": rowcount,
             "monotonic": round(time.monotonic(), 6),
         })
 
@@ -76,6 +78,119 @@ def db_identity():
         return cur.fetchone()
 
 
+def provision_admin_log():
+    """Apply only Django's official admin LogEntry migration to the disposable DB."""
+    from django.db.migrations.executor import MigrationExecutor
+
+    if (
+        db_identity()[0] != EXPECTED_DB
+        or os.environ.get("PGHOST") != "127.0.0.1"
+        or connection.settings_dict.get("HOST") != "127.0.0.1"
+    ):
+        fail("Refusing admin support migration: unexpected DB name or non-job-local PostgreSQL host")
+
+    manifest_path = Path(os.environ["A4_MANIFEST_PATH"])
+    manifest_raw = manifest_path.read_bytes()
+    manifest_digest = hashlib.sha256(manifest_raw).hexdigest()
+    if manifest_digest != os.environ["A4_MANIFEST_SHA256"]:
+        fail("A4 manifest digest changed before admin support migration")
+    manifest = json.loads(manifest_raw)
+    pinned = manifest.get("migrations", [])
+    if manifest.get("migration_count") != 51 or len(pinned) != 51 or len(set(pinned)) != 51:
+        fail("Admin support migration requires the exact pinned 51-migration A4 manifest")
+
+    executor = MigrationExecutor(connection)
+    executor.loader.check_consistent_history(connection)
+    applied_before = {
+        f"{app}.{name}" for app, name in executor.loader.applied_migrations
+    }
+    if applied_before != set(pinned):
+        fail(
+            "Refusing admin support migration because applied history is not exactly "
+            f"the 51 pinned A4 migrations: missing={sorted(set(pinned) - applied_before)} "
+            f"extra={sorted(applied_before - set(pinned))}"
+        )
+
+    target = ("admin", "0001_initial")
+    migration = executor.loader.disk_migrations.get(target)
+    if migration is None:
+        fail("Django admin.0001_initial is not present in the installed migration graph")
+    if target in executor.loader.applied_migrations:
+        fail("Admin support migration is already recorded; expected a fresh disposable database")
+
+    dependency_plan = executor.loader.graph.forwards_plan(target)
+    missing_dependencies = [
+        f"{app}.{name}"
+        for app, name in dependency_plan
+        if (app, name) != target and f"{app}.{name}" not in applied_before
+    ]
+    if missing_dependencies:
+        fail(f"Admin support migration dependencies are not in the pinned A4 history: {missing_dependencies}")
+
+    plan = executor.migration_plan([target])
+    planned = [f"{item.app_label}.{item.name}" for item, backwards in plan]
+    if any(backwards for _, backwards in plan) or planned != ["admin.0001_initial"]:
+        fail(f"Admin support migration plan must be exactly admin.0001_initial; got {planned}")
+
+    if len(migration.operations) != 1:
+        fail("Django admin.0001_initial operation count changed; refusing unreviewed schema effects")
+    operation = migration.operations[0]
+    if (
+        operation.__class__.__name__ != "CreateModel"
+        or getattr(operation, "name", None) != "LogEntry"
+        or getattr(operation, "options", {}).get("db_table") != "django_admin_log"
+    ):
+        fail("Django admin.0001_initial no longer creates only the expected django_admin_log model")
+
+    before_tables = set(connection.introspection.table_names())
+    if "django_admin_log" in before_tables:
+        fail("django_admin_log already exists before the harness support migration")
+
+    executor.migrate([target], plan=plan)
+
+    after_tables = set(connection.introspection.table_names())
+    added_tables = sorted(after_tables - before_tables)
+    removed_tables = sorted(before_tables - after_tables)
+    if added_tables != ["django_admin_log"] or removed_tables:
+        fail(
+            "Admin support migration changed an unexpected table set: "
+            f"added={added_tables} removed={removed_tables}"
+        )
+
+    applied_after = {
+        f"{app}.{name}"
+        for app, name in MigrationExecutor(connection).loader.applied_migrations
+    }
+    expected_after = set(pinned) | {"admin.0001_initial"}
+    if applied_after != expected_after:
+        fail(
+            "Migration history after admin support differs from 51 A4 + admin.0001_initial: "
+            f"missing={sorted(expected_after - applied_after)} "
+            f"extra={sorted(applied_after - expected_after)}"
+        )
+
+    result = {
+        "status": "passed",
+        "database": EXPECTED_DB,
+        "a4_application_migration_count": len(pinned),
+        "a4_manifest_sha256": manifest_digest,
+        "support_migration": "admin.0001_initial",
+        "support_migration_operation": "CreateModel LogEntry",
+        "support_table": "django_admin_log",
+        "dependency_plan_missing": missing_dependencies,
+        "migration_plan": planned,
+        "added_tables": added_tables,
+        "removed_tables": removed_tables,
+        "application_schema_migration_count_unchanged": len(pinned),
+        "migration_history_after": sorted(applied_after),
+    }
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "admin-support-migration.json").write_text(
+        json.dumps(result, indent=2) + "\n"
+    )
+    print(json.dumps(result, indent=2))
+
+
 def fail(message: str):
     raise RuntimeError(message)
 
@@ -87,10 +202,19 @@ def exception_sqlstate(exc):
 
 def make_fixture():
     User = get_user_model()
-    if db_identity()[0] != EXPECTED_DB or os.environ.get("PGHOST") != "127.0.0.1":
-        fail("Refusing to write: unexpected DB name or non-job-local PGHOST")
-    if User.objects.exists() or Store.objects.exists() or Vendor.objects.exists():
-        fail("Refusing to write: expected empty fixture tables before setup")
+    if (
+        db_identity()[0] != EXPECTED_DB
+        or os.environ.get("PGHOST") != "127.0.0.1"
+        or connection.settings_dict.get("HOST") != "127.0.0.1"
+    ):
+        fail("Refusing to write: unexpected DB name or non-job-local PostgreSQL host")
+    if (
+        User.objects.exists()
+        or Store.objects.exists()
+        or StoreMembership.objects.exists()
+        or Vendor.objects.exists()
+    ):
+        fail("Refusing to write: expected empty User, Store, StoreMembership and Vendor tables before setup")
 
     admin_user = User.objects.create_superuser(
         mobile="+989120000099", password="ci-only-password"
@@ -180,23 +304,53 @@ class AdminDeletePause:
 
     def __call__(self, execute, sql, params, many, context):
         result = execute(sql, params, many, context)
-        lower = sql.lower()
-        values = {str(value) for value in (params or [])}
-        if (
-            not self.seen
-            and lower.lstrip().startswith("delete")
-            and "stores_storemembership" in lower
-            and str(self.membership_id) in values
-        ):
+        normalized = sql.replace('"', "").replace("`", "").strip().lower()
+        targets_membership = bool(
+            re.match(
+                r"^delete\s+from\s+(?:[a-z_][a-z0-9_]*\.)?stores_storemembership(?:\s|$)",
+                normalized,
+            )
+        )
+        if targets_membership and not self.seen:
+            rowcount = getattr(result, "rowcount", None)
+            record_sql("admin", sql, params, rowcount=rowcount)
+            event(
+                "admin_membership_delete_statement_returned",
+                membership_id=self.membership_id,
+                rowcount=rowcount,
+            )
+            # The real ModelAdmin delete_view must still hold its outer atomic
+            # transaction while the worker is paused; otherwise no uncommitted
+            # delete lock would be available to form the intended schedule.
+            if not connection.in_atomic_block:
+                fail("StoreAdmin Membership DELETE returned outside its expected atomic transaction")
+            # Collector may use a fast-delete queryset filtered by store_id rather
+            # than bind the membership PK. Require one affected row, then verify
+            # that the exact OWNER membership row is absent in this transaction.
+            if rowcount != 1:
+                fail(
+                    "Collector Membership DELETE must affect exactly one row; "
+                    f"observed rowcount={rowcount!r}"
+                )
+            with connection.cursor() as verify_cursor:
+                verify_cursor.execute(
+                    "SELECT 1 FROM stores_storemembership WHERE id = %s",
+                    [self.membership_id],
+                )
+                if verify_cursor.fetchone() is not None:
+                    fail("Collector DELETE affected a membership row but the expected OWNER row still exists")
             self.seen = True
-            record_sql("admin", sql, params)
-            event("admin_membership_delete_returned", membership_id=self.membership_id)
+            event(
+                "admin_membership_delete_returned",
+                membership_id=self.membership_id,
+                rowcount=rowcount,
+            )
             membership_deleted.set()
             if not release_admin.wait(12):
                 event("admin_pause_timeout")
                 fail("Admin pause was not released within 12 seconds")
-        elif lower.lstrip().startswith("delete"):
-            record_sql("admin", sql, params)
+        elif normalized.startswith("delete"):
+            record_sql("admin", sql, params, rowcount=getattr(result, "rowcount", None))
         return result
 
 
@@ -443,6 +597,24 @@ def finalize():
     else:
         report = json.loads(report_path.read_text())
 
+    support_path = OUT / "admin-support-migration.json"
+    if support_path.exists():
+        support_migration = json.loads(support_path.read_text())
+    else:
+        support_migration = {}
+    support_migration_passed = bool(
+        support_migration.get("status") == "passed"
+        and support_migration.get("support_migration") == "admin.0001_initial"
+        and support_migration.get("a4_application_migration_count") == 51
+        and support_migration.get("application_schema_migration_count_unchanged") == 51
+        and support_migration.get("migration_plan") == ["admin.0001_initial"]
+        and support_migration.get("support_migration_operation") == "CreateModel LogEntry"
+        and support_migration.get("added_tables") == ["django_admin_log"]
+        and support_migration.get("removed_tables") == []
+    )
+    report["admin_support_migration"] = support_migration
+    report["admin_support_migration_passed"] = support_migration_passed
+
     log_path = OUT / "postgres-service.log"
     log_text = log_path.read_text(errors="replace") if log_path.exists() else ""
     pids_seen = {int(x) for x in report.get("backend_pids", {}).values() if isinstance(x, int)}
@@ -476,6 +648,7 @@ def finalize():
     report["deadlock_proven"] = deadlock_proven
     report["overall_audit_passed"] = bool(
         report.get("fixture_preflight", {}).get("exact_fixture_passed")
+        and report.get("admin_support_migration_passed")
         and report.get("admin_worker", {}).get("membership_delete_seen")
         and report.get("membership_worker") is not None
         and report.get("worker_threads_joined")
@@ -502,5 +675,9 @@ if __name__ == "__main__":
         finalize()
     elif command == "bootstrap-check":
         print("LOG-901 Django bootstrap and application imports passed; no database operation executed.")
+    elif command == "provision-admin-log":
+        provision_admin_log()
     else:
-        raise SystemExit("LOG901_COMMAND must be run, finalize or bootstrap-check")
+        raise SystemExit(
+            "LOG901_COMMAND must be run, finalize, bootstrap-check or provision-admin-log"
+        )

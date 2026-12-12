@@ -142,6 +142,8 @@ jobs:
             echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
             echo "e1_manifest_sha256=$E1_MANIFEST_SHA256"
             echo "a4_migration_count=51"
+            echo "harness_support_migration=admin.0001_initial"
+            echo "harness_support_table=django_admin_log_only"
             echo "experiment=real-StoreAdmin-Collector-vs-real-add_store_member"
           } > "$LOG901_OUTPUT_DIR/run-context.txt"
 
@@ -150,6 +152,13 @@ jobs:
         run: |
           set -euo pipefail
           python .github/scripts/wp02_a4_migrate.py 2>&1 | tee "$LOG901_OUTPUT_DIR/migrate.log"
+
+      - name: Provision isolated Django Admin LogEntry support table
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG901_COMMAND=provision-admin-log python .github/scripts/wp02_log901_c3_store_delete_membership.py \
+            2>&1 | tee "$LOG901_OUTPUT_DIR/admin-support-migration.log"
 
       - name: Execute the one bounded C3/S.2 schedule
         shell: bash
@@ -185,15 +194,17 @@ jobs:
           if [[ -f "$LOG901_OUTPUT_DIR/log901-report.json" ]]; then
             outcome="$(jq -r '.outcome // "UNKNOWN"' "$LOG901_OUTPUT_DIR/log901-report.json")"
             proven="$(jq -r '.deadlock_proven // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
+            support="$(jq -r '.admin_support_migration_passed // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
             cleanup="$(jq -r '.cleanup_passed // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
             passed="$(jq -r '.overall_audit_passed // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
           else
-            outcome="NO_REPORT"; proven="false"; cleanup="false"; passed="false"
+            outcome="NO_REPORT"; proven="false"; support="false"; cleanup="false"; passed="false"
           fi
           {
             echo "## LOG-901 C3/S.2 Store deletion vs membership"
             echo
             echo "- Outcome: **$outcome**"
+            echo "- Isolated admin support migration passed: **$support**"
             echo "- PostgreSQL SQLSTATE 40P01 corroborated by server log: **$proven**"
             echo "- Worker/backend cleanup passed: **$cleanup**"
             echo "- Evidence acceptance passed: **$passed**"
