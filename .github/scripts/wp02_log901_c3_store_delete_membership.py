@@ -311,6 +311,11 @@ class AdminDeletePause:
                 membership_id=self.membership_id,
                 rowcount=rowcount,
             )
+            # The real ModelAdmin delete_view must still hold its outer atomic
+            # transaction while the worker is paused; otherwise no uncommitted
+            # delete lock would be available to form the intended schedule.
+            if not connection.in_atomic_block:
+                fail("StoreAdmin Membership DELETE returned outside its expected atomic transaction")
             # Collector may use a fast-delete queryset filtered by store_id rather
             # than bind the membership PK. Require one affected row, then verify
             # that the exact OWNER membership row is absent in this transaction.
