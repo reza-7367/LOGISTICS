@@ -3,6 +3,7 @@
 **Date:** 2026-12-12  
 **Base:** `main` at `83edbd5f4b945a62895524bddb75a68236a273f8`  
 **Working branch:** `cloud/log-901-admin-log-harness-fix`  
+**Merged:** [PR #38](https://github.com/reza-7367/LOGISTICS/pull/38), commit `68d4ca753d87c9cb081e7ee96a8259da942e78ca`  
 **Scope:** disposable CI harness and manual-only workflow only.
 
 ## 1. Why the support migration is needed
