@@ -1,3 +1,5 @@
+> **LATEST C3/S.2 CHECKPOINT — LOG-901 RUN #4:** [Run 48978921912](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912) failed / inconclusive before concurrency due to the absent disposable-schema `django_admin_log` table. No membership worker, wait graph or 40P01 was reached. Artifact [16618926635](https://github.com/reza-7367/LOGISTICS/actions/runs/48978921912/artifacts/16618926635); ZIP SHA-256 `ea7ecf258d5c298c71d1fff0dc2af6f3dac890d19bc34eb10634b13f1e070e6b`; all nine internal checksums verified. Fourth-run authorization consumed; fifth attempt requires fresh approval. C3 OPEN / NOT CLASSIFIED; C4/S.3 deferred. See `LOG-901_RUN4_FAILURE_AUDIT.md`.
+
 > **LATEST O1 CHECKPOINT — LOG-899:** [LOG-898 run 48408339185](https://github.com/reza-7367/LOGISTICS/actions/runs/48408339185) passed with exact-scope one-way serialization evidence. [LOG-899 source audit](LOG-899_RETURN_INSPECTION_REVERSE_EDGE_SOURCE_AUDIT.md) found no reverse Order edge in the reviewed Inspection service path. S10/P1 remains open as a lock-scope/business-invariant question; O1 and C3/C4 remain open.
 > **LATEST C3/C4 CHECKPOINT — LOG-900:** [LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md](LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md) records the current StoreAdmin/UserAdmin Collector paths and E0/E1 FK evidence. C3 and C4 remain conditional candidates; no runtime deadlock is proven. C3/S.2 proposal is next; C4/S.3 follows.
 
@@ -315,3 +317,7 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-901_RUN3_FAILURE_AUDIT.md](LOG-901_RUN3_FAILURE_AUDIT.md) — run `48973166179`, job `150628435180`, artifact `16615834989`; all 51 A4 migrations and exact Collector preflight passed, but Django Admin test-client session lookup failed because `django_session` is absent from the pinned schema. No Membership DELETE, member worker, wait graph or `40P01` was reached. Artifact ZIP SHA-256 and all nine internal checksums verified.
 - Branch `cloud/log-901-run3-session-backend-fix` scopes signed-cookie sessions to the Admin test client only; no application/schema/migration/schedule change and no test/dispatch occurred. Three-run authorization consumed; fourth attempt requires fresh explicit approval. C3 remains OPEN / NOT CLASSIFIED; C4/S.3 deferred; Physical Design Freeze = NO.
+
+## LOG-901 Run #4 failure audit
+
+- `LOG-901_RUN4_FAILURE_AUDIT.md` — run 48978921912: all 51 pinned A4 migrations and Collector preflight passed; StoreAdmin failed at missing `django_admin_log` during deletion audit logging. No membership worker, wait graph, reciprocal wait or 40P01. Artifact 16618926635 and all nine internal checksums verified. Fourth-run approval consumed; a fifth run requires fresh approval.
