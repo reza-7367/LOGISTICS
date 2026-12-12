@@ -3406,14 +3406,14 @@ Read-only source review and E1/E0 catalog reconciliation found that StoreAdmin a
 **Decision:** keep C3 and C4 OPEN / TWO-CONNECTION CANDIDATES. Prepare C3/S.2 first because its fixture is narrower; prepare C4/S.3 only after C3 is classified. No SQL, Django command, test, workflow, database, model, migration, admin or production change was made or executed. Do not change on_delete or lock behavior from catalog/source evidence alone. C2 remains EVIDENCE-FIRST; O1 runtime lock-order question remains separately gated; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**. Full audit: [LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md](LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md).
 
 
-## LOG-901 — C3/S.2 Store deletion runtime proposal (2026-12-12)
+## HISTORICAL — LOG-901 C3/S.2 Store deletion runtime proposal before first dispatch (2026-12-12)
 
-Owner approval was subsequently received for one run. The manual-only workflow `.github/workflows/wp02-log901-c3-store-delete-membership.yml` (ID `450995071`) and harness `.github/scripts/wp02_log901_c3_store_delete_membership.py` are committed and active. The exact fixture is one deletable Store, one OWNER membership and one target User; the admin worker pauses after its real Membership DELETE using a process barrier, while the real add_store_member service takes Store then OWNER-membership locks. Acceptance requires reciprocal wait edges, both PIDs in PostgreSQL's deadlock server log and worker SQLSTATE 40P01. Status READY / NOT DISPATCHED because the available GitHub connection cannot invoke workflow_dispatch; owner must click Run workflow once on main. No test or database operation has run. C3/C4 remain OPEN pending this exact-scope result. Full proposal and implementation record: [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md).
+At this historical pre-dispatch point, the owner had approved one run and the manual-only workflow/harness were ready. The later four execution records and current correction branch supersede that status. Full proposal and implementation record: [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md).
 
 
-## LOG-901 — C3/S.2 approval and dispatch state (2026-12-12)
+## HISTORICAL — LOG-901 C3/S.2 initial approval and dispatch state (2026-12-12)
 
-Owner approval received for one manual disposable run. The workflow `.github/workflows/wp02-log901-c3-store-delete-membership.yml` (ID `450995071`) and harness `.github/scripts/wp02_log901_c3_store_delete_membership.py` are committed and active. Scope is limited to the exact StoreAdmin Collector vs real add_store_member schedule on one job-local disposable PostgreSQL 18 database. Acceptance requires exact Collector fixture, both reciprocal wait edges, both PIDs in PostgreSQL deadlock server log, and SQLSTATE 40P01. Status: READY / NOT DISPATCHED. The available GitHub connection cannot invoke workflow_dispatch; the owner must click Run workflow once on main. No test, SQL, Django command or database operation has run. No retry without a new owner decision.
+This is the original pre-dispatch snapshot. It was superseded by the four owner-approved runs documented below and the latest harness-correction status at the top of this decision log.
 
 
 ## LOG-901-D2 — Bootstrap correction and dispatch gate (2026-12-12)
