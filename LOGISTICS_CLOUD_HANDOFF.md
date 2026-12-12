@@ -418,3 +418,12 @@ LOG-903's bounded source inventory found StoreAdmin's default single/bulk Collec
 Important newly highlighted policy gate: `VendorOrder.store` is CASCADE, so Store deletion can collect VendorOrder and cascading order items/status logs. PROTECT relations block some deletion sets but do not guarantee all order history is protected. Preserve Collector preview and review the exact deletion set; owner decision needed if any VendorOrder history must categorically block Store deletion.
 
 Audit: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). No app changes, tests, Django commands, SQL, migrations, database operations or workflow runs. Implementation and runtime validation remain separately gated.
+
+
+## LOG-904 handoff — Store order-history retention decision (2026-12-13)
+
+Owner accepted: **any Store with one or more VendorOrder rows is ineligible for physical deletion**, regardless of order status/payment/age. Deactivate or retire the Store and retain all order/operational history.
+
+Implementation remains gated. Enforce in both StoreAdmin single/bulk paths inside the Store-first transaction; bulk selection must not partially delete history-bearing Stores. Keep Collector/PROTECT semantics for other dependencies. A race analysis is required: checkout in `orders/views.py:159-207` creates VendorOrder atomically without an explicit Store lock. Prove PostgreSQL FK row-lock serialization for the actual deployed isolation/transaction path or add a compatible Store-first lock to checkout before relying on the existence check. A plain check outside a proven serialization boundary is insufficient.
+
+Open lifecycle question: use current `is_active=False` for deactivation/retirement, or design a distinct retired state/timestamp. No app/schema changes or runtime validation authorized by this decision. See LOG-904-D1 and updated LOG-902/LOG-903 docs.

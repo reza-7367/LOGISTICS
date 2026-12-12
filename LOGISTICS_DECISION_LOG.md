@@ -3451,3 +3451,18 @@ A signed-cookie session backend scoped only to the disposable test client is the
 **Safety qualification:** `VendorOrder.store` is CASCADE. Store deletion can therefore collect VendorOrder and cascading order-item/status-log rows. PROTECT dependencies, including fulfillment authorization and Store operational evidence, block some deletion sets, but cannot be treated as a blanket order-history retention guarantee. The exact Admin Collector preview and all collected model counts/PKs must remain a business-data gate. Whether Store deletion is forbidden whenever VendorOrder history exists is not decided by this audit.
 
 Evidence: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). No code or runtime validation. C3 proven for exact Run #5 schedule; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-904-D1 — Store order-history retention policy (2026-12-13)
+
+**Decision: ACCEPTED BY OWNER.**
+
+A Store with at least one `VendorOrder` row must not be physically deleted, regardless of VendorOrder status, payment state, or age. The Store may be deactivated or retired instead; all VendorOrder, OrderItem, status-log, fulfillment-authorization, and related operational history must remain.
+
+Enforcement must cover StoreAdmin single and bulk deletion and run inside the Store-first transaction before Collector execution. Bulk deletion must not partially delete a Store with history. For Stores without VendorOrder history, existing Collector and PROTECT semantics remain mandatory.
+
+**Concurrency requirement:** `orders/views.py:159-207` creates VendorOrder in an atomic block without an explicit Store row lock in that code path. Before implementation, prove that the Store FK's database locking serializes checkout insertion against Store deletion under the deployed PostgreSQL isolation/transaction behavior, or add a compatible Store-first lock to checkout. A standalone `exists()` check is not sufficient unless its race safety is proven.
+
+The policy is approved; implementation, schema changes, and runtime validation are not. Whether deactivation uses existing `is_active=False` or needs a distinct retirement state/timestamp remains open.
+
+Evidence/design: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md) and [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md). C3 remains proven for exact Run #5 schedule; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.

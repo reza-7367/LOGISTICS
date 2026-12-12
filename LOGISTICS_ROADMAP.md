@@ -2284,3 +2284,17 @@ Follow-up to LOG-902 confirms StoreAdmin's default single and bulk Collector pat
 Material safety refinement: `orders.VendorOrder.store` is CASCADE (`orders/models.py:59-62`), so Store Collector deletion can collect VendorOrder and cascading item/status-log rows. Fulfillment authorization and Store operational evidence PROTECT relations block some cases, but do not assume all historical order data is protected. Preserve the Collector preview and require explicit review of the complete deletion set; whether any VendorOrder history should categorically prohibit Store deletion is a separate owner/business-policy decision.
 
 Audit: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). Design remains documentation-only; no app changes or runtime validation. C3 exact Run #5 interleaving remains proven; C4/S.3 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-904 — Store order-history retention policy (2026-12-13)
+
+**Owner decision accepted:** A Store with any `VendorOrder` history is not physically deletable, irrespective of payment/status/age. It must be deactivated or retired instead, retaining all order and operational history.
+
+Future implementation gate:
+- enforce in both StoreAdmin single and bulk delete inside the Store-first transaction;
+- ensure bulk selection cannot partially delete a history-bearing Store;
+- retain Collector and PROTECT behavior for all other dependencies;
+- prove concurrency safety against `orders/views.py:159-207` checkout VendorOrder creation, which currently has no explicit Store lock in that code path. Verify PostgreSQL FK row-lock semantics under deployed isolation or add a compatible Store-first checkout lock; do not rely on an unproven standalone existence check.
+- decide separately whether existing `is_active=False` is the deactivation/retirement representation or a distinct lifecycle state is needed.
+
+This is policy approval only, not implementation authorization. No code/schema/runtime validation. See LOG-904-D1 in the decision log and the updated LOG-902/LOG-903 design/audit documents. C3 proven for exact Run #5 schedule; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
