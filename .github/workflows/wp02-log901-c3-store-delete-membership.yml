@@ -142,6 +142,8 @@ jobs:
             echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
             echo "e1_manifest_sha256=$E1_MANIFEST_SHA256"
             echo "a4_migration_count=51"
+            echo "harness_support_migration=admin.0001_initial"
+            echo "harness_support_table=django_admin_log_only"
             echo "experiment=real-StoreAdmin-Collector-vs-real-add_store_member"
           } > "$LOG901_OUTPUT_DIR/run-context.txt"
 
@@ -150,6 +152,13 @@ jobs:
         run: |
           set -euo pipefail
           python .github/scripts/wp02_a4_migrate.py 2>&1 | tee "$LOG901_OUTPUT_DIR/migrate.log"
+
+      - name: Provision isolated Django Admin LogEntry support table
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG901_COMMAND=provision-admin-log python .github/scripts/wp02_log901_c3_store_delete_membership.py \
+            2>&1 | tee "$LOG901_OUTPUT_DIR/admin-support-migration.log"
 
       - name: Execute the one bounded C3/S.2 schedule
         shell: bash
