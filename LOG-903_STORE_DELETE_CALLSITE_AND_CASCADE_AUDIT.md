@@ -114,3 +114,23 @@ A service-only wrapper around the current Admin callbacks addresses the only con
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
 
 **No application code, models, migrations, schema, triggers, production settings, tests, Django commands, SQL experiments, workflow runs, or database operations were changed or executed for LOG-903.** A separate owner decision is required before implementation or runtime validation.
+
+
+## LOG-904 owner decision — retain Store when VendorOrder history exists (2026-12-13)
+
+**Decision: ACCEPTED.** The project owner approved this rule:
+
+> If a Store has at least one `VendorOrder` row, physical deletion of that Store is prohibited. The Store may instead be deactivated or retired; its order and operational history must remain.
+
+This is an existence rule, not a status rule: pending, cancelled, completed, paid, unpaid, or otherwise historical VendorOrders all count. No age-based or status-based exception is implied.
+
+### Enforcement requirements for a future implementation
+
+- Check the existence of any `VendorOrder` for the Store while executing the deletion decision inside the same transaction and after acquiring the Store-first row lock.
+- If any row exists, reject physical deletion with a clear Admin-facing explanation and direct the operator to the deactivation/retirement path.
+- Apply the same rule to both Admin single and bulk deletion; a bulk request containing even one Store with VendorOrder history must not partially delete the protected Store. The exact all-or-nothing or per-row bulk UX must be designed explicitly, without weakening the policy.
+- Keep Django Collector and PROTECT semantics for Stores with no VendorOrder history; this decision does not authorize bypassing any other protected dependency.
+- Review concurrency between checkout's VendorOrder creation and Store deletion. Current `orders/views.py:159-207` creates VendorOrder rows inside an atomic block but does not explicitly acquire a Store row lock in that code path. The implementation must verify the database FK/row-lock serialization behavior for the actual deployed isolation and transaction path, or add a compatible Store-first lock to order creation. Do not assume the history check is race-safe without proving this boundary.
+- Deactivation/retirement must preserve Store, VendorOrder, OrderItem, status logs, fulfillment authorizations, and related evidence. A separate lifecycle design must specify whether retirement is represented by existing `is_active=False` or requires a distinct state/timestamp; LOG-904 does not add schema or define that lifecycle.
+
+The policy is now an accepted owner decision, but it is **not implemented**. Application changes and runtime validation remain separately gated.
