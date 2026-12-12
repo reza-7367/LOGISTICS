@@ -3,11 +3,11 @@
 **Date:** 2026-12-12  
 **Repository / branch:** `reza-7367/LOGISTICS` / `main`  
 **Design baseline:** `a370b24d892e623c40c285aa19fb3c3aaf79db94`  
-**Scope:** proposal only. No workflow, SQL, Django command, test, database, application or production action is authorized or performed by this document.
+**Scope:** one-run C3/S.2 evidence package. Owner approval for one disposable manual run was received on 2026-12-12. Workflow and harness are committed; the workflow has not yet been dispatched.
 
 ## 1. Decision and status
 
-This document specifies the next narrow evidence attempt for C3/S.2. It is **not** an authorization to implement or execute it.
+This document specifies the narrow C3/S.2 evidence attempt. The owner approved one run on 2026-12-12. The implementation is limited to a CI harness and manual-only workflow; it does not change application code, schema, migrations or production settings.
 
 **Question:** Can the real StoreAdmin deletion Collector and the real `add_store_member` service form a reciprocal row-lock wait when the Collector has deleted the Store's owner-membership row inside an uncommitted transaction, while the service has acquired the Store row and then needs that same owner-membership row?
 
@@ -101,19 +101,26 @@ A timeout is not a deadlock proof. A wrapper step that reports success is not su
 - No retry or second dispatch if the one-run attempt is inconclusive; diagnose and obtain a new explicit owner decision first.
 - No application/model/admin/migration/schema/trigger/production change. Do not modify the real StoreAdmin or membership service to make the experiment pass.
 
-## 7. Approval boundary
+## 7. Approval and execution status
 
-Before creating or dispatching a workflow, the Product Owner must explicitly approve:
-- this exact C3/S.2 schedule;
-- the exact disposable-only database boundary;
-- the use of the real StoreAdmin delete view and `add_store_member` service;
-- one manual workflow dispatch and one run attempt;
-- the evidence artifact and cleanup rules in this proposal.
+**Owner approval received:** 2026-12-12, for this exact C3/S.2 schedule, the job-local disposable PostgreSQL boundary, the real StoreAdmin delete view, the real `add_store_member` service, and one manual dispatch/run attempt.
 
-No authorization is requested or implied for C4/S.3, C2/A4, O1/A5, Full Suite, production actions, or any code/schema remediation.
+Implementation committed:
+- Workflow: `.github/workflows/wp02-log901-c3-store-delete-membership.yml` (GitHub workflow ID `450995071`, state `active`, trigger `workflow_dispatch` only).
+- Harness: `.github/scripts/wp02_log901_c3_store_delete_membership.py`.
+- The workflow requires `refs/heads/main`, pins the application/migration source blobs and the A4 51-migration manifest, creates only a job-local PostgreSQL 18/PostGIS service, and uploads a checksummed evidence artifact.
+
+**Dispatch status:** NOT DISPATCHED. The available GitHub connection can create/read repository files and inspect Actions metadata but does not expose a workflow-dispatch operation. The owner must open the workflow in GitHub Actions and click **Run workflow** once, selecting `main`. This is the already-approved single run, not a request for additional approval. Do not start a second run or rerun a failed attempt without a new decision.
+
+No authorization is requested or implied for C4/S.3, C2/A4, O1/A5, Full Suite, production actions, or application/schema remediation.
 
 ## 8. Expected decision value
 
 A valid run answers only whether this exact StoreAdmin/Collector + `add_store_member` interleaving produces a reciprocal wait/deadlock on the pinned schema and fixture. It does not certify every Store deletion path, every membership service, all Collector versions/plans, other DB versions, or production interleavings.
 
 **Current gates:** C3 OPEN / TWO-CONNECTION CANDIDATE; C4 OPEN / TWO-CONNECTION CANDIDATE; C2 OPEN / EVIDENCE-FIRST; O1 runtime lock-order question separately gated; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**.
+
+
+## 9. Implementation record — 2026-12-12
+
+The manual-only workflow and Python harness were added to the repository. The harness compiles before any database writes, proves the expected empty job-local database, applies the pinned A4 51-migration closure, creates the exact one-Store/one-owner-membership fixture, verifies the Django admin Collector preview, pauses only after the actual membership DELETE using a process event, invokes the real membership service on a separate backend, records both possible wait edges, and requires reciprocal waits plus both backend PIDs in PostgreSQL's deadlock log plus worker SQLSTATE 40P01 before reporting DEADLOCK_REPRODUCED. It records cleanup and final fixture counts and uploads a SHA-256 manifest. The workflow is active but has not been dispatched. No test, Django command, SQL or database operation has been run in this turn.
