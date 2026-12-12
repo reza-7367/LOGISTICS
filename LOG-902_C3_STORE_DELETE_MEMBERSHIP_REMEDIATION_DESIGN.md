@@ -170,3 +170,16 @@ Key refinement:
 - UserAdmin is not a Store deletion path: `Store.vendor` is PROTECT.
 
 This supplement narrows the initial design's scope to the confirmed StoreAdmin entry points and adds the order-history deletion-set gate. No implementation or validation was performed.
+
+
+## LOG-904 accepted business-data policy — VendorOrder history blocks Store deletion (2026-12-13)
+
+The owner accepted the following invariant: **a Store with one or more VendorOrder rows must never be physically deleted.** Any VendorOrder counts, regardless of payment or status. Deactivate or retire the Store instead, retaining all order and operational history.
+
+Implementation consequences:
+- Both Admin single and bulk deletion must enforce the invariant inside the Store-first transaction before Collector execution.
+- Bulk deletion must not partially delete a Store selected alongside one or more history-bearing Stores; exact all-or-nothing UX and reporting remain to be designed.
+- The check must be concurrency-safe against checkout creating VendorOrder. Current `orders/views.py:159-207` creates VendorOrder in an atomic block but does not explicitly lock Store in that path. Before implementation, prove that FK row-lock behavior under the actual PostgreSQL isolation/transaction semantics serializes this insert against the Store-first delete transaction, or add a compatible Store-first lock to checkout. Do not treat a plain `exists()` check as sufficient without the transaction/race analysis.
+- For Stores without VendorOrder history, preserve Collector and PROTECT behavior; no bypass of other dependent evidence is authorized.
+
+This is an accepted policy decision, not code approval. The existing `is_active` field may support deactivation, but whether a distinct retired state/timestamp is needed remains a separate lifecycle-design question. No schema or application behavior was changed.
