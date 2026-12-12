@@ -322,3 +322,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - `LOG-901_RUN4_FAILURE_AUDIT.md` — run 48978921912: all 51 pinned A4 migrations and Collector preflight passed; StoreAdmin failed at missing `django_admin_log` before Collector execution. No membership worker, wait graph, reciprocal wait or 40P01. Artifact 16618926635 and all nine internal checksums verified. Fourth-run approval consumed; a fifth run requires fresh approval.
 - `LOG-901_RUN4_HARNESS_CORRECTION.md` — harness-only correction: guarded `admin.0001_initial` adds only the disposable `django_admin_log` table after exact A4/51 history; observer requires one affected Membership row, confirms the exact OWNER row is absent, and checks StoreAdmin's outer atomic transaction remains open. No tests, commands, SQL or workflow dispatch were run.
+
+
+## LOG-902 — C3/S.2 Store deletion remediation design
+
+- [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md) — source-grounded remediation design after LOG-901 Run #5 proved the exact StoreAdmin Collector / `add_store_member` reciprocal deadlock. Recommends a shared Store-first deletion service used by both Admin single and bulk deletion callbacks; includes lock-winner analysis, alternatives, safeguards and a future validation plan. Design only; no application code or runtime validation.
