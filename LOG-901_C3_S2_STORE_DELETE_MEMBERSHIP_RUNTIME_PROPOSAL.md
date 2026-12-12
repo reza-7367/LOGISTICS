@@ -1,0 +1,119 @@
+# LOG-901 — C3/S.2 StoreAdmin deletion vs membership service execution proposal
+
+**Date:** 2026-12-12  
+**Repository / branch:** `reza-7367/LOGISTICS` / `main`  
+**Design baseline:** `a370b24d892e623c40c285aa19fb3c3aaf79db94`  
+**Scope:** proposal only. No workflow, SQL, Django command, test, database, application or production action is authorized or performed by this document.
+
+## 1. Decision and status
+
+This document specifies the next narrow evidence attempt for C3/S.2. It is **not** an authorization to implement or execute it.
+
+**Question:** Can the real StoreAdmin deletion Collector and the real `add_store_member` service form a reciprocal row-lock wait when the Collector has deleted the Store's owner-membership row inside an uncommitted transaction, while the service has acquired the Store row and then needs that same owner-membership row?
+
+Source supports the opposing prefixes:
+- Collector candidate: Membership row DELETE (uncommitted) → later Store row DELETE.
+- Service: Store `FOR UPDATE` → owner Membership `FOR UPDATE` via `_require_owner`.
+
+The exact Collector statement order and lock edges remain unobserved. The E1 FK catalog row is deferred NO ACTION and does not prove the Collector order or a deadlock.
+
+## 2. Source preconditions
+
+Reviewed current source:
+- `stores.admin.StoreAdmin` uses standard Django ModelAdmin deletion; no custom delete lock protocol.
+- `stores.services.add_store_member` is atomic and calls `_lock_store(store)`, then `_require_owner(actor, store)`; `_require_owner` selects the active OWNER membership with `select_for_update()`. It then validates and locks the target User before checking/creating the target membership.
+- `StoreMembership.store` is model `on_delete=CASCADE`; `StoreMembership.user` is `PROTECT`.
+- LOG-873/E1 found the Membership→Store FK in the pinned disposable schema to be validated/enforced, DEFERRABLE INITIALLY DEFERRED, with `confdeltype='a'` (NO ACTION). Django Collector, not database ON DELETE CASCADE, performs the model-level deletion.
+
+## 3. Exact fixture
+
+Create a fresh job-local disposable database from the pinned A4 51-migration closure (or the then-current approved manifest if the source baseline changes; any change must be reviewed before dispatch). Never connect to shared, staging, or production databases.
+
+Create only:
+- one Store S and its Vendor V;
+- one active owner User O, with exactly one active OWNER StoreMembership M for S;
+- one distinct active target User T, with no membership in S;
+- only the minimum categories/required Store fields needed for a valid Store row and admin display.
+
+Keep the Store deletable:
+- no VendorOrder, Order, Product, StoreCourierNomination, StoreOrderReadiness, StorePackageHandover, StoreReturnReceipt, StorePackageNonHandoverAttestation or any other direct/transitive PROTECT dependent;
+- no StoreEditRequest or StoreWeeklyHours unless deliberately included and their expected cascade effects are explicitly recorded;
+- no other membership row; a single OWNER membership makes the exact contended row unambiguous;
+- no additional object that would cause `protected` or `perms_needed`.
+
+Before the concurrency schedule, call the real admin collector preview for Store S and assert:
+- `protected == []`;
+- `perms_needed == []`;
+- exact object/model counts match the fixture manifest;
+- the only StoreMembership scheduled for deletion is M;
+- no unlisted object is in the Collector deletion set.
+
+If any assertion fails, stop before concurrency.
+
+## 4. Real operations and deterministic schedule
+
+Use two independent Django connections/backends, separate worker threads/processes, and the real application operations.
+
+**Admin worker A**
+1. Authenticate a test superuser with only the permissions required to access the StoreAdmin delete view.
+2. Submit the real StoreAdmin delete POST for Store S.
+3. Instrument only the disposable test harness connection using Django's connection execute wrapper. Observe the actual Collector DELETE statement for the exact `stores_storemembership` row M.
+4. After that DELETE statement returns, but before the Collector proceeds to delete Store S, signal the barrier and pause A without committing or rolling back its transaction.
+5. Record the exact SQL, backend PID, transaction ID and timestamp. Do not synthesize a replacement DELETE or bypass the admin view.
+
+**Membership worker B**
+1. Start the real `add_store_member(actor=O, store=S, mobile=T.mobile, role=MANAGER)` call on its independent connection only after A's membership-delete barrier is reached.
+2. Record the actual SQL and backend PID. It must successfully acquire Store S before attempting the owner-membership query.
+3. Observe whether B blocks on M while holding the Store row lock. Use `pg_stat_activity`, `pg_locks` and `pg_blocking_pids`; do not infer a lock edge from elapsed time alone.
+4. Once the B→A edge is independently recorded, release A. Observe whether A then blocks on Store S held by B, establishing the reverse A→B edge.
+5. Let PostgreSQL's deadlock detector decide the outcome. Do not manually cancel either backend before evidence capture.
+
+**Important:** The barrier is only a deterministic scheduler for this exact disposable schedule. It must not introduce a database lock that participates in the candidate cycle. The harness must assert that the pause itself is outside the database lock graph (for example, a process/thread event, not an advisory lock or table row).
+
+## 5. Evidence and classification
+
+Required artifact contents:
+- run-context with repository commit, workflow/run/attempt, database identity, PostgreSQL/PostGIS versions, pinned migration manifest hash and applied migration list;
+- fixture manifest with exact PKs and preflight Collector `protected`, `perms_needed`, model counts and object set;
+- admin and membership worker event timelines;
+- exact relevant SQL statements and parameter types (sensitive values redacted);
+- backend PIDs, transaction IDs, `pg_stat_activity`, `pg_locks`, `pg_blocking_pids` snapshots showing both edges or their absence;
+- PostgreSQL server log excerpt and SQLSTATE;
+- worker outcomes, rollback/commit proof, final Store/Membership/User row counts;
+- proof of no residual experiment backends and successful disposable database teardown;
+- SHA-256 manifest for every payload file and archive digest.
+
+Classify only as:
+- `DEADLOCK_REPRODUCED`: reciprocal wait graph plus PostgreSQL SQLSTATE `40P01` and server-log DETAIL naming both involved PIDs;
+- `ONE_WAY_SERIALIZATION`: one blocking edge observed, but no reverse edge before bounded completion;
+- `NOT_OBSERVED`: schedule completed without the candidate blocking edge and all evidence/cleanup gates pass;
+- `INCONCLUSIVE`: missing SQL/lock evidence, unexpected Collector set, timeout/forced cancellation before classification, worker/cleanup failure, or checksum/identity mismatch.
+
+A timeout is not a deadlock proof. A wrapper step that reports success is not sufficient if the underlying harness did not complete and write all evidence.
+
+## 6. Boundedness and failure policy
+
+- Manual-only `workflow_dispatch`; no push, PR, schedule or automatic trigger.
+- Fresh job-local disposable PostgreSQL/PostGIS service; assert exact host and database name before any fixture writes.
+- Pin and verify migration closure before the run.
+- Hard upper bounds on each worker wait and the whole job; fail closed if any barrier or SQL identity check is missed.
+- On unexpected state, release process barriers, rollback both worker transactions, terminate only the harness-owned disposable backends if necessary, verify no residual backends, and drop only the job-local disposable database.
+- No retry or second dispatch if the one-run attempt is inconclusive; diagnose and obtain a new explicit owner decision first.
+- No application/model/admin/migration/schema/trigger/production change. Do not modify the real StoreAdmin or membership service to make the experiment pass.
+
+## 7. Approval boundary
+
+Before creating or dispatching a workflow, the Product Owner must explicitly approve:
+- this exact C3/S.2 schedule;
+- the exact disposable-only database boundary;
+- the use of the real StoreAdmin delete view and `add_store_member` service;
+- one manual workflow dispatch and one run attempt;
+- the evidence artifact and cleanup rules in this proposal.
+
+No authorization is requested or implied for C4/S.3, C2/A4, O1/A5, Full Suite, production actions, or any code/schema remediation.
+
+## 8. Expected decision value
+
+A valid run answers only whether this exact StoreAdmin/Collector + `add_store_member` interleaving produces a reciprocal wait/deadlock on the pinned schema and fixture. It does not certify every Store deletion path, every membership service, all Collector versions/plans, other DB versions, or production interleavings.
+
+**Current gates:** C3 OPEN / TWO-CONNECTION CANDIDATE; C4 OPEN / TWO-CONNECTION CANDIDATE; C2 OPEN / EVIDENCE-FIRST; O1 runtime lock-order question separately gated; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**.
