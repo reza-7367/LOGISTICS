@@ -1,13 +1,17 @@
+> **LOG-901 RUN #1 UPDATE — 2026-12-12:** The first authorized manual run [48962790234](https://github.com/reza-7367/LOGISTICS/actions/runs/48962790234) failed before migrations or the C3 schedule. Root causes: LOG-901 omitted the E1 base-manifest environment pair required by the A4 migration helper; the always-run finalizer also could not import `FreshMarket` because the repository root was absent from `sys.path`. Both bounded harness/workflow corrections are prepared on `cloud/log-901-first-run-fixes`; no retry has run. The original one-run authorization is consumed. A second run requires fresh explicit owner approval. Full audit: [LOG-901_RUN1_FAILURE_AUDIT.md](LOG-901_RUN1_FAILURE_AUDIT.md).
+
 # LOG-901 — C3/S.2 StoreAdmin deletion vs membership service execution proposal
 
 **Date:** 2026-12-12  
 **Repository / branch:** `reza-7367/LOGISTICS` / `main`  
 **Design baseline:** `a370b24d892e623c40c285aa19fb3c3aaf79db94`  
-**Scope:** one-run C3/S.2 evidence package. Owner approval for one disposable manual run was received on 2026-12-12. Workflow and harness are committed; the workflow has not yet been dispatched.
+**Scope:** one-run C3/S.2 evidence package. The first owner-approved disposable run has now failed before migration/experiment execution; bounded corrections are prepared on a review branch. A second run is not authorized.
 
 ## 1. Decision and status
 
-This document specifies the narrow C3/S.2 evidence attempt. The owner approved one run on 2026-12-12. The implementation is limited to a CI harness and manual-only workflow; it does not change application code, schema, migrations or production settings.
+**Current status: RUN #1 FAILED BEFORE EXPERIMENT; FIX BRANCH PREPARED; SECOND DISPATCH NOT AUTHORIZED.** The initial authorization covered one attempt only and was consumed by run 48962790234. See `LOG-901_RUN1_FAILURE_AUDIT.md`.
+
+This document specifies the narrow C3/S.2 evidence attempt. The owner approved one run on 2026-12-12. That run failed before applying migrations; a narrowly scoped correction is now proposed in branch `cloud/log-901-first-run-fixes`. The implementation remains limited to a CI harness and manual-only workflow; it does not change application code, schema, migrations or production settings.
 
 **Question:** Can the real StoreAdmin deletion Collector and the real `add_store_member` service form a reciprocal row-lock wait when the Collector has deleted the Store's owner-membership row inside an uncommitted transaction, while the service has acquired the Store row and then needs that same owner-membership row?
 

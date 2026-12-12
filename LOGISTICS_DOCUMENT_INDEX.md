@@ -283,6 +283,10 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 ## 1P. LOG-901 C3/S.2 Store deletion runtime package
 
+- [LOG-901_RUN1_FAILURE_AUDIT.md](LOG-901_RUN1_FAILURE_AUDIT.md) — run 48962790234 audit: baseline/compile/preflight passed; migration stopped on missing E1 manifest environment; finalizer import-path defect; artifact digest; no concurrency experiment; original one-run authorization consumed; bounded fixes prepared, second run requires fresh approval.
+- Branch `cloud/log-901-first-run-fixes`: workflow now supplies the pinned E1 manifest pair; harness inserts repository root before Django setup. No app/schema/migration change. Not dispatched; no second run authorized.
+
+
 - [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md) — approved one-run C3/S.2 design and execution record, strict Collector preflight, process-only pause, reciprocal wait graph and SQLSTATE 40P01 acceptance. Status READY / NOT DISPATCHED.
 - [.github/workflows/wp02-log901-c3-store-delete-membership.yml](.github/workflows/wp02-log901-c3-store-delete-membership.yml) — active manual-only GitHub Actions workflow (ID 450995071), main-only, disposable PostgreSQL 18/PostGIS.
 - [.github/scripts/wp02_log901_c3_store_delete_membership.py](.github/scripts/wp02_log901_c3_store_delete_membership.py) — real StoreAdmin delete-view + add_store_member concurrency harness; writes run report, wait graph and cleanup evidence. No run has been dispatched.

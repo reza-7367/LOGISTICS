@@ -26,6 +26,10 @@ from stores.models import Store, StoreMembership, Vendor
 from stores.services import add_store_member
 
 EXPECTED_DB = "test_pinmarket_wp02_e1_disposable"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 OUT = Path(os.environ.get("LOG901_OUTPUT_DIR", "log901-output"))
 OUT.mkdir(parents=True, exist_ok=True)
 LOCK = threading.Lock()
