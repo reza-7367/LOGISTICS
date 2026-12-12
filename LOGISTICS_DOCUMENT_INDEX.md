@@ -281,6 +281,10 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Return-inspection SQL compilation failed because `select_for_update()` was compiled outside `transaction.atomic()`. Artifact ZIP SHA-256 and internal checksums verified. Full record: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
 
 
+## 1P. LOG-901 C3/S.2 Store deletion runtime proposal
+
+- [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md) — proposed exact disposable-only schedule for StoreAdmin deletion vs real add_store_member, strict Collector fixture preflight, non-database pause point, two-backend wait-graph evidence, cleanup and 40P01 acceptance. Proposal only; no workflow created or run; explicit approval required before execution.
+
 ## 1O. LOG-900 C3/C4 deletion and cascade source audit
 
 - [LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md](LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md) — current StoreAdmin/UserAdmin delete behavior, Django Collector and model on_delete relationships, E0/E1 FK/RI-trigger evidence, narrow C3/C4 fixture exclusions, runtime acceptance requirements and recommended C3-first sequence.
