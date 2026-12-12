@@ -2264,3 +2264,14 @@ At this historical point the initial one-run approval had been received and the 
 - A harness-only signed-cookie session correction is prepared on `cloud/log-901-run3-session-backend-fix`; no tests, Django/SQL commands, workflow run or dispatch occurred on that branch.
 - The three-run authorization is consumed. **No fourth run or retry without fresh explicit owner approval.**
 - C3 remains OPEN / NOT CLASSIFIED; C4/S.3 deferred; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**.
+
+
+## LOG-902 — C3/S.2 Store deletion remediation design (2026-12-12)
+
+LOG-901 Run #5 [49018745720](https://github.com/reza-7367/LOGISTICS/actions/runs/49018745720) proved the exact reciprocal StoreAdmin Collector / `add_store_member` deadlock (both wait edges, PostgreSQL `40P01`, both PIDs in server log). Source review found membership services acquire Store `FOR UPDATE` before OWNER Membership `FOR UPDATE`, while StoreAdmin has no `delete_model` or `delete_queryset` override and therefore lets Collector reach Membership deletion without first acquiring the Store lock.
+
+LOG-902 design: prefer a shared transaction-aware Store deletion service, called by both Admin single and bulk deletion callbacks. It must lock Store first with the same row lock as `_lock_store()`; bulk deletion must lock all selected Stores in ascending PK order before any Collector work. Expected result is one-way serialization whichever path wins the Store lock. Admin-only overrides are a smaller but less reusable alternative; advisory locks/schema changes are not recommended.
+
+Design document: [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md).
+
+**Status:** design proposal only. No application code, models, migrations, schema, triggers, production settings, tests, Django commands, SQL experiments or workflows were changed/run. C3/S.2 is DEADLOCK PROVEN for the exact Run #5 interleaving; C4/S.3 remains DEFERRED; O1 remains PARTIALLY MAPPED / OPEN; Physical Design Freeze NO; Global Implementation Authorization NO-GO. A separate owner decision is required before implementation and any runtime validation.

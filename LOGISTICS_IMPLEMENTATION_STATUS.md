@@ -2101,3 +2101,14 @@ This was the pre-dispatch status snapshot for the original one-run package. It i
 **INCONCLUSIVE / FAILED BEFORE CONCURRENCY SCHEDULE.** Run [48973166179](https://github.com/reza-7367/LOGISTICS/actions/runs/48973166179) passed all 51 pinned A4 migrations, fixture creation and exact Collector preflight. Admin test-client authentication then queried missing `django_session` and failed before the expected Membership DELETE. No membership worker, lock observation, reciprocal wait or `40P01` occurred. Artifact [16615834989](https://github.com/reza-7367/LOGISTICS/actions/runs/48973166179/artifacts/16615834989), ZIP SHA-256 `5fb73e03084b00b17d0d1bd589d4fb3b6ce9711369e6445316ec160ee07acf57`; internal checksums verified.
 
 A narrow harness-only signed-cookie session correction is prepared on `cloud/log-901-run3-session-backend-fix`; it changes no application settings, models, migrations, schema or schedule. No validation or dispatch has occurred on the branch. The third-run authorization is consumed; a fourth attempt requires fresh explicit approval. C3 remains OPEN / NOT CLASSIFIED; C4/S.3 deferred; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**.
+
+
+## CURRENT CHECKPOINT — LOG-902 C3/S.2 remediation design (2026-12-12)
+
+LOG-901 Run #5 [49018745720](https://github.com/reza-7367/LOGISTICS/actions/runs/49018745720) is accepted as `DEADLOCK_REPRODUCED` for its exact controlled interleaving: real StoreAdmin/Collector deletes OWNER Membership before Store while real `add_store_member` locks Store before OWNER Membership; PostgreSQL recorded reciprocal waits and SQLSTATE `40P01`.
+
+LOG-902 source review confirms `stores/services.py` uses Store `select_for_update()` before OWNER Membership locks, while `StoreAdmin` in `stores/admin.py` does not override `delete_model` or `delete_queryset`. The proposed remediation is a shared transaction-aware Store-first deletion service wired to both Admin single and bulk deletion callbacks. Bulk path must lock all selected Store rows in ascending PK order before Collector execution.
+
+Design: [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md).
+
+**No application change or validation was performed.** This is a design-only branch/PR. Implementation and any corrected runtime experiment require a separate explicit decision. C4/S.3 DEFERRED; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
