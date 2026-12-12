@@ -3412,3 +3412,14 @@ Owner approval was subsequently received for one run. The manual-only workflow `
 ## LOG-901 — C3/S.2 approval and dispatch state (2026-12-12)
 
 Owner approval received for one manual disposable run. The workflow `.github/workflows/wp02-log901-c3-store-delete-membership.yml` (ID `450995071`) and harness `.github/scripts/wp02_log901_c3_store_delete_membership.py` are committed and active. Scope is limited to the exact StoreAdmin Collector vs real add_store_member schedule on one job-local disposable PostgreSQL 18 database. Acceptance requires exact Collector fixture, both reciprocal wait edges, both PIDs in PostgreSQL deadlock server log, and SQLSTATE 40P01. Status: READY / NOT DISPATCHED. The available GitHub connection cannot invoke workflow_dispatch; the owner must click Run workflow once on main. No test, SQL, Django command or database operation has run. No retry without a new owner decision.
+
+
+## LOG-901-D2 — Bootstrap correction and dispatch gate (2026-12-12)
+
+**Decision:** Treat Run #2 as a harness bootstrap failure, not a C3 result. The run passed the disposable PostgreSQL preflight and all 51 pinned A4 migrations, but the LOG-901 script called `django.setup()` before adding the repository root to `sys.path`; it also lacked `import sys`. No fixture or concurrency schedule ran, so no deadlock/no-deadlock conclusion is admissible.
+
+**Approved work in current continuation:** prepare a harness-only correction and documentation update. The correction moves root-path setup before Django initialization, imports `sys`, and adds a harness-native bootstrap smoke command wired before database preflight/migration. It must not alter application code, schema, migrations or schedule.
+
+**Authorization boundary:** the explicit authorization for Run #2 has been consumed. No third dispatch, tests, SQL, Django DB commands or database writes are authorized without a fresh explicit owner decision. C3 remains OPEN / UNCLASSIFIED; C4/S.3 remains deferred.
+
+Evidence: [Run #2](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066), [LOG-901_RUN2_FAILURE_AUDIT.md](LOG-901_RUN2_FAILURE_AUDIT.md).
