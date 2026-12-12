@@ -9,7 +9,7 @@
 
 Run #4 proved that the signed-cookie session correction works: the authenticated request reached Django's real `ModelAdmin._delete_view`. Django 6.1 calls `log_deletions()` before `delete_model()`; the former writes `django_admin_log`, so the request failed before the Collector performed any DELETE. The 51-migration A4 application schema intentionally omits the optional `django.contrib.admin` migration.
 
-The official Django 6.1 `admin.0001_initial` migration has exactly one operation: `CreateModel(LogEntry)`, with `db_table="django_admin_log"`. Its swappable-user and ContentTypes dependencies are already present in the pinned A4 closure (`accounts.0001_initial` and `contenttypes.0001_initial`).
+The official Django 6.1.3 `admin.0001_initial` migration has exactly one operation: `CreateModel(LogEntry)`, with `db_table="django_admin_log"`. Its swappable-user and ContentTypes dependencies are already present in the pinned A4 closure (`accounts.0001_initial` and `contenttypes.0001_initial`). The subsequent Django 6.1.3 migrations `admin.0002_logentry_remove_auto_add` and `admin.0003_logentry_add_action_flag_choices` are explicitly marked as having no database changes; they alter only migration/model field state, so they are intentionally not applied for this table-only harness support.
 
 References:
 - [Django 6.1 admin.0001_initial](https://github.com/django/django/blob/6.1.3/django/contrib/admin/migrations/0001_initial.py)
