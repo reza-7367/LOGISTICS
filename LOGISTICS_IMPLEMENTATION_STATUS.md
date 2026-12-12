@@ -2112,3 +2112,12 @@ LOG-902 source review confirms `stores/services.py` uses Store `select_for_updat
 Design: [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md).
 
 **No application change or validation was performed.** This is a design-only branch/PR. Implementation and any corrected runtime experiment require a separate explicit decision. C4/S.3 DEFERRED; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-903 — Store deletion call-site audit (2026-12-12)
+
+Bounded source review finds StoreAdmin's default single-object and bulk Collector paths are the only explicit in-repository Store deletion entry points in the reviewed application source. No Store deletion service or direct Store instance/queryset deletion call was found in the inspected modules. Future supported callers must use the shared Store-first service; service-only design does not intercept arbitrary direct ORM or raw SQL.
+
+**Additional business-data gate:** `VendorOrder.store` uses CASCADE. Store deletion can collect VendorOrder and further item/status-log history; PROTECT relations block some cases but do not guarantee every order record is protected. Preserve Collector preview and review every collected model/PK/count. Whether Store deletion must be prohibited whenever VendorOrder history exists remains an owner/business-policy decision.
+
+Full audit: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). Static review only; no code, tests, commands, SQL, database or workflow execution. C3 proven for exact Run #5 schedule; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
