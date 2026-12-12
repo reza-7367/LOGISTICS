@@ -1,4 +1,5 @@
 > **LATEST O1 CHECKPOINT — LOG-899:** [LOG-898 run 48408339185](https://github.com/reza-7367/LOGISTICS/actions/runs/48408339185) passed with exact-scope one-way serialization evidence. [LOG-899 source audit](LOG-899_RETURN_INSPECTION_REVERSE_EDGE_SOURCE_AUDIT.md) found no reverse Order edge in the reviewed Inspection service path. S10/P1 remains open as a lock-scope/business-invariant question; O1 and C3/C4 remain open.
+> **LATEST C3/C4 CHECKPOINT — LOG-900:** [LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md](LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md) records the current StoreAdmin/UserAdmin Collector paths and E0/E1 FK evidence. C3 and C4 remain conditional candidates; no runtime deadlock is proven. C3/S.2 proposal is next; C4/S.3 follows.
 
 # Logistics Documentation Index
 
@@ -279,6 +280,11 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Setup, baseline guard, compile, disposable PostgreSQL preflight and all 51 A4 migrations passed. Both Checkout requests returned HTTP 200/no payment redirect; no member service, FK staging, NOWAIT or reciprocal wait graph was reached. No `40P01` was observed.
 - Return-inspection SQL compilation failed because `select_for_update()` was compiled outside `transaction.atomic()`. Artifact ZIP SHA-256 and internal checksums verified. Full record: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
 
+
+## 1O. LOG-900 C3/C4 deletion and cascade source audit
+
+- [LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md](LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md) — current StoreAdmin/UserAdmin delete behavior, Django Collector and model on_delete relationships, E0/E1 FK/RI-trigger evidence, narrow C3/C4 fixture exclusions, runtime acceptance requirements and recommended C3-first sequence.
+- C3 and C4 remain conditional two-connection candidates; no Collector lock order, reciprocal wait graph or deadlock is proven. LOG-900 is read-only. C3/S.2 proposal is next; C4/S.3 follows. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO.
 
 ## 1N. LOG-899 Return Inspection reverse-edge source audit
 
