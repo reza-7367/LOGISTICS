@@ -299,7 +299,7 @@ class AdminDeletePause:
         normalized = sql.replace('"', "").replace("`", "").strip().lower()
         targets_membership = bool(
             re.match(
-                r"^delete\\s+from\\s+(?:[a-z_][a-z0-9_]*\\.)?stores_storemembership(?:\\s|$)",
+                r"^delete\s+from\s+(?:[a-z_][a-z0-9_]*\.)?stores_storemembership(?:\s|$)",
                 normalized,
             )
         )
