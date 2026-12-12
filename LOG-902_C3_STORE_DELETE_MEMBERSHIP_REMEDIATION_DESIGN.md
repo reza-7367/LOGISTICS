@@ -157,3 +157,16 @@ A no-deadlock result in these two corrected schedules would validate only those 
 ## 9. Decision requested for a later implementation phase
 
 Review and approve the service-mediated Store-first deletion design before any application code is changed. Approval of this design document alone is not an implementation or runtime-test authorization.
+
+
+## LOG-903 supplement — deletion call-site and cascade inventory (2026-12-12)
+
+The follow-up source inventory is recorded in [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md).
+
+Key refinement:
+- StoreAdmin is the only explicit in-repository Store deletion entry point found in the reviewed application source; its default single and bulk Collector paths are active because the class does not override `delete_model`/`delete_queryset` or disable actions.
+- No direct Store instance/queryset deletion call or Store deletion service was found in the reviewed Store/Orders/views/services and other inspected application modules. Future supported callers must explicitly use the shared service; a service wrapper does not intercept arbitrary ORM/raw SQL.
+- **Business-data safety:** `VendorOrder.store` is CASCADE (`orders/models.py:59-62`). A Store deletion may therefore collect VendorOrder and further order items/status logs. PROTECT dependencies (including fulfillment authorizations and Store operational evidence) block some deletion sets, but their absence is not by itself a policy approval to delete order history. Preserve the exact Collector preview and require explicit policy review of all collected order/evidence rows.
+- UserAdmin is not a Store deletion path: `Store.vendor` is PROTECT.
+
+This supplement narrows the initial design's scope to the confirmed StoreAdmin entry points and adds the order-history deletion-set gate. No implementation or validation was performed.

@@ -327,3 +327,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-902 — C3/S.2 Store deletion remediation design
 
 - [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md) — source-grounded remediation design after LOG-901 Run #5 proved the exact StoreAdmin Collector / `add_store_member` reciprocal deadlock. Recommends a shared Store-first deletion service used by both Admin single and bulk deletion callbacks; includes lock-winner analysis, alternatives, safeguards and a future validation plan. Design only; no application code or runtime validation.
+
+
+## LOG-903 — Store deletion call-site and cascade audit
+
+- [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md) — bounded source inventory after LOG-902. StoreAdmin's default single/bulk Collector paths are the only explicit in-repository Store deletion entry points found in reviewed application source; no direct Store delete call/service found. Highlights the material `VendorOrder.store CASCADE` order-history risk and requires exact Collector deletion-set review. Static only; no code or runtime action.

@@ -3442,3 +3442,12 @@ A signed-cookie session backend scoped only to the disposable test client is the
 **Design decision proposed (not yet implementation-approved):** prefer one shared transaction-aware Store deletion service. Single and bulk Admin callbacks delegate to it. It locks Store row(s) first using the same `FOR UPDATE` protocol; bulk IDs are locked in ascending PK order before a single Collector deletion. This makes both lock-winner cases serialize Store-first. Admin-only overrides are a narrower fallback but risk future callers bypassing the protocol. Advisory locks and schema/trigger changes are not justified.
 
 **Boundaries:** LOG-902 changed documentation only. No app code, tests, Django commands, SQL, migrations, schema, triggers, production settings or workflow runs. The design requires a further source-wide deletion-callsite inventory and separate owner approval before implementation; any runtime validation also requires explicit approval. C3/S.2 DEADLOCK PROVEN for exact Run #5 schedule; C4/S.3 DEFERRED; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-903-D1 — Store deletion call-site and cascade boundary (2026-12-12)
+
+**Finding:** StoreAdmin's default single and bulk Collector paths are the only explicit in-repository Store deletion entry points found in the reviewed application source. No direct Store instance/queryset deletion or Store deletion service was found in the inspected modules. Keep the LOG-902 shared Store-first service as the proposed Admin adapter target; future supported callers must use it. It does not guard raw SQL or arbitrary direct ORM deletion.
+
+**Safety qualification:** `VendorOrder.store` is CASCADE. Store deletion can therefore collect VendorOrder and cascading order-item/status-log rows. PROTECT dependencies, including fulfillment authorization and Store operational evidence, block some deletion sets, but cannot be treated as a blanket order-history retention guarantee. The exact Admin Collector preview and all collected model counts/PKs must remain a business-data gate. Whether Store deletion is forbidden whenever VendorOrder history exists is not decided by this audit.
+
+Evidence: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). No code or runtime validation. C3 proven for exact Run #5 schedule; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
