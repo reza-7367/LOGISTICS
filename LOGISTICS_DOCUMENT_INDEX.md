@@ -283,7 +283,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 ## 1P. LOG-901 C3/S.2 Store deletion runtime proposal
 
-- [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md) — proposed exact disposable-only schedule for StoreAdmin deletion vs real add_store_member, strict Collector fixture preflight, non-database pause point, two-backend wait-graph evidence, cleanup and 40P01 acceptance. Proposal only; no workflow created or run; explicit approval required before execution.
+- [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md) — approved one-run C3/S.2 design and execution record, strict Collector preflight, process-only pause, reciprocal wait graph and SQLSTATE 40P01 acceptance. Status READY / NOT DISPATCHED.
+- [.github/workflows/wp02-log901-c3-store-delete-membership.yml](.github/workflows/wp02-log901-c3-store-delete-membership.yml) — active manual-only GitHub Actions workflow (ID 450995071), main-only, disposable PostgreSQL 18/PostGIS.
+- [.github/scripts/wp02_log901_c3_store_delete_membership.py](.github/scripts/wp02_log901_c3_store_delete_membership.py) — real StoreAdmin delete-view + add_store_member concurrency harness; writes run report, wait graph and cleanup evidence. No run has been dispatched.
 
 ## 1O. LOG-900 C3/C4 deletion and cascade source audit
 
