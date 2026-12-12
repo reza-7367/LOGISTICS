@@ -5,10 +5,15 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
 import time
 import traceback
 from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "FreshMarket.settings")
 
@@ -26,9 +31,6 @@ from stores.models import Store, StoreMembership, Vendor
 from stores.services import add_store_member
 
 EXPECTED_DB = "test_pinmarket_wp02_e1_disposable"
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
 OUT = Path(os.environ.get("LOG901_OUTPUT_DIR", "log901-output"))
 OUT.mkdir(parents=True, exist_ok=True)
@@ -492,5 +494,7 @@ if __name__ == "__main__":
         run()
     elif command == "finalize":
         finalize()
+    elif command == "bootstrap-check":
+        print("LOG-901 Django bootstrap and application imports passed; no database operation executed.")
     else:
-        raise SystemExit("LOG901_COMMAND must be run or finalize")
+        raise SystemExit("LOG901_COMMAND must be run, finalize or bootstrap-check")
