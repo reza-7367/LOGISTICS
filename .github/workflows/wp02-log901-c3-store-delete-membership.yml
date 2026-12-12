@@ -54,6 +54,8 @@ jobs:
       E1_OUTPUT_DIR: log901-output
       A4_MANIFEST_PATH: .github/scripts/wp02_a4_checkout_schema_manifest.json
       A4_MANIFEST_SHA256: 4705875d43aa394abf4924568a0b4d956b44ea700213121b51a9618227396b1c
+      E1_MANIFEST_PATH: .github/scripts/wp02_e0_current_schema_manifest.json
+      E1_MANIFEST_SHA256: 37926ce7c4941280459aad97ee9f971458ed5cf45e64932416e3a1b05bb3e943
 
     steps:
       - name: Checkout
@@ -135,6 +137,7 @@ jobs:
             echo "deadlock_timeout=5s"
             echo "log_lock_waits=on"
             echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
+            echo "e1_manifest_sha256=$E1_MANIFEST_SHA256"
             echo "a4_migration_count=51"
             echo "experiment=real-StoreAdmin-Collector-vs-real-add_store_member"
           } > "$LOG901_OUTPUT_DIR/run-context.txt"
