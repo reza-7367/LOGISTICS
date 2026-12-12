@@ -82,8 +82,12 @@ def provision_admin_log():
     """Apply only Django's official admin LogEntry migration to the disposable DB."""
     from django.db.migrations.executor import MigrationExecutor
 
-    if db_identity()[0] != EXPECTED_DB or os.environ.get("PGHOST") != "127.0.0.1":
-        fail("Refusing admin support migration: unexpected DB name or non-job-local PGHOST")
+    if (
+        db_identity()[0] != EXPECTED_DB
+        or os.environ.get("PGHOST") != "127.0.0.1"
+        or connection.settings_dict.get("HOST") != "127.0.0.1"
+    ):
+        fail("Refusing admin support migration: unexpected DB name or non-job-local PostgreSQL host")
 
     manifest_path = Path(os.environ["A4_MANIFEST_PATH"])
     manifest_raw = manifest_path.read_bytes()
@@ -198,8 +202,12 @@ def exception_sqlstate(exc):
 
 def make_fixture():
     User = get_user_model()
-    if db_identity()[0] != EXPECTED_DB or os.environ.get("PGHOST") != "127.0.0.1":
-        fail("Refusing to write: unexpected DB name or non-job-local PGHOST")
+    if (
+        db_identity()[0] != EXPECTED_DB
+        or os.environ.get("PGHOST") != "127.0.0.1"
+        or connection.settings_dict.get("HOST") != "127.0.0.1"
+    ):
+        fail("Refusing to write: unexpected DB name or non-job-local PostgreSQL host")
     if (
         User.objects.exists()
         or Store.objects.exists()
@@ -589,6 +597,21 @@ def finalize():
     else:
         report = json.loads(report_path.read_text())
 
+    support_path = OUT / "admin-support-migration.json"
+    if support_path.exists():
+        support_migration = json.loads(support_path.read_text())
+    else:
+        support_migration = {}
+    support_migration_passed = bool(
+        support_migration.get("status") == "passed"
+        and support_migration.get("support_migration") == "admin.0001_initial"
+        and support_migration.get("a4_application_migration_count") == 51
+        and support_migration.get("added_tables") == ["django_admin_log"]
+        and support_migration.get("removed_tables") == []
+    )
+    report["admin_support_migration"] = support_migration
+    report["admin_support_migration_passed"] = support_migration_passed
+
     log_path = OUT / "postgres-service.log"
     log_text = log_path.read_text(errors="replace") if log_path.exists() else ""
     pids_seen = {int(x) for x in report.get("backend_pids", {}).values() if isinstance(x, int)}
@@ -622,6 +645,7 @@ def finalize():
     report["deadlock_proven"] = deadlock_proven
     report["overall_audit_passed"] = bool(
         report.get("fixture_preflight", {}).get("exact_fixture_passed")
+        and report.get("admin_support_migration_passed")
         and report.get("admin_worker", {}).get("membership_delete_seen")
         and report.get("membership_worker") is not None
         and report.get("worker_threads_joined")
