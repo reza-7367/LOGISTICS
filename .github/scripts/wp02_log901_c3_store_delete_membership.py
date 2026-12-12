@@ -24,7 +24,7 @@ from django.contrib import admin
 from django.contrib.admin.utils import NestedObjects, get_deleted_objects
 from django.contrib.auth import get_user_model
 from django.db import DEFAULT_DB_ALIAS, close_old_connections, connection
-from django.test import Client, RequestFactory
+from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 
 from stores.models import Store, StoreMembership, Vendor
@@ -232,15 +232,21 @@ def admin_worker(admin_user, store):
         with connection.cursor() as cur:
             cur.execute("SELECT pg_backend_pid()")
             pids["admin"] = cur.fetchone()[0]
-        client = Client()
-        client.force_login(admin_user)
         pause = AdminDeletePause(fixture["owner_membership_id"])
-        with connection.execute_wrapper(pause):
-            response = client.post(
-                reverse("admin:stores_store_delete", args=[store.pk]),
-                {"post": "yes"},
-                follow=False,
-            )
+        # The pinned 51-migration experiment schema does not create django_session.
+        # Keep the real admin view/authentication path, but use a signed-cookie
+        # session only for this disposable test client so force_login is DB-free.
+        with override_settings(
+            SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies"
+        ):
+            client = Client()
+            client.force_login(admin_user)
+            with connection.execute_wrapper(pause):
+                response = client.post(
+                    reverse("admin:stores_store_delete", args=[store.pk]),
+                    {"post": "yes"},
+                    follow=False,
+                )
         admin_state.update({
             "http_status": response.status_code,
             "membership_delete_seen": pause.seen,
