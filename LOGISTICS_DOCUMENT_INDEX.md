@@ -332,3 +332,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-903 — Store deletion call-site and cascade audit
 
 - [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md) — bounded source inventory after LOG-902. StoreAdmin's default single/bulk Collector paths are the only explicit in-repository Store deletion entry points found in reviewed application source; no direct Store delete call/service found. Highlights the material `VendorOrder.store CASCADE` order-history risk and requires exact Collector deletion-set review. Static only; no code or runtime action.
+
+
+## LOG-904 — Store order-history retention decision
+
+- LOG-904-D1 in [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) records the owner's accepted rule: any Store with at least one VendorOrder cannot be physically deleted; deactivate/retire it and retain all order history.
+- Updated [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md) and [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md) with enforcement and checkout/delete concurrency requirements. Policy only; not implemented.
