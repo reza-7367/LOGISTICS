@@ -2255,3 +2255,11 @@ Owner approval for one run received. The manual-only workflow and harness are co
 - Run #2 artifact [16613427315](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066/artifacts/16613427315), SHA-256 `0b248caecbb7e1699f10aec719e3bb9c08b8488359685e4b1afa4fd316ca9d5f`.
 - Bounded correction on `cloud/log-901-run2-bootstrap-fix`: move root-path setup before Django setup, import `sys`, add a harness-native `bootstrap-check` and execute it before any DB preflight/migration/write.
 - **No dispatch or runtime validation on this branch. The second-run authorization is consumed; a third run requires fresh explicit owner approval.** C3 remains OPEN / UNCLASSIFIED; C4/S.3 deferred. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO.
+
+## LOG-901 — Run #3 failure and next gate (2026-12-12)
+
+- Run [48973166179](https://github.com/reza-7367/LOGISTICS/actions/runs/48973166179) reached the disposable fixture and Collector preflight after all 51 pinned A4 migrations passed, but the Admin test client failed on missing `django_session` before the expected Membership DELETE. No membership-service worker, lock schedule, wait graph or PostgreSQL `40P01` was reached.
+- Root cause: `Client.force_login()` used database-backed sessions although the pinned 51-migration experiment schema does not include the sessions table.
+- A harness-only signed-cookie session correction is prepared on `cloud/log-901-run3-session-backend-fix`; no tests, Django/SQL commands, workflow run or dispatch occurred on that branch.
+- The three-run authorization is consumed. **No fourth run or retry without fresh explicit owner approval.**
+- C3 remains OPEN / NOT CLASSIFIED; C4/S.3 deferred; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**.

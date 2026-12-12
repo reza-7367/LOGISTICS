@@ -3423,3 +3423,9 @@ Owner approval received for one manual disposable run. The workflow `.github/wor
 **Authorization boundary:** the explicit authorization for Run #2 has been consumed. No third dispatch, tests, SQL, Django DB commands or database writes are authorized without a fresh explicit owner decision. C3 remains OPEN / UNCLASSIFIED; C4/S.3 remains deferred.
 
 Evidence: [Run #2](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066), [LOG-901_RUN2_FAILURE_AUDIT.md](LOG-901_RUN2_FAILURE_AUDIT.md).
+
+## LOG-901 — Run #3 disposition and authorization boundary (2026-12-12)
+
+Run [48973166179](https://github.com/reza-7367/LOGISTICS/actions/runs/48973166179) is classified **INCONCLUSIVE / FAILED BEFORE CONCURRENCY**. The pinned schema and fixture/Collector preflight succeeded, but Django's Admin test client attempted database-backed session access to the absent `django_session` table before the StoreAdmin Collector issued the expected Membership DELETE. No service worker, wait graph, reciprocal wait or PostgreSQL `40P01` was observed. The evidence and limits are recorded in [LOG-901_RUN3_FAILURE_AUDIT.md](LOG-901_RUN3_FAILURE_AUDIT.md).
+
+A signed-cookie session backend scoped only to the disposable test client is the proposed harness-only correction. It does not alter production settings, application code, models, migrations, schema, or the experiment schedule. The correction branch has not been tested or dispatched. The owner authorization for three attempts is exhausted; a fourth dispatch/retry requires a new explicit decision. C3 remains OPEN / NOT CLASSIFIED; C4/S.3 deferred; O1 PARTIALLY MAPPED / OPEN; Physical Design Freeze = NO; Global Implementation Authorization = NO-GO.
