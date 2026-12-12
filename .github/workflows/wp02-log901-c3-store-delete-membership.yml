@@ -1,0 +1,208 @@
+name: wp02-log901-c3-store-delete-membership
+
+# LOG-901. Manual-only, main-only. One disposable PostgreSQL 18/PostGIS job.
+# Uses the real StoreAdmin delete view and real add_store_member service.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp02-log901-c3-store-delete-membership
+  cancel-in-progress: false
+
+jobs:
+  log901-c3-s2:
+    name: LOG-901 C3 StoreAdmin Collector vs membership service
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_pinmarket_wp02_e1_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_pinmarket_wp02_e1_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: testserver,localhost
+      DJANGO_SETTINGS_MODULE: FreshMarket.settings
+      DB_NAME: test_pinmarket_wp02_e1_disposable
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PGDATABASE: test_pinmarket_wp02_e1_disposable
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGOPTIONS: "-c deadlock_timeout=5s"
+      PYTHONUNBUFFERED: "1"
+      LOG901_BASELINE: 82c9f1be92b50f46706f58f1e05197fbf24649d2
+      LOG901_OUTPUT_DIR: log901-output
+      A4_OUTPUT_DIR: log901-output
+      E1_OUTPUT_DIR: log901-output
+      A4_MANIFEST_PATH: .github/scripts/wp02_a4_checkout_schema_manifest.json
+      A4_MANIFEST_SHA256: 4705875d43aa394abf4924568a0b4d956b44ea700213121b51a9618227396b1c
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require main and verify pinned application/schema baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "::error::LOG-901 must be dispatched against main"; exit 1;
+          }
+          git merge-base --is-ancestor "$LOG901_BASELINE" HEAD || {
+            echo "::error::Pinned application baseline is missing"; exit 1;
+          }
+          app_paths=(FreshMarket accounts cart catalog common geo logistics measurement media_assets orders stores manage.py requirements.txt)
+          drift="$(git diff --no-renames --name-status "$LOG901_BASELINE" HEAD -- "${app_paths[@]}")"
+          if [[ -n "$drift" ]]; then
+            echo "$drift"
+            echo "::error::Application, ORM, migration or dependency drift since pinned baseline"
+            exit 1
+          fi
+          [[ "$(git rev-parse HEAD:stores/admin.py)" == "85bea19547ea10c111408abad7067aaae56f06c5" ]]
+          [[ "$(git rev-parse HEAD:stores/services.py)" == "9260c4a839b596e9f2d1c7b48bb38f54ee0fc328" ]]
+          [[ "$(git rev-parse HEAD:stores/models.py)" == "326ae776a51c46207907ad2e1825050a73669086" ]]
+          [[ "$(git rev-parse HEAD:accounts/models.py)" == "85b7cadd5d8bbf4f76aff5a02e68b157dda19be1" ]]
+          [[ "$(git rev-parse HEAD:accounts/managers.py)" == "b241529ea583fa810ee5bc0f5a9c20c0d79d2517" ]]
+          [[ "$(git rev-parse HEAD:FreshMarket/settings.py)" == "37453289d19012ff7fad4de96e5fe6f46a181da5" ]]
+          [[ "$(git rev-parse HEAD:FreshMarket/urls.py)" == "da783ef5e9914a525d94666651d6397ad75621c5" ]]
+          echo "Pinned application and migration baseline guard passed."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install GDAL/GEOS/PROJ
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile LOG-901 and pinned migration harness before DB writes
+        run: |
+          python -m py_compile \
+            .github/scripts/wp02_log901_c3_store_delete_membership.py \
+            .github/scripts/wp02_a4_migrate.py
+
+      - name: Prove fresh job-local disposable database
+        run: bash .github/scripts/wp02_e1_c2_c4_fk_trigger_report.sh preflight
+
+      - name: Enable bounded lock-wait logging
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -d postgres -c "ALTER SYSTEM SET log_lock_waits = on"
+          psql -X -v ON_ERROR_STOP=1 -d postgres -c "SELECT pg_reload_conf()"
+          [[ "$(psql -X -At -d postgres -c 'SHOW log_lock_waits')" == "on" ]]
+
+      - name: Record immutable run context
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$LOG901_OUTPUT_DIR"
+          {
+            echo "work_package=LOG-901"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "ref=$GITHUB_REF"
+            echo "workflow=$GITHUB_WORKFLOW"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "image=postgis/postgis:18-3.6"
+            echo "database=$PGDATABASE"
+            echo "deadlock_timeout=5s"
+            echo "log_lock_waits=on"
+            echo "a4_manifest_sha256=$A4_MANIFEST_SHA256"
+            echo "a4_migration_count=51"
+            echo "experiment=real-StoreAdmin-Collector-vs-real-add_store_member"
+          } > "$LOG901_OUTPUT_DIR/run-context.txt"
+
+      - name: Apply pinned A4 51-migration disposable schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/scripts/wp02_a4_migrate.py 2>&1 | tee "$LOG901_OUTPUT_DIR/migrate.log"
+
+      - name: Execute the one bounded C3/S.2 schedule
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG901_COMMAND=run python .github/scripts/wp02_log901_c3_store_delete_membership.py \
+            2>&1 | tee "$LOG901_OUTPUT_DIR/harness.log"
+
+      - name: Collect disposable PostgreSQL server log
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$LOG901_OUTPUT_DIR"
+          id="$(docker ps -q --filter 'ancestor=postgis/postgis:18-3.6' | head -n 1)"
+          if [[ -n "$id" ]]; then
+            docker logs "$id" > "$LOG901_OUTPUT_DIR/postgres-service.log" 2>&1
+          else
+            echo "PostgreSQL service container not found" > "$LOG901_OUTPUT_DIR/postgres-service.log"
+          fi
+          grep -n -i -E 'deadlock detected|process .* waits for|process .* acquired' \
+            "$LOG901_OUTPUT_DIR/postgres-service.log" || true
+
+      - name: Finalize classification and evidence checksums
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          LOG901_COMMAND=finalize python .github/scripts/wp02_log901_c3_store_delete_membership.py \
+            > "$LOG901_OUTPUT_DIR/finalize.log" 2>&1
+          finalize_status=$?
+          cat "$LOG901_OUTPUT_DIR/finalize.log"
+          if [[ -f "$LOG901_OUTPUT_DIR/log901-report.json" ]]; then
+            outcome="$(jq -r '.outcome // "UNKNOWN"' "$LOG901_OUTPUT_DIR/log901-report.json")"
+            proven="$(jq -r '.deadlock_proven // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
+            cleanup="$(jq -r '.cleanup_passed // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
+            passed="$(jq -r '.overall_audit_passed // false' "$LOG901_OUTPUT_DIR/log901-report.json")"
+          else
+            outcome="NO_REPORT"; proven="false"; cleanup="false"; passed="false"
+          fi
+          {
+            echo "## LOG-901 C3/S.2 Store deletion vs membership"
+            echo
+            echo "- Outcome: **$outcome**"
+            echo "- PostgreSQL SQLSTATE 40P01 corroborated by server log: **$proven**"
+            echo "- Worker/backend cleanup passed: **$cleanup**"
+            echo "- Evidence acceptance passed: **$passed**"
+            echo
+            echo "A green workflow means the bounded harness and evidence gates completed. It does not qualify other deletion paths or production interleavings."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ -d "$LOG901_OUTPUT_DIR" ]]; then
+            (cd "$LOG901_OUTPUT_DIR" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          fi
+          exit "$finalize_status"
+
+      - name: Upload LOG-901 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp02-log901-c3-store-delete-membership-evidence
+          path: log901-output/
+          if-no-files-found: warn
