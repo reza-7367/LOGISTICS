@@ -2246,3 +2246,12 @@ Owner approved one disposable run on 2026-12-12. The manual-only workflow `.gith
 ## LOG-901 — C3/S.2 execution package (2026-12-12)
 
 Owner approval for one run received. The manual-only workflow and harness are committed at `.github/workflows/wp02-log901-c3-store-delete-membership.yml` and `.github/scripts/wp02_log901_c3_store_delete_membership.py`; workflow ID `450995071` is active. It pins the current application source and A4 migration baseline, runs only on main, creates a job-local disposable PostgreSQL 18/PostGIS database, and invokes the real StoreAdmin delete view plus real `add_store_member` service. The harness preflights the exact Collector deletion set, uses a process-only pause after the actual owner-membership DELETE, captures both backend wait edges and requires server deadlock log + SQLSTATE 40P01 before a deadlock claim. **Status: READY / NOT DISPATCHED.** The available GitHub connection cannot start workflow_dispatch; owner needs to click Run workflow once on main. No test, SQL, Django command or database operation has yet run. No retry without a new decision.
+
+
+## LOG-901 update — second runtime failure and next gate (2026-12-12)
+
+- Run [48966339066](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066) passed the pinned baseline, compile, disposable DB preflight, A4/E1 manifest checks and all 51 A4 migrations; the harness failed at Django bootstrap before fixture creation.
+- Root cause: `django.setup()` ran before repository-root insertion into `sys.path`; `sys` was also not imported. No Collector operation, concurrency worker, wait graph or `40P01` was reached.
+- Run #2 artifact [16613427315](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066/artifacts/16613427315), SHA-256 `0b248caecbb7e1699f10aec719e3bb9c08b8488359685e4b1afa4fd316ca9d5f`.
+- Bounded correction on `cloud/log-901-run2-bootstrap-fix`: move root-path setup before Django setup, import `sys`, add a harness-native `bootstrap-check` and execute it before any DB preflight/migration/write.
+- **No dispatch or runtime validation on this branch. The second-run authorization is consumed; a third run requires fresh explicit owner approval.** C3 remains OPEN / UNCLASSIFIED; C4/S.3 deferred. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO.

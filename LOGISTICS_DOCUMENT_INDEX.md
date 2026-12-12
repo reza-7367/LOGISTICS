@@ -305,3 +305,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md](LOG-897_RUN2_INDEPENDENT_EVIDENCE_AUDIT.md) — run `48401582088`, job/artifact identity, verified ZIP digest and seven internal checksums, two independent real Checkout + membership-service reciprocal deadlocks with PostgreSQL `40P01`, successful worker cleanup, read-only return-inspection SQL/EXPLAIN audit and exact controlled-interleaving limits.
 - `add_store_member` and `reactivate_store_member` are **PROVEN only for their exact staged schedules**. Return-inspection runtime lock-footprint/one-way serialization remains open; no return-inspection deadlock is claimed. O1 remains PARTIALLY MAPPED / OPEN; Physical Design Freeze NO.
+
+## 1Q. LOG-901 Run #2 failure audit and bootstrap gate
+
+- [LOG-901_RUN2_FAILURE_AUDIT.md](LOG-901_RUN2_FAILURE_AUDIT.md) — run 48966339066 passed disposable preflight and all 51 A4 migrations, then failed at Django initialization because repository-root `sys.path` setup occurred after `django.setup()` and `sys` was not imported. Artifact 16613427315 and SHA-256 recorded; no fixture/concurrency/wait graph/40P01.
+- Current correction branch `cloud/log-901-run2-bootstrap-fix` moves path setup before Django, imports `sys`, and adds a harness-native bootstrap check before DB preflight and migrations. Not dispatched; second-run authorization consumed; third run requires fresh explicit approval.

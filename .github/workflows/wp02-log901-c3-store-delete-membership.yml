@@ -109,6 +109,9 @@ jobs:
             .github/scripts/wp02_log901_c3_store_delete_membership.py \
             .github/scripts/wp02_a4_migrate.py
 
+      - name: Smoke-test LOG-901 Django bootstrap and application imports before DB writes
+        run: LOG901_COMMAND=bootstrap-check python .github/scripts/wp02_log901_c3_store_delete_membership.py
+
       - name: Prove fresh job-local disposable database
         run: bash .github/scripts/wp02_e1_c2_c4_fk_trigger_report.sh preflight
 

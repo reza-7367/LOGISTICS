@@ -128,3 +128,10 @@ A valid run answers only whether this exact StoreAdmin/Collector + `add_store_me
 ## 9. Implementation record — 2026-12-12
 
 The manual-only workflow and Python harness were added to the repository. The harness compiles before any database writes, proves the expected empty job-local database, applies the pinned A4 51-migration closure, creates the exact one-Store/one-owner-membership fixture, verifies the Django admin Collector preview, pauses only after the actual membership DELETE using a process event, invokes the real membership service on a separate backend, records both possible wait edges, and requires reciprocal waits plus both backend PIDs in PostgreSQL's deadlock log plus worker SQLSTATE 40P01 before reporting DEADLOCK_REPRODUCED. It records cleanup and final fixture counts and uploads a SHA-256 manifest. The workflow is active but has not been dispatched. No test, Django command, SQL or database operation has been run in this turn.
+
+
+## 8. Subsequent execution status — Run #2 failure (2026-12-12)
+
+Run [48966339066](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066) passed the baseline guard, dependency setup, compile, disposable PostgreSQL preflight, and application of all 51 pinned A4 migrations. It then failed before fixture creation because the repository-root `sys.path` insertion was below module-level `django.setup()` and `sys` was not imported. No C3 concurrency worker, wait graph or SQLSTATE 40P01 was reached. Artifact [16613427315](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066/artifacts/16613427315), SHA-256 `0b248caecbb7e1699f10aec719e3bb9c08b8488359685e4b1afa4fd316ca9d5f`. The second-run authorization is consumed.
+
+The next correction is limited to moving repository-root setup before Django initialization, importing `sys`, and adding a harness-native `bootstrap-check` step before DB preflight/migrations. This check imports the same Django settings, models and service but performs no DB query/write. Branch: `cloud/log-901-run2-bootstrap-fix`. **Not dispatched; no third run is authorized.** C3 remains OPEN / UNCLASSIFIED; C4/S.3 deferred.

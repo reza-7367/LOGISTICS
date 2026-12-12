@@ -54,3 +54,8 @@ The corrected branch has not been dispatched. No retry has been run. Compile/pre
 Review the two-file functional correction and documentation reconciliation. Only after that, request a separate explicit owner decision for exactly one corrected manual run. If approved, use a fresh job-local disposable database; do not rerun or replay the failed run. A second failure must be audited before any further attempt.
 
 C3 remains **OPEN / NOT CLASSIFIED**. C4/S.3 remains deferred. Physical Design Freeze remains **NO**; Global Implementation Authorization remains **NO-GO**.
+
+
+## 7. Subsequent Run #2 — 2026-12-12
+
+Run [48966339066](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066) supersedes the earlier "corrected branch not dispatched" statement above. The E1 manifest correction worked: disposable preflight passed and all 51 A4 migrations applied. The harness still failed before fixture creation because the repository-root insertion was placed after module-level `django.setup()`, and `sys` was not imported. The artifact was [16613427315](https://github.com/reza-7367/LOGISTICS/actions/runs/48966339066/artifacts/16613427315), ZIP SHA-256 `0b248caecbb7e1699f10aec719e3bb9c08b8488359685e4b1afa4fd316ca9d5f`. No concurrency schedule, wait graph or `40P01` was observed. The second-run authorization is consumed. See [LOG-901_RUN2_FAILURE_AUDIT.md](LOG-901_RUN2_FAILURE_AUDIT.md) for the complete audit and the next bounded correction.
