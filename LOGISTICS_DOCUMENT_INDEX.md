@@ -281,7 +281,7 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Return-inspection SQL compilation failed because `select_for_update()` was compiled outside `transaction.atomic()`. Artifact ZIP SHA-256 and internal checksums verified. Full record: [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md).
 
 
-## 1P. LOG-901 C3/S.2 Store deletion runtime proposal
+## 1P. LOG-901 C3/S.2 Store deletion runtime package
 
 - [LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md](LOG-901_C3_S2_STORE_DELETE_MEMBERSHIP_RUNTIME_PROPOSAL.md) — approved one-run C3/S.2 design and execution record, strict Collector preflight, process-only pause, reciprocal wait graph and SQLSTATE 40P01 acceptance. Status READY / NOT DISPATCHED.
 - [.github/workflows/wp02-log901-c3-store-delete-membership.yml](.github/workflows/wp02-log901-c3-store-delete-membership.yml) — active manual-only GitHub Actions workflow (ID 450995071), main-only, disposable PostgreSQL 18/PostGIS.
