@@ -216,6 +216,7 @@ class MembershipObserver:
 
 def admin_worker(admin_user, store):
     close_old_connections()
+    pause = None
     try:
         with connection.cursor() as cur:
             cur.execute("SELECT pg_backend_pid()")
@@ -236,7 +237,12 @@ def admin_worker(admin_user, store):
         })
         event("admin_request_completed", http_status=response.status_code)
     except BaseException as exc:
-        admin_state.update({"error": repr(exc), "sqlstate": exception_sqlstate(exc), "traceback": traceback.format_exc()})
+        admin_state.update({
+            "error": repr(exc),
+            "sqlstate": exception_sqlstate(exc),
+            "membership_delete_seen": bool(pause and pause.seen),
+            "traceback": traceback.format_exc(),
+        })
         event("admin_request_exception", error=repr(exc))
     finally:
         admin_done.set()
