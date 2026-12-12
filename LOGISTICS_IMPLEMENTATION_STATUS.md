@@ -2121,3 +2121,12 @@ Bounded source review finds StoreAdmin's default single-object and bulk Collecto
 **Additional business-data gate:** `VendorOrder.store` uses CASCADE. Store deletion can collect VendorOrder and further item/status-log history; PROTECT relations block some cases but do not guarantee every order record is protected. Preserve Collector preview and review every collected model/PK/count. Whether Store deletion must be prohibited whenever VendorOrder history exists remains an owner/business-policy decision.
 
 Full audit: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). Static review only; no code, tests, commands, SQL, database or workflow execution. C3 proven for exact Run #5 schedule; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-904 — Accepted Store history-retention policy (2026-12-13)
+
+**Owner decision: ACCEPTED.** A Store with at least one VendorOrder row may not be physically deleted, regardless of payment/status/age. Use deactivation or retirement; retain all order and operational history.
+
+Not implemented. Future enforcement must cover Admin single and bulk delete in the Store-first transaction and must not partially delete history-bearing Stores in a bulk operation. The concurrency boundary with checkout is still open: `orders/views.py:159-207` creates VendorOrder atomically but does not explicitly lock Store in that path. Prove FK/row-lock serialization under deployed PostgreSQL isolation or add a compatible Store-first checkout lock before relying on the history check. Preserve all other Collector/PROTECT behavior.
+
+Whether existing `is_active=False` fully represents retirement or a distinct state/timestamp is needed remains undecided. Policy approval does not authorize application code, schema changes, or runtime validation. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
