@@ -12,9 +12,9 @@ Run #4 proved that the signed-cookie session correction works: the authenticated
 The official Django 6.1 `admin.0001_initial` migration has exactly one operation: `CreateModel(LogEntry)`, with `db_table="django_admin_log"`. Its swappable-user and ContentTypes dependencies are already present in the pinned A4 closure (`accounts.0001_initial` and `contenttypes.0001_initial`).
 
 References:
-- [Django 6.1 admin.0001_initial](https://github.com/django/django/blob/stable/6.1.x/django/contrib/admin/migrations/0001_initial.py)
-- [Django 6.1 ModelAdmin delete view](https://github.com/django/django/blob/stable/6.1.x/django/contrib/admin/options.py)
-- [Django 6.1 Collector deletion implementation](https://github.com/django/django/blob/stable/6.1.x/django/db/models/deletion.py)
+- [Django 6.1 admin.0001_initial](https://github.com/django/django/blob/6.1.3/django/contrib/admin/migrations/0001_initial.py)
+- [Django 6.1 ModelAdmin delete view](https://github.com/django/django/blob/6.1.3/django/contrib/admin/options.py)
+- [Django 6.1 Collector deletion implementation](https://github.com/django/django/blob/6.1.3/django/db/models/deletion.py)
 
 ## 2. Isolated support migration
 
@@ -29,7 +29,7 @@ A new `provision-admin-log` Harness command runs after the exact A4 51-migration
 7. Compares database table names before and after and accepts only one new table: `django_admin_log`; no table may be removed.
 8. Requires final migration history to equal the pinned 51 A4 migrations plus `admin.0001_initial`.
 
-The A4 manifest, its SHA-256, its 51 application migration entries, application code, models, production settings, and production migrations remain unchanged. The support table exists only in the job-local disposable database. A JSON evidence file records the migration plan, dependency check, history and table delta.
+The A4 manifest, its SHA-256, its 51 application migration entries, application code, models, production settings, and production migrations remain unchanged. The support table exists only in the job-local disposable database. A JSON evidence file records the migration plan, dependency check, history and table delta. The finalizer independently requires that artifact to report the exact single support migration, the 51-entry application baseline, the one-table delta, and no removed tables before it can accept the overall experiment.
 
 ## 3. Collector DELETE observer correction
 
