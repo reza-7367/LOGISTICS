@@ -2275,3 +2275,12 @@ LOG-902 design: prefer a shared transaction-aware Store deletion service, called
 Design document: [LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md](LOG-902_C3_STORE_DELETE_MEMBERSHIP_REMEDIATION_DESIGN.md).
 
 **Status:** design proposal only. No application code, models, migrations, schema, triggers, production settings, tests, Django commands, SQL experiments or workflows were changed/run. C3/S.2 is DEADLOCK PROVEN for the exact Run #5 interleaving; C4/S.3 remains DEFERRED; O1 remains PARTIALLY MAPPED / OPEN; Physical Design Freeze NO; Global Implementation Authorization NO-GO. A separate owner decision is required before implementation and any runtime validation.
+
+
+## LOG-903 — Store deletion call-site and cascade audit (2026-12-12)
+
+Follow-up to LOG-902 confirms StoreAdmin's default single and bulk Collector paths are the only explicit in-repository Store deletion entry points found in reviewed application source. No Store deletion service, direct Store instance `.delete()`, or Store queryset `.delete()` call was found in the inspected application modules. A future service wrapper must be used by all future supported callers; it does not intercept raw SQL or arbitrary direct ORM operations.
+
+Material safety refinement: `orders.VendorOrder.store` is CASCADE (`orders/models.py:59-62`), so Store Collector deletion can collect VendorOrder and cascading item/status-log rows. Fulfillment authorization and Store operational evidence PROTECT relations block some cases, but do not assume all historical order data is protected. Preserve the Collector preview and require explicit review of the complete deletion set; whether any VendorOrder history should categorically prohibit Store deletion is a separate owner/business-policy decision.
+
+Audit: [LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md](LOG-903_STORE_DELETE_CALLSITE_AND_CASCADE_AUDIT.md). Design remains documentation-only; no app changes or runtime validation. C3 exact Run #5 interleaving remains proven; C4/S.3 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
