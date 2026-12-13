@@ -216,3 +216,12 @@ This is documentation-only. No application code, models, migrations, tests, SQL,
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
 
 LOG-904-D1 through LOG-911-D1 remain binding. LOG-912 is a detailed design recommendation, not a new owner decision and not implementation authorization.
+
+
+## 11. LOG-913 — Resolution proposal for the two PostgreSQL security boundaries (2026-12-13)
+
+LOG-913 recommends retaining the lifecycle service as the only supported application insertion path, with a non-owner runtime DB role allowed SELECT/INSERT but not table UPDATE/DELETE. A SECURITY DEFINER-only insert function is not selected for this phase because a shared application DB credential cannot independently authenticate the human actor; it would add privileged SQL complexity without replacing application authorization. This leaves an explicit trust boundary: compromise of the runtime credential can issue direct INSERT.
+
+LOG-913 also recommends accepting the narrow FK exception: runtime may null only live `store_id` or `actor_id`, each only non-NULL→NULL. Column-level grants and a trigger protect every other event fact and reject FK reassignment to a non-NULL value. The known residual is explicit: PostgreSQL cannot distinguish Collector-originated nulling from direct SQL by the same runtime role, so premature FK nulling remains technically possible. Immutable snapshots preserve durable audit identity.
+
+These are recommendations pending owner acceptance, not new binding decisions. See [LOG-913_POSTGRES_EVENT_SECURITY_BOUNDARY_DECISIONS.md](LOG-913_POSTGRES_EVENT_SECURITY_BOUNDARY_DECISIONS.md). No code, tests, SQL, migrations, DB connection or workflow was executed.
