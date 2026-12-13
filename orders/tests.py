@@ -5834,6 +5834,19 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         for thread in threads:
             thread.join(18)
             self.assertFalse(thread.is_alive(), f"worker did not finish: {thread.name}")
+        if errors:
+            captured = []
+            for exc in errors:
+                cause = getattr(exc, "__cause__", None)
+                sqlstate = (
+                    getattr(cause, "sqlstate", None)
+                    or getattr(cause, "pgcode", None)
+                    or getattr(exc, "sqlstate", None)
+                )
+                if sqlstate:
+                    self._lock_graph_record["sqlstate"] = sqlstate
+                captured.append({"type": exc.__class__.__name__, "sqlstate": sqlstate, "message": str(exc)})
+            self._lock_graph_record["unexpected_errors"] = captured
         self.assertFalse(errors, errors)
 
     def _admin_delete(self, store):
