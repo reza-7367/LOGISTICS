@@ -148,7 +148,7 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             cursor.execute(
                 f"""
                 CREATE TRIGGER {self.trigger_name}
-                BEFORE DELETE ON stores_vendor
+                AFTER DELETE ON stores_vendor
                 FOR EACH ROW
                 EXECUTE FUNCTION {self.function_name}();
                 """
