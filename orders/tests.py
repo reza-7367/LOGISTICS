@@ -5898,6 +5898,20 @@ class CheckoutStoreLockGraphConcurrencyTests(TransactionTestCase):
         self.assertIsInstance(model_admin, StoreAdmin)
         model_admin.delete_model(None, store)
 
+    def make_order(self, user=None, qty=1, paid=False):
+        """Mirror BaseCase.make_order without inheriting TestCase's transaction wrapper."""
+        order = Order.objects.create(
+            user=user or self.buyer, first_name='a', last_name='b',
+            phone_number='09121234567', address='x', paid=paid,
+        )
+        vendor_order = VendorOrder.objects.create(
+            order=order, store=self.store, status='pending',
+        )
+        OrderItem.objects.create(
+            vendor_order=vendor_order, product=self.product, price=1000, quantity=qty,
+        )
+        return order, vendor_order
+
     def _prepare_authorization(self):
         order, vendor_order = self.make_order(paid=True)
         Store.objects.filter(pk=self.store.pk).update(
