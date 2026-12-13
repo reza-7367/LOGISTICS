@@ -138,6 +138,7 @@ def nearby_json(request):
 
     stores = Store.objects.filter(
         is_active=True,
+        lifecycle_status=Store.LifecycleStatus.ACTIVE,
         latitude__isnull=False,
         longitude__isnull=False,
     )

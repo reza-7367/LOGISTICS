@@ -14,7 +14,7 @@ def get_product_problem(product, quantity):
     store = product.store
     if not product.is_active:
         return f'محصول «{product.name}» دیگر فعال نیست.'
-    if not store.is_active:
+    if not store.is_active or store.lifecycle_status != store.LifecycleStatus.ACTIVE:
         return f'فروشگاه «{store.name}» در حال حاضر فعال نیست.'
     if not store.is_open:
         # کلید دستیِ فروشنده خاموش است؛ برای این حالت زمان بازگشایی مشخصی نداریم

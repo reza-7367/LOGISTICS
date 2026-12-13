@@ -3603,3 +3603,7 @@ Key findings:
 - Production role/grant/isolation facts remain unknown. `StoreLifecycleEvent` and lifecycle fields are not implemented; StoreAdmin still uses default deletion, and checkout does not yet lock Stores first.
 
 Documentation-only. No code, tests, migrations, SQL, Django commands, database connections, catalog inspection, workflow dispatch or runtime validation. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**.
+
+## LOG-915-D1 — Implementation slice initiated (2026-12-13)
+
+Owner authorized implementation and the defined PostgreSQL validation scope for Store lifecycle, event retention/integrity, Store-first Checkout, and all-or-nothing Store deletion. This does not authorize production database access, production role changes, deployment, or release. Runtime role provisioning remains a reviewed deployment operation. The accepted LOG-904 through LOG-913 design decisions remain in force.

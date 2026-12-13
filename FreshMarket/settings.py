@@ -126,11 +126,17 @@ WSGI_APPLICATION = 'FreshMarket.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+DB_USER = os.environ.get('DB_USER') or ('postgres' if DEBUG else None)
+if not DB_USER:
+    raise RuntimeError("DB_USER must be explicitly configured outside DEBUG mode")
+if not DEBUG and DB_USER.lower() == "postgres":
+    raise RuntimeError("The application runtime must not connect as the PostgreSQL superuser")
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.contrib.gis.db.backends.postgis',
         'NAME': os.environ.get('DB_NAME', 'pinmarket_local_dev'),
-        'USER': os.environ.get('DB_USER', 'postgres'),
+        'USER': DB_USER,
         'PASSWORD': os.environ.get('DB_PASSWORD', ''),
         'HOST': os.environ.get('DB_HOST', 'localhost'),
         'PORT': os.environ.get('DB_PORT', '5432'),

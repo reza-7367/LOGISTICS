@@ -46,7 +46,7 @@ OWNER_ROLE = (StoreMembership.Role.OWNER,)
 
 def store_list(request):
   query = request.GET.get('q')
-  stores = Store.objects.filter(is_active=True)
+  stores = Store.objects.filter(is_active=True, lifecycle_status=Store.LifecycleStatus.ACTIVE)
   selected_category = request.GET.get('category', '').strip()
   categories = StoreCategory.objects.filter(is_active=True)
 
@@ -60,7 +60,7 @@ def store_list(request):
 
   # اگر کاربر چیزی جستجو کرده بود، محصولات تمام فروشگاه‌ها را فیلتر کن
   if query:
-    products = Product.objects.filter(store__is_active=True, is_active=True).filter(
+    products = Product.objects.filter(store__is_active=True, store__lifecycle_status=Store.LifecycleStatus.ACTIVE, is_active=True).filter(
         Q(name__icontains=query) | Q(description__icontains=query)
     )
 
@@ -83,7 +83,7 @@ def store_list(request):
 
 def store_detail(request, slug):
   # نمایش جزئیات فروشگاه بر اساس slug
-  store = get_object_or_404(Store, slug=slug, is_active=True)
+  store = get_object_or_404(Store, slug=slug, is_active=True, lifecycle_status=Store.LifecycleStatus.ACTIVE)
   products = store.products.filter(is_active=True)
 
   # دریافت کلمه جستجو شده از طریق متد GET
@@ -406,7 +406,7 @@ def add_product(request):
 def product_detail(request, product_id):
   # نمایش صفحه جزئیات محصول (مورد نیاز برای سبد خرید)
   product = get_object_or_404(
-      Product, id=product_id, is_active=True, store__is_active=True
+      Product, id=product_id, is_active=True, store__is_active=True, store__lifecycle_status=Store.LifecycleStatus.ACTIVE
   )
   related_products = Product.objects.filter(
       store=product.store, is_active=True

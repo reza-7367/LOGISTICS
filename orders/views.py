@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import DatabaseError, router, transaction
 from django.db.models import Q
 from django.http import Http404
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -21,8 +21,9 @@ from common.geo import in_iran
 from common.jalali import format_money
 from stores.delivery import compute_delivery
 from stores.services import record_store_order_readiness
+from stores.lifecycle import is_retryable_transaction_error, lock_stores_for_vendor_order_creation
 from stores.location import get_active_location
-from stores.models import StoreMembership, StoreOrderReadiness
+from stores.models import Store, StoreMembership, StoreOrderReadiness
 from stores.permissions import (
     ALL_ROLES,
     get_store_membership_or_404,
@@ -158,69 +159,83 @@ def order_create(request):
 
     if submit and form.is_valid() and not cart_errors:
         cd = form.cleaned_data
-        with transaction.atomic():
-            saved_choice = cd.get('saved_address')
-            save_manual = bool(cd.get('save_address')) and saved_choice is None
-            address_title = saved_choice.title if saved_choice else (cd.get('address_title') if save_manual else '')
-            if save_manual:
-                UserAddress.objects.create(
-                    user=request.user,
-                    title=cd['address_title'],
-                    full_name=f"{cd['first_name']} {cd['last_name']}".strip(),
-                    phone_number=cd['phone_number'],
-                    province=cd['address_province'],
-                    city=cd['address_city'],
-                    address=cd['address'],
-                    latitude=cd.get('latitude'),
-                    longitude=cd.get('longitude'),
-                    is_default=not addresses,      # اولین آدرس ذخیره‌شده، پیش‌فرض می‌شود
+        try:
+            db_alias = router.db_for_write(Store)
+            with transaction.atomic(using=db_alias):
+                locked_stores = lock_stores_for_vendor_order_creation(
+                    store_ids=[g["store"].pk for g in included], using=db_alias
                 )
-            master_order = Order.objects.create(
-                address_title=address_title,
-                user=request.user,
-                first_name=cd['first_name'],
-                last_name=cd['last_name'],
-                phone_number=cd['phone_number'],
-                address=cd['address'],
-                latitude=cd.get('latitude'),
-                longitude=cd.get('longitude'),
-                paid=False,
-            )
-            for g in included:
-                distance = g['calc']['distance_km']
-                vendor_order = VendorOrder.objects.create(
-                    order=master_order,
-                    store=g['store'],
-                    status='pending',
-                    deliver_at_opening=g['wait'],
-                    delivery_fee=g['calc']['fee'],
-                    delivery_distance_km=Decimal(str(round(distance, 2))) if distance is not None else None,
-                )
-                OrderItem.objects.bulk_create([
-                    OrderItem(
-                        vendor_order=vendor_order,
-                        product=i['product'],
-                        price=i['price'],  # قیمت لحظه‌ی ثبت سفارش، از دیتابیس
-                        quantity=i['quantity'],
+                for group in included:
+                    group["store"] = locked_stores[group["store"].pk]
+
+                saved_choice = cd.get("saved_address")
+                save_manual = bool(cd.get("save_address")) and saved_choice is None
+                address_title = saved_choice.title if saved_choice else (cd.get("address_title") if save_manual else "")
+                if save_manual:
+                    UserAddress.objects.using(db_alias).create(
+                        user=request.user,
+                        title=cd["address_title"],
+                        full_name=f"{cd['first_name']} {cd['last_name']}".strip(),
+                        phone_number=cd["phone_number"],
+                        province=cd["address_province"],
+                        city=cd["address_city"],
+                        address=cd["address"],
+                        latitude=cd.get("latitude"),
+                        longitude=cd.get("longitude"),
+                        is_default=not addresses,
                     )
-                    for i in g['items']
-                ])
-        # سفارش جدید جایگزین سفارش‌های پرداخت‌نشده‌ی قبلی می‌شود؛
-        # تغییر وضعیت باید از مسیر مدل عبور کند تا تاریخچه نیز ثبت شود.
-        with transaction.atomic():
-            previous_orders = (
-                VendorOrder.objects.filter(
-                    order__user=request.user,
-                    order__paid=False,
-                    status='pending',
+                master_order = Order.objects.using(db_alias).create(
+                    address_title=address_title,
+                    user=request.user,
+                    first_name=cd["first_name"],
+                    last_name=cd["last_name"],
+                    phone_number=cd["phone_number"],
+                    address=cd["address"],
+                    latitude=cd.get("latitude"),
+                    longitude=cd.get("longitude"),
+                    paid=False,
                 )
-                .exclude(order=master_order)
-                .select_related('order')
-                .order_by('order_id', 'pk')
-            )
-            for previous_order in previous_orders:
-                previous_order.change_status('cancelled', by=request.user)
-        return redirect('orders:simulate_payment', order_id=master_order.id)
+                for g in included:
+                    distance = g["calc"]["distance_km"]
+                    vendor_order = VendorOrder.objects.using(db_alias).create(
+                        order=master_order,
+                        store=g["store"],
+                        status="pending",
+                        deliver_at_opening=g["wait"],
+                        delivery_fee=g["calc"]["fee"],
+                        delivery_distance_km=Decimal(str(round(distance, 2))) if distance is not None else None,
+                    )
+                    OrderItem.objects.using(db_alias).bulk_create([
+                        OrderItem(
+                            vendor_order=vendor_order,
+                            product=i["product"],
+                            price=i["price"],
+                            quantity=i["quantity"],
+                        )
+                        for i in g["items"]
+                    ])
+        except ValidationError as exc:
+            cart_errors.extend(exc.messages)
+        except DatabaseError as exc:
+            if not is_retryable_transaction_error(exc):
+                raise
+            cart_errors.append("هم‌زمان وضعیت فروشگاه یا سفارش تغییر کرد؛ صفحه را تازه‌سازی کنید و دوباره تلاش کنید.")
+        else:
+            # Replace previous unpaid pending orders only after the new order commits.
+            with transaction.atomic():
+                previous_orders = (
+                    VendorOrder.objects.filter(
+                        order__user=request.user,
+                        order__paid=False,
+                        status="pending",
+                    )
+                    .exclude(order=master_order)
+                    .select_related("order")
+                    .order_by("order_id", "pk")
+                )
+                for previous_order in previous_orders:
+                    previous_order.change_status("cancelled", by=request.user)
+            return redirect("orders:simulate_payment", order_id=master_order.id)
 
     items_total = sum((g['subtotal'] for g in included), Decimal(0))
     delivery_total = sum((g['calc']['fee'] for g in included), Decimal(0))
