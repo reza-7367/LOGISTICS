@@ -1,4 +1,4 @@
-> **LATEST LOG-906 CHECKPOINT — 2026-12-13:** Owner accepted LOG-906-D1: keep `Store.is_active` exclusively for admin approval/publication; add separate lifecycle status `ACTIVE` / `SUSPENDED` / `RETIRED`; retain `is_open` as the manual order-intake switch. Legacy `is_active=False` must not imply RETIRED. This is a design decision only; no implementation/migration/runtime validation is authorized. LOG-904-D1 order-history retention remains binding; C3 proof is exact LOG-901 Run #5 schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+> **LATEST LOG-907 CHECKPOINT — 2026-12-13:** Owner accepted LOG-907-D1: `RETIRED` is normally terminal but may be reactivated only through a specially authorized, reason-recorded transition; lifecycle changes are recorded in an append-only `StoreLifecycleEvent` history (previous/new state, timestamp, actor and reason). `is_active` remains admin approval; lifecycle remains `ACTIVE` / `SUSPENDED` / `RETIRED`; `is_open` remains the manual order-intake switch. Design/documentation only; no implementation or runtime validation authorized. LOG-904-D1 remains binding; C3 proof is exact LOG-901 Run #5 schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
 
 **Date:** 2026-12-13  
 **Repository:** `reza-7367/LOGISTICS`  
@@ -46,9 +46,9 @@ The bounded LOG-903 audit found StoreAdmin's default single/bulk Collector paths
 
 - `ACTIVE`: Store may operate, subject to admin approval, `is_open`, weekly hours, Product availability and other checkout validations.
 - `SUSPENDED`: temporarily unavailable for new orders; may return to ACTIVE through an authorized, audited transition.
-- `RETIRED`: permanently withdrawn from new commercial activity. Treat as terminal unless the owner explicitly defines a controlled reactivation process.
+- `RETIRED`: withdrawn from new commercial activity. It is terminal for ordinary lifecycle operations, but may be reactivated to `ACTIVE` only through a specially authorized operation requiring a reason and creating a lifecycle audit event (accepted LOG-907-D1).
 
-For auditability, the design should also retain retirement metadata (at minimum timestamp, actor reference and reason). The final choice between dedicated fields and an immutable lifecycle-event record is not frozen here. If an actor FK is used, its deletion behavior must not create an unintended new blocker for deleting a Store that has no VendorOrder history.
+For auditability, use the independent `StoreLifecycleEvent` history accepted in LOG-907-D1. Each event records previous/new status, timestamp, actor reference and reason. The current `Store.lifecycle_status` remains authoritative; event rows are append-only through normal application paths. Exact schema, actor-reference deletion behavior and event retention when a Store without VendorOrders is physically deleted remain open. Do not claim database-operator-proof immutability until DB permissions/constraints are designed.
 
 ### 3.3 Availability and management rules
 
@@ -155,12 +155,11 @@ The future code slice is not complete until all of the following are satisfied:
 - [ ] Focused tests cover single delete, bulk all-or-nothing, history in every VendorOrder state, both checkout/delete lock winners, multi-Store lock ordering, and existing-order continuity.
 - [ ] A separately authorized disposable PostgreSQL runtime experiment validates the relevant interleavings and cleanup. This document does not authorize that experiment.
 
-## 7. Decisions still required
+## 7. Decisions and qualifications still open
 
-1. **Retirement metadata:** decide whether timestamp/actor/reason fields are sufficient or an immutable lifecycle-event record is required.
-2. **Retirement reversibility:** confirm whether RETIRED is terminal or whether a controlled reactivation process exists.
-3. **Bulk UX:** confirm the recommended all-or-nothing rejection and protected-Store message.
-4. **Deployment isolation:** establish the effective PostgreSQL isolation and database routing/transaction configuration before locking in the race-prevention implementation.
+1. **Bulk UX:** confirm the all-or-nothing rejection behavior and protected-Store message against Django 6.1.3 Admin behavior.
+2. **Deployment isolation:** establish the effective PostgreSQL isolation and database routing/transaction configuration before locking in the race-prevention implementation.
+3. **Lifecycle event details:** define exact field types, actor-reference deletion behavior, event retention on permitted physical Store deletion, and database-level protection/permissions. LOG-907-D1 settles the event-log direction and controlled reactivation policy, not these implementation details.
 
 No application code, model, migration, schema, trigger, production setting, test, SQL, Django command, workflow or runtime experiment was changed or executed for LOG-905.
 
@@ -172,3 +171,15 @@ No application code, model, migration, schema, trigger, production setting, test
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
 - LOG-904-D1 and LOG-906-D1 are accepted policy/design decisions. The implementation and concurrency qualification remain proposed and require separate explicit authorization.
+
+
+## 9. LOG-907 — Accepted retirement reactivation and lifecycle audit design (2026-12-13)
+
+**Accepted owner decision LOG-907-D1:**
+
+1. **Controlled reactivation:** `RETIRED` is terminal for ordinary lifecycle operations. It may return to `ACTIVE` only through a separately authorized, privileged operation that requires a non-empty reason and records the actor and transition. No ordinary edit, routine un-suspension, or generic status update may reactivate a retired Store. The transition must be explicit and auditable; it must not rewrite or erase prior retirement events.
+2. **Independent lifecycle history:** use a dedicated `StoreLifecycleEvent` model as the design direction. Each transition records at least previous status, new status, timestamp, acting user/reference, and reason. The current `Store.lifecycle_status` remains the authoritative current state; the event stream is the historical audit record. Normal application paths must not offer update/delete operations for recorded events; corrections, if ever needed, should be represented by a new compensating event rather than rewriting history.
+
+The event model's exact schema, actor-reference deletion behavior, retention when a Store with no VendorOrders is physically deleted, database-level immutability/permissions, and Admin/API authorization surfaces remain design details for a later review. Do not assume application-level append-only behavior alone is tamper-proof against database operators.
+
+This decision does not change LOG-904-D1: a Store with any VendorOrder cannot be physically deleted. It also does not authorize implementation, model changes, migrations, tests, SQL, Django commands, workflow dispatch or runtime validation. Remaining LOG-905 gates include the all-or-nothing bulk-delete UX and qualification of effective PostgreSQL isolation, database routing, FK semantics and all VendorOrder writers. C3/S.2 remains proven only for the exact LOG-901 Run #5 interleaving; C4/S.3 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
