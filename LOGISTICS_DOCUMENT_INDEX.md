@@ -450,3 +450,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md) — records the one approved run, successful environment/migration setup, four inconclusive real-path failures, artifact identity, source-level TestCase/worker-connection diagnosis, and the next approval gate.
 - Corrective implementation: [PR #62](https://github.com/reza-7367/LOGISTICS/pull/62), merged as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9` — switches the concurrency class to TransactionTestCase and improves worker-error diagnostics; runtime validation pending.
+
+
+## LOG-918 — second runtime attempt and fixture correction
+- LOG-918_IMPLEMENTATION_STATUS.md — run 49125694733 result: two Store/Admin races passed; two authorization races errored on missing make_order(); PR #63 merged to restore the helper.
+- LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md — includes both runtime attempts, artifact identity, evidence and qualification limits.
+- PR #63 merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f; correction has static review only and awaits a separately approved runtime validation.
