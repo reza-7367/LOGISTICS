@@ -3514,3 +3514,8 @@ This decision does not change LOG-904-D1: a Store with any VendorOrder cannot be
 ## LOG-908 — Source-audit observations (2026-12-13; not a new owner decision)
 
 The bounded static audit found Checkout's `order_create` in `orders/views.py` as the only explicit VendorOrder creation path in the reviewed application modules. It currently writes optional UserAddress and parent Order before VendorOrder and does not lock Store first. `FreshMarket/settings.py` contains no explicit transaction-isolation override, router, or `ATOMIC_REQUESTS`; this does not establish deployed PostgreSQL isolation. These are source findings, not owner-approved implementation choices. LOG-904-D1 and LOG-906-D1/LOG-907-D1 remain binding; no implementation/runtime authorization is implied. Full record: `LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md`.
+
+
+## LOG-909 — Design observations (2026-12-13; no new owner decision)
+
+Source review found that `StoreLifecycleEvent` and `Store.lifecycle_status` are not yet implemented, and StoreAdmin still uses default single/bulk deletion paths. Existing `StoreOrderReadiness` guards are incomplete for bulk ORM operations and should not be copied unchanged. LOG-909 recommends owner review of Store event retention via nullable SET_NULL Store FK plus immutable identity snapshot; actor deletion semantics and Django 6.1.3 Admin rejection UX remain open. This is a recommendation, not an accepted decision. LOG-904-D1 and LOG-907-D1 remain binding; no implementation/runtime authorization is implied.
