@@ -182,7 +182,7 @@ class StoreAdmin(admin.ModelAdmin):
             self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
             return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
 
-    def response_action(self, request, queryset):
+    def response_action(self, request, queryset, action_location=None):
         # Django's delete_selected writes LogEntry before delete_queryset().
         # Keep both operations in one transaction so a rejected all-or-nothing
         # delete rolls back the provisional deletion log as well.
@@ -194,8 +194,12 @@ class StoreAdmin(admin.ModelAdmin):
         try:
             if confirmed_bulk_delete:
                 with transaction.atomic(using=router.db_for_write(self.model)):
-                    return super().response_action(request, queryset)
-            return super().response_action(request, queryset)
+                    if action_location is None:
+                        return super().response_action(request, queryset)
+                    return super().response_action(request, queryset, action_location=action_location)
+            if action_location is None:
+                return super().response_action(request, queryset)
+            return super().response_action(request, queryset, action_location=action_location)
         except ValidationError as exc:
             self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
             return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
