@@ -6041,6 +6041,7 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         self._assert_threads_finished([holder, waiter], errors)
         self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
         self.assertIn(("admin", "deleted"), results)
+        self.assertIn(("checkout", 200), results)
         self.assertEqual(Order.objects.count(), 0)
         self.assertEqual(VendorOrder.objects.count(), 0)
         self.assertFalse(Store.objects.filter(pk=self.store.pk).exists())
