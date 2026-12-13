@@ -3,9 +3,10 @@ from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction, DatabaseError
 from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
 
-from stores.lifecycle import change_store_lifecycle, delete_stores
-from stores.models import Store, StoreLifecycleEvent, Vendor
+from stores.lifecycle import change_store_lifecycle, delete_stores, lock_stores_for_vendor_order_creation
+from stores.models import Product, Store, StoreLifecycleEvent, Vendor
 from orders.models import Order, VendorOrder
 
 
@@ -40,6 +41,31 @@ class StoreLifecycleTests(TestCase):
         )
         self.assertEqual(legacy.lifecycle_status, Store.LifecycleStatus.ACTIVE)
         self.assertFalse(legacy.is_active)
+
+    def test_suspended_store_is_hidden_from_public_pages_cart_and_checkout(self):
+        product = Product.objects.create(
+            store=self.store, name="Lifecycle product", price=1000, stock=5, is_active=True,
+        )
+        change_store_lifecycle(
+            actor=self.operator, store_id=self.store.pk,
+            new_status=Store.LifecycleStatus.SUSPENDED, reason="تعلیق آزمایشی",
+        )
+
+        listing = self.client.get(reverse("stores:store_list"))
+        self.assertNotIn(self.store.pk, [store.pk for store in listing.context["stores"]])
+        self.assertEqual(
+            self.client.get(reverse("stores:store_detail", args=[self.store.slug])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(reverse("stores:product_detail", args=[product.pk])).status_code,
+            404,
+        )
+        product.refresh_from_db()
+        from cart.cart import get_product_problem
+        self.assertIsNotNone(get_product_problem(product, 1))
+        with self.assertRaises(ValidationError):
+            lock_stores_for_vendor_order_creation(store_ids=[self.store.pk])
 
     def test_transition_writes_attributed_event_without_mobile_snapshot(self):
         store, event = change_store_lifecycle(
