@@ -88,9 +88,10 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
         def run():
             close_old_connections()
             try:
-                state["pid"], state["isolation"] = self._connection_facts()
-                ready.set()
-                state["result"] = operation()
+                with transaction.atomic():
+                    state["pid"], state["isolation"] = self._connection_facts()
+                    ready.set()
+                    state["result"] = operation()
             except Exception as exc:
                 errors.append(exc)
             finally:
