@@ -186,9 +186,14 @@ class StoreAdmin(admin.ModelAdmin):
         # Django's delete_selected writes LogEntry before delete_queryset().
         # Keep both operations in one transaction so a rejected all-or-nothing
         # delete rolls back the provisional deletion log as well.
+        try:
+            action_index = int(request.POST.get("index", 0))
+            selected_action = request.POST.getlist("action")[action_index]
+        except (ValueError, IndexError):
+            selected_action = None
         confirmed_bulk_delete = (
             request.method == "POST"
-            and request.POST.get("action") == "delete_selected"
+            and selected_action == "delete_selected"
             and request.POST.get("post")
         )
         try:
