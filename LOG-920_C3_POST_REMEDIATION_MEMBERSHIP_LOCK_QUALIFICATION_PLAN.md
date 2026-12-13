@@ -111,6 +111,7 @@ Both tests invoke the real `add_store_member()` service and the registered `Stor
 - Each test records backend PIDs, transaction isolation, exact primary blocker, intermediate scheduler blocker, PostgreSQL wait event and waiting SQL, outcomes, timestamps and final invariants.
 - The workflow requires exactly two JSON race records, exact test labels, three distinct PIDs per case, READ COMMITTED, exact blocker matches, Lock wait evidence, no SQLSTATE, all invariants true and test exit code zero.
 - Missing records, unexpected labels, missing/extra blockers, wrong SQL target, timeout, unexpected worker exception, SQLSTATE or invariant mismatch fail the qualification.
+- Both tests release the scheduling barrier in `finally`, join all worker threads, explicitly close each worker connection and query `pg_stat_activity` to prove that no worker backend remains.
 - The workflow has only `workflow_dispatch`, an exact allowlisted input, a job-local disposable PostgreSQL service, and artifact upload even on failure. No automatic triggers were added.
 
 ## 5. Scope, risks and exclusions
