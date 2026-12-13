@@ -67,7 +67,7 @@ PR #62 was merged to `main` as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9` after 
 ## 6. Next gate and limits
 
 - Do not rerun or rerun-failed-jobs for run 49099715834.
-- Do not dispatch another workflow until the owner explicitly approves a new, exact run after reviewing/merging PR #62.
+- PR #62 is now merged. Do not dispatch another workflow until the owner explicitly approves a new, exact run against the corrected `main` commit.
 - The intended future scope remains only the six allowlisted labels in the manual-only workflow and a disposable PostgreSQL 18/PostGIS database.
 - No production database, production role, deployment or configuration was touched.
 - Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
