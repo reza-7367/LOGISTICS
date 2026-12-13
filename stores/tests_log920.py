@@ -136,6 +136,15 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
             f"last pg_stat_activity observation={last!r}"
         )
 
+    def _assert_backends_closed(self, *pids):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pid FROM pg_stat_activity WHERE pid = ANY(%s)",
+                [list(pids)],
+            )
+            remaining = [row[0] for row in cursor.fetchall()]
+        self.assertEqual(remaining, [], f"worker backends remained after cleanup: {remaining}")
+
     def _admin_delete(self):
         store_admin = admin.site._registry[Store]
         if not isinstance(store_admin, StoreAdmin):
@@ -196,6 +205,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                 release_barrier,
             ))
 
+        self._assert_backends_closed(barrier_state["pid"], admin_state["pid"], member_state["pid"])
         self.assertFalse(admin_errors, admin_errors)
         self.assertEqual(admin_state.get("result"), "deleted")
         self.assertEqual(len(member_errors), 1)
@@ -238,6 +248,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                 "all_read_committed": {barrier_state["isolation"], admin_state["isolation"], member_state["isolation"]} == {"read committed"},
                 "store_absent": not Store.objects.filter(pk=self.store.pk).exists(),
                 "memberships_absent": not StoreMembership.objects.filter(store_id=self.store.pk).exists(),
+                "worker_backends_closed": True,
                 "no_deadlock": True,
             },
         })
@@ -262,6 +273,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                 release_barrier,
             ))
 
+        self._assert_backends_closed(barrier_state["pid"], member_state["pid"], admin_state["pid"])
         self.assertFalse(member_errors, member_errors)
         self.assertFalse(admin_errors, admin_errors)
         self.assertIn("membership_id", member_state["result"])
@@ -305,6 +317,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                 "store_absent": not Store.objects.filter(pk=self.store.pk).exists(),
                 "memberships_absent": not StoreMembership.objects.filter(store_id=self.store.pk).exists(),
                 "membership_committed_before_delete": True,
+                "worker_backends_closed": True,
                 "no_deadlock": True,
             },
         })
