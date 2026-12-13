@@ -5758,3 +5758,450 @@ class OutboxClaimConcurrencyTests(TransactionTestCase):
         outbox.refresh_from_db()
         self.assertEqual(outbox.status, VendorOrderFulfillmentOutboxEvent.Status.PUBLISHED)
         self.assertEqual(outbox.attempt_count, 1)
+
+
+class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
+    """Real Checkout/Admin/fulfillment paths with observed PostgreSQL blockers."""
+
+    def setUp(self):
+        super().setUp()
+        import os
+        self._lock_graph_records_dir = os.environ.get("LOG_918_RECORDS_DIR")
+        self._lock_graph_record = {
+            "test_label": self.id(),
+            "status": "INCONCLUSIVE",
+            "transaction_roles": [],
+            "backend_pids": {},
+            "isolation": {},
+            "expected_blocker_pid": None,
+            "observed_blocking_pids": [],
+            "wait_event_type": None,
+            "wait_event": None,
+            "waiting_query": None,
+            "sqlstate": None,
+            "timestamps": {},
+            "outcomes": {},
+            "invariants": {},
+        }
+
+    def tearDown(self):
+        import json
+        import os
+        if self._lock_graph_records_dir:
+            os.makedirs(self._lock_graph_records_dir, exist_ok=True)
+            filename = self._lock_graph_record["test_label"].rsplit(".", 1)[-1] + ".json"
+            path = os.path.join(self._lock_graph_records_dir, filename)
+            with open(path, "w", encoding="utf-8") as stream:
+                json.dump(self._lock_graph_record, stream, ensure_ascii=False, sort_keys=True, indent=2)
+        super().tearDown()
+
+    def _wait_for_blocker(self, waiting_pid, holder_pid):
+        import time
+        deadline = time.monotonic() + 12
+        last = None
+        while time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT pg_blocking_pids(%s),
+                           wait_event_type, wait_event, query, application_name
+                    FROM pg_stat_activity WHERE pid = %s
+                    """,
+                    [waiting_pid, waiting_pid],
+                )
+                last = cursor.fetchone()
+            if last and holder_pid in (last[0] or []):
+                self._lock_graph_record["observed_blocking_pids"] = list(last[0] or [])
+                self._lock_graph_record["wait_event_type"] = last[1]
+                self._lock_graph_record["wait_event"] = last[2]
+                self._lock_graph_record["waiting_query"] = last[3]
+                self._lock_graph_record["waiting_application_name"] = last[4]
+                self._lock_graph_record["timestamps"]["waiter_observed"] = timezone.now().isoformat()
+                self.assertNotEqual(waiting_pid, holder_pid)
+                self.assertEqual(list(last[0] or []), [holder_pid])
+                self.assertEqual(last[1], "Lock")
+                return
+            time.sleep(0.05)
+        self.fail(f"PostgreSQL blocker was not observed; waiting_pid={waiting_pid}, holder_pid={holder_pid}, last={last!r}")
+
+    def _assert_threads_finished(self, threads, errors):
+        for thread in threads:
+            thread.join(18)
+            self.assertFalse(thread.is_alive(), f"worker did not finish: {thread.name}")
+        if errors:
+            captured = []
+            for exc in errors:
+                cause = getattr(exc, "__cause__", None)
+                sqlstate = (
+                    getattr(cause, "sqlstate", None)
+                    or getattr(cause, "pgcode", None)
+                    or getattr(exc, "sqlstate", None)
+                )
+                if sqlstate:
+                    self._lock_graph_record["sqlstate"] = sqlstate
+                captured.append({"type": exc.__class__.__name__, "sqlstate": sqlstate, "message": str(exc)})
+            self._lock_graph_record["unexpected_errors"] = captured
+        self.assertFalse(errors, errors)
+
+    def _admin_delete(self, store):
+        from django.contrib import admin
+        from stores.admin import StoreAdmin
+        model_admin = admin.site._registry[Store]
+        self.assertIsInstance(model_admin, StoreAdmin)
+        model_admin.delete_model(None, store)
+
+    def _prepare_authorization(self):
+        order, vendor_order = self.make_order(paid=True)
+        Store.objects.filter(pk=self.store.pk).update(
+            courier_responsibility=Store.COURIER_RESPONSIBILITY_PINMARKET,
+            preparation_minutes=20,
+        )
+        for day in range(7):
+            StoreWeeklyHours.objects.update_or_create(
+                store=self.store,
+                day_of_week=day,
+                defaults={"status": StoreWeeklyHours.Status.OPEN_24H},
+            )
+        changed, message = vendor_order.change_status("processing", by=self.owner)
+        self.assertTrue(changed, message)
+        vendor_order.refresh_from_db()
+        return order, vendor_order
+
+    def test_real_checkout_store_lock_then_store_admin_delete_waits_and_is_rejected(self):
+        import threading
+        from unittest.mock import patch
+        from django.db import close_old_connections
+        from stores.lifecycle import lock_stores_for_vendor_order_creation
+
+        acquired, release, waiter_started = threading.Event(), threading.Event(), threading.Event()
+        holder_pid, waiter_pid, results, errors = {}, {}, [], []
+        real_lock = lock_stores_for_vendor_order_creation
+
+        def checkout_lock_hook(**kwargs):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                holder_pid["pid"], isolation = cursor.fetchone()
+            self._lock_graph_record["backend_pids"]["checkout"] = holder_pid["pid"]
+            self._lock_graph_record["isolation"]["checkout"] = isolation
+            self.assertEqual(isolation, "read committed")
+            locked = real_lock(**kwargs)
+            self._lock_graph_record["timestamps"]["checkout_store_lock_acquired"] = timezone.now().isoformat()
+            acquired.set()
+            if not release.wait(12):
+                raise RuntimeError("checkout holder release timeout")
+            return locked
+
+        def checkout_holder():
+            close_old_connections()
+            try:
+                from django.test import Client
+                client = Client()
+                client.cookies = self.client.cookies.copy()
+                with patch("orders.views.lock_stores_for_vendor_order_creation", side_effect=checkout_lock_hook):
+                    response = client.post(reverse("orders:order_create"), {"saved_address": self.home.pk})
+                results.append(("checkout", response.status_code))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        def admin_waiter():
+            close_old_connections()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                    waiter_pid["pid"], isolation = cursor.fetchone()
+                self._lock_graph_record["backend_pids"]["store_admin"] = waiter_pid["pid"]
+                self._lock_graph_record["isolation"]["store_admin"] = isolation
+                self.assertEqual(isolation, "read committed")
+                waiter_started.set()
+                store = Store.objects.get(pk=self.store.pk)
+                try:
+                    self._admin_delete(store)
+                    results.append(("admin", "deleted"))
+                except ValidationError:
+                    results.append(("admin", "history_rejected"))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        holder = threading.Thread(target=checkout_holder, name="log918-checkout-holder", daemon=True)
+        waiter = threading.Thread(target=admin_waiter, name="log918-admin-waiter", daemon=True)
+        try:
+            holder.start()
+            self.assertTrue(acquired.wait(10), "real Checkout did not acquire Store lock")
+            waiter.start()
+            self.assertTrue(waiter_started.wait(10), "StoreAdmin waiter did not start")
+            self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
+            self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
+        finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
+            release.set()
+        self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
+        self.assertIn(("checkout", 302), results)
+        self.assertIn(("admin", "history_rejected"), results)
+        self.assertEqual(Order.objects.count(), 1)
+        self.assertEqual(VendorOrder.objects.filter(store=self.store).count(), 1)
+        self.assertTrue(Store.objects.filter(pk=self.store.pk).exists())
+        self._lock_graph_record["status"] = "PASS"
+        self._lock_graph_record["transaction_roles"] = ["real_checkout", "store_admin_delete"]
+        self._lock_graph_record["outcomes"] = dict(results)
+        self._lock_graph_record["invariants"] = {"one_order": True, "one_vendor_order": True, "store_retained": True}
+
+    def test_store_admin_delete_lock_then_real_checkout_waits_and_fails_closed(self):
+        import threading
+        from unittest.mock import patch
+        from django.db import close_old_connections
+        from stores.lifecycle import lock_stores_for_vendor_order_creation
+
+        acquired, release, waiter_started = threading.Event(), threading.Event(), threading.Event()
+        holder_pid, waiter_pid, results, errors = {}, {}, [], []
+        real_lock = lock_stores_for_vendor_order_creation
+
+        def admin_holder():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    store = Store.objects.select_for_update().get(pk=self.store.pk)
+                    with connection.cursor() as cursor:
+                        cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                        holder_pid["pid"], isolation = cursor.fetchone()
+                    self._lock_graph_record["backend_pids"]["store_admin"] = holder_pid["pid"]
+                    self._lock_graph_record["isolation"]["store_admin"] = isolation
+                    self.assertEqual(isolation, "read committed")
+                    self._lock_graph_record["timestamps"]["admin_store_lock_acquired"] = timezone.now().isoformat()
+                    acquired.set()
+                    if not release.wait(12):
+                        raise RuntimeError("admin holder release timeout")
+                    self._admin_delete(store)
+                results.append(("admin", "deleted"))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        def checkout_lock_hook(**kwargs):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                waiter_pid["pid"], isolation = cursor.fetchone()
+            self._lock_graph_record["backend_pids"]["checkout"] = waiter_pid["pid"]
+            self._lock_graph_record["isolation"]["checkout"] = isolation
+            self.assertEqual(isolation, "read committed")
+            waiter_started.set()
+            return real_lock(**kwargs)
+
+        def checkout_waiter():
+            close_old_connections()
+            try:
+                from django.test import Client
+                client = Client()
+                client.cookies = self.client.cookies.copy()
+                with patch("orders.views.lock_stores_for_vendor_order_creation", side_effect=checkout_lock_hook):
+                    response = client.post(reverse("orders:order_create"), {"saved_address": self.home.pk})
+                results.append(("checkout", response.status_code))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        holder = threading.Thread(target=admin_holder, name="log918-admin-holder", daemon=True)
+        waiter = threading.Thread(target=checkout_waiter, name="log918-checkout-waiter", daemon=True)
+        try:
+            holder.start()
+            self.assertTrue(acquired.wait(10), "StoreAdmin scheduler did not acquire Store lock")
+            waiter.start()
+            self.assertTrue(waiter_started.wait(10), "real Checkout did not enter Store lock helper")
+            self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
+            self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
+        finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
+            release.set()
+        self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
+        self.assertIn(("admin", "deleted"), results)
+        self.assertIn(("checkout", 200), results)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(VendorOrder.objects.count(), 0)
+        self.assertFalse(Store.objects.filter(pk=self.store.pk).exists())
+        self._lock_graph_record["status"] = "PASS"
+        self._lock_graph_record["transaction_roles"] = ["store_admin_delete", "real_checkout"]
+        self._lock_graph_record["outcomes"] = dict(results)
+        self._lock_graph_record["invariants"] = {"store_deleted": True, "no_order": True, "no_vendor_order": True}
+
+    def test_real_checkout_store_lock_then_order_first_authorization_waits(self):
+        import threading
+        from unittest.mock import patch
+        from django.db import close_old_connections
+        from stores.lifecycle import lock_stores_for_vendor_order_creation
+
+        _, existing_vo = self._prepare_authorization()
+        acquired, release, waiter_started = threading.Event(), threading.Event(), threading.Event()
+        holder_pid, waiter_pid, results, errors = {}, {}, [], []
+        real_lock = lock_stores_for_vendor_order_creation
+
+        def checkout_lock_hook(**kwargs):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                holder_pid["pid"], isolation = cursor.fetchone()
+            self._lock_graph_record["backend_pids"]["checkout"] = holder_pid["pid"]
+            self._lock_graph_record["isolation"]["checkout"] = isolation
+            self.assertEqual(isolation, "read committed")
+            locked = real_lock(**kwargs)
+            self._lock_graph_record["timestamps"]["checkout_store_lock_acquired"] = timezone.now().isoformat()
+            acquired.set()
+            if not release.wait(12):
+                raise RuntimeError("checkout holder release timeout")
+            return locked
+
+        def checkout_holder():
+            close_old_connections()
+            try:
+                from django.test import Client
+                client = Client()
+                client.cookies = self.client.cookies.copy()
+                with patch("orders.views.lock_stores_for_vendor_order_creation", side_effect=checkout_lock_hook):
+                    response = client.post(reverse("orders:order_create"), {"saved_address": self.home.pk})
+                results.append(("checkout", response.status_code))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        def authorization_waiter():
+            close_old_connections()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                    waiter_pid["pid"], isolation = cursor.fetchone()
+                self._lock_graph_record["backend_pids"]["authorization"] = waiter_pid["pid"]
+                self._lock_graph_record["isolation"]["authorization"] = isolation
+                self.assertEqual(isolation, "read committed")
+                waiter_started.set()
+                authorization = authorize_vendor_order_fulfillment(
+                    actor=self.owner, vendor_order=existing_vo,
+                    idempotency_key=f"log918-waiter-{uuid.uuid4()}",
+                )
+                results.append(("authorization", str(authorization.status)))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        holder = threading.Thread(target=checkout_holder, name="log918-checkout-holder", daemon=True)
+        waiter = threading.Thread(target=authorization_waiter, name="log918-authorization-waiter", daemon=True)
+        try:
+            holder.start()
+            self.assertTrue(acquired.wait(10), "real Checkout did not acquire Store lock")
+            waiter.start()
+            self.assertTrue(waiter_started.wait(10), "authorization service did not start")
+            self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
+            self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
+        finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
+            release.set()
+        self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
+        self.assertIn(("checkout", 302), results)
+        self.assertIn(("authorization", VendorOrderFulfillmentAuthorization.Status.ACTIVE), results)
+        self.assertEqual(Order.objects.count(), 2)
+        self.assertEqual(VendorOrder.objects.filter(store=self.store).count(), 2)
+        self.assertEqual(VendorOrderFulfillmentAuthorization.objects.filter(vendor_order=existing_vo, status="ACTIVE").count(), 1)
+        self._lock_graph_record["status"] = "PASS"
+        self._lock_graph_record["transaction_roles"] = ["real_checkout", "real_order_first_authorization"]
+        self._lock_graph_record["outcomes"] = dict(results)
+        self._lock_graph_record["invariants"] = {"new_checkout_order": True, "one_active_existing_authorization": True}
+
+    def test_order_first_authorization_lock_then_real_checkout_waits(self):
+        import threading
+        from unittest.mock import patch
+        from django.db import close_old_connections
+        from django.db.models.query import QuerySet
+
+        _, existing_vo = self._prepare_authorization()
+        acquired, release, waiter_started = threading.Event(), threading.Event(), threading.Event()
+        holder_pid, waiter_pid, results, errors = {}, {}, [], []
+        original_get = QuerySet.get
+
+        def observed_get(queryset, *args, **kwargs):
+            value = original_get(queryset, *args, **kwargs)
+            if (
+                threading.current_thread().name == "log918-authorization-holder"
+                and queryset.model is Store
+                and queryset.query.select_for_update
+            ):
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                    holder_pid["pid"], isolation = cursor.fetchone()
+                self._lock_graph_record["backend_pids"]["authorization"] = holder_pid["pid"]
+                self._lock_graph_record["isolation"]["authorization"] = isolation
+                self.assertEqual(isolation, "read committed")
+                self._lock_graph_record["timestamps"]["authorization_store_lock_acquired"] = timezone.now().isoformat()
+                acquired.set()
+                if not release.wait(12):
+                    raise RuntimeError("authorization holder release timeout")
+            return value
+
+        def authorization_holder():
+            close_old_connections()
+            try:
+                with patch.object(QuerySet, "get", new=observed_get):
+                    authorization = authorize_vendor_order_fulfillment(
+                        actor=self.owner, vendor_order=existing_vo,
+                        idempotency_key=f"log918-holder-{uuid.uuid4()}",
+                    )
+                results.append(("authorization", str(authorization.status)))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        def checkout_lock_hook(**kwargs):
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
+                waiter_pid["pid"], isolation = cursor.fetchone()
+            self._lock_graph_record["backend_pids"]["checkout"] = waiter_pid["pid"]
+            self._lock_graph_record["isolation"]["checkout"] = isolation
+            self.assertEqual(isolation, "read committed")
+            waiter_started.set()
+            from stores.lifecycle import lock_stores_for_vendor_order_creation
+            return lock_stores_for_vendor_order_creation(**kwargs)
+
+        def checkout_waiter():
+            close_old_connections()
+            try:
+                from django.test import Client
+                client = Client()
+                client.cookies = self.client.cookies.copy()
+                with patch("orders.views.lock_stores_for_vendor_order_creation", side_effect=checkout_lock_hook):
+                    response = client.post(reverse("orders:order_create"), {"saved_address": self.home.pk})
+                results.append(("checkout", response.status_code))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                close_old_connections()
+
+        holder = threading.Thread(target=authorization_holder, name="log918-authorization-holder", daemon=True)
+        waiter = threading.Thread(target=checkout_waiter, name="log918-checkout-waiter", daemon=True)
+        try:
+            holder.start()
+            self.assertTrue(acquired.wait(10), "real authorization service did not lock Store")
+            waiter.start()
+            self.assertTrue(waiter_started.wait(10), "real Checkout did not enter Store lock helper")
+            self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
+            self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
+        finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
+            release.set()
+        self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
+        self.assertIn(("authorization", VendorOrderFulfillmentAuthorization.Status.ACTIVE), results)
+        self.assertIn(("checkout", 302), results)
+        self.assertEqual(Order.objects.count(), 2)
+        self.assertEqual(VendorOrder.objects.filter(store=self.store).count(), 2)
+        self.assertEqual(VendorOrderFulfillmentAuthorization.objects.filter(vendor_order=existing_vo, status="ACTIVE").count(), 1)
+        self._lock_graph_record["status"] = "PASS"
+        self._lock_graph_record["transaction_roles"] = ["real_order_first_authorization", "real_checkout"]
+        self._lock_graph_record["outcomes"] = dict(results)
+        self._lock_graph_record["invariants"] = {"new_checkout_order": True, "one_active_existing_authorization": True}
