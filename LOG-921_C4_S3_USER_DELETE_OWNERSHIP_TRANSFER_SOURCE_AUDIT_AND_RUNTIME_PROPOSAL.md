@@ -152,7 +152,7 @@ A timeout, a single wait edge, FK metadata, or a Collector preview alone is not 
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
 - No tests, SQL, Django commands, migrations, database connections or workflow dispatches were run for LOG-921.
 
-**Implementation decision:** owner approval received. Implementation is complete on the branch named above. Approval to implement does not authorize dispatch; the exact runtime run needs its own separate approval.
+**Implementation decision:** owner approval received. Implementation is complete on the branch named above and is submitted in [PR #66](https://github.com/reza-7367/LOGISTICS/pull/66). Approval to implement does not authorize dispatch; the exact runtime run needs its own separate approval.
 
 
 ## 8. Owner-approved implementation checkpoint — 2026-12-13
