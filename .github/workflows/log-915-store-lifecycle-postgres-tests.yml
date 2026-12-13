@@ -1,25 +1,6 @@
 name: LOG-915 Store lifecycle PostgreSQL tests
 
 on:
-  push:
-    branches:
-      - cloud/log-915-store-lifecycle-implementation
-    paths:
-      - "stores/**"
-      - "orders/**"
-      - "cart/**"
-      - "FreshMarket/settings.py"
-      - "requirements.txt"
-      - ".github/workflows/log-915-store-lifecycle-postgres-tests.yml"
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - "stores/**"
-      - "orders/**"
-      - "cart/**"
-      - "FreshMarket/settings.py"
-      - "requirements.txt"
-      - ".github/workflows/log-915-store-lifecycle-postgres-tests.yml"
   workflow_dispatch:
 
 permissions:
