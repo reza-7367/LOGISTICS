@@ -54,6 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           test "${GITHUB_EVENT_NAME}" = "workflow_dispatch"
+          test "${GITHUB_REF}" = "refs/heads/main"
           test "${{ inputs.test_scope }}" = "log-921-c4-user-delete-ownership-transfer"
       - name: Checkout the exact dispatched commit
         uses: actions/checkout@v4
@@ -186,8 +187,8 @@ jobs:
           if len(race_pids) == 3:
               admin_pid = str(race_pids.get("useradmin_delete"))
               transfer_pid = str(race_pids.get("ownership_transfer"))
-              deadlock_chunks = server_log.split("deadlock detected")
-              detail = next((chunk for chunk in deadlock_chunks[1:] if "40P01" in chunk), "")
+              deadlock_marker = server_log.find("40P01: deadlock detected")
+              detail = server_log[deadlock_marker:] if deadlock_marker >= 0 else ""
               if not detail:
                   errors.append("no 40P01 server-log detail block found")
               else:
