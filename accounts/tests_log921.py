@@ -102,6 +102,10 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
         }
 
     def _configure_worker_connection(self, role):
+        # Keep the worker's configured backend alive across the Admin test-client
+        # request-start/request-finish connection lifecycle; close it explicitly
+        # when the worker exits so its recorded PID remains the real request PID.
+        connection.settings_dict["CONN_MAX_AGE"] = None
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT set_config('application_name', %s, false)",
