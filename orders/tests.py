@@ -5823,6 +5823,7 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
                 self._lock_graph_record["waiting_query"] = last[3]
                 self._lock_graph_record["waiting_application_name"] = last[4]
                 self._lock_graph_record["timestamps"]["waiter_observed"] = timezone.now().isoformat()
+                self.assertNotEqual(waiting_pid, holder_pid)
                 self.assertEqual(list(last[0] or []), [holder_pid])
                 self.assertEqual(last[1], "Lock")
                 return
