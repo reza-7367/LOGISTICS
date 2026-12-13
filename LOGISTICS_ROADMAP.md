@@ -2491,3 +2491,9 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) was merged as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9`; it switches to TransactionTestCase, recreates committed fixtures and improves worker error reporting. Static review only; runtime validation remains pending.
 - The one-time dispatch approval is consumed. PR #62 is now merged; do not dispatch again until the owner gives a new explicit approval for the exact six-label workflow.
 - Detailed evidence: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md). Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.
+
+
+### LOG-918 — second runtime result and fixture correction
+- Run https://github.com/reza-7367/LOGISTICS/actions/runs/49125694733 passed both Store/Admin real-path races and both existing lifecycle regressions. The two Order-first authorization cases errored before lock setup because the TransactionTestCase class lacked the inherited make_order() helper.
+- Corrective PR https://github.com/reza-7367/LOGISTICS/pull/63 adds that helper without reverting TransactionTestCase; merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only; runtime validation remains incomplete.
+- Only 2/4 real-path races are qualified. A new exact-scope owner approval is required before another manual workflow dispatch. Detailed evidence is in LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md.
