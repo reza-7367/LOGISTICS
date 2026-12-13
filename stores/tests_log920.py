@@ -24,7 +24,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
     timeout_seconds = 15
 
     def setUp(self):
-        self.owner = User.objects.create_user("09124440001", password="pass12345!")
+        self.owner = User.objects.create_user("+989124440001", password="pass12345!")
         self.vendor = Vendor.objects.create(user=self.owner, name="LOG-920 race vendor")
         self.store = Store.objects.create(
             vendor=self.vendor,
@@ -41,7 +41,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
             role=StoreMembership.Role.OWNER,
             is_active=True,
         )
-        self.target = User.objects.create_user("09124440002", password="pass12345!")
+        self.target = User.objects.create_user("+989124440002", password="pass12345!")
 
     def _connection_facts(self):
         with connection.cursor() as cursor:
