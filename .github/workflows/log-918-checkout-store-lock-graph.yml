@@ -1,0 +1,132 @@
+name: LOG-918 Checkout Store lock graph qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_scope:
+        description: Exact allowlisted qualification scope
+        required: true
+        type: choice
+        options:
+          - log-918-four-real-path-races
+
+permissions:
+  contents: read
+
+concurrency:
+  group: log-918-checkout-store-lock-graph-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checkout-store-lock-graph:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_scope == 'log-918-four-real-path-races' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: logistics_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d logistics_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DB_NAME: logistics_ci
+      DB_USER: postgres
+      DB_PASSWORD: ci-only-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PAYMENT_SIMULATION: "1"
+      LOG_918_RECORDS_DIR: artifacts/lock_graph_records
+    steps:
+      - name: Reject any non-allowlisted invocation before database work
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_EVENT_NAME}" = "workflow_dispatch"
+          test "${{ inputs.test_scope }}" = "log-918-four-real-path-races"
+      - name: Checkout the exact dispatched commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install native GIS dependencies
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Enable PostGIS
+        run: |
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+      - name: Apply repository migrations to disposable PostgreSQL
+        run: python manage.py migrate --noinput
+      - name: Run only the six approved LOG-918 test cases
+        run: |
+          set -euo pipefail
+          python manage.py test \
+            orders.tests.CheckoutStoreLockGraphConcurrencyTests \
+            stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_order_writer_serializes_before_delete_history_check \
+            stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump \
+            --verbosity 2
+      - name: Assemble structured evidence and SHA-256 manifest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python - <<'PY'
+          import glob, json, os, subprocess
+          records = []
+          for path in sorted(glob.glob("artifacts/lock_graph_records/*.json")):
+              with open(path, encoding="utf-8") as stream:
+                  records.append(json.load(stream))
+          version = subprocess.check_output(
+              ["psql", "-h", os.environ["DB_HOST"], "-U", os.environ["DB_USER"],
+               "-d", os.environ["DB_NAME"], "-Atc", "SHOW server_version"],
+              env={**os.environ, "PGPASSWORD": os.environ["DB_PASSWORD"]},
+              text=True,
+          ).strip()
+          payload = {
+              "schema": "log-918.lock-graph/v1",
+              "tested_commit": os.environ["GITHUB_SHA"],
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "test_scope": os.environ.get("INPUT_TEST_SCOPE", "log-918-four-real-path-races"),
+              "postgresql_server_version": version,
+              "expected_test_labels": [
+                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_store_admin_delete_waits_and_is_rejected",
+                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_store_admin_delete_lock_then_real_checkout_waits_and_fails_closed",
+                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_order_first_authorization_waits",
+                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_order_first_authorization_lock_then_real_checkout_waits",
+                  "stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_order_writer_serializes_before_delete_history_check",
+                  "stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump"
+              ],
+              "observed_real_path_records": records,
+              "record_count": len(records),
+          }
+          with open("artifacts/lock_graph.json", "w", encoding="utf-8") as stream:
+              json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
+          PY
+          find artifacts -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/SHA256SUMS
+      - name: Upload LOG-918 evidence even after test failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-918-lock-graph-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
