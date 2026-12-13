@@ -47,6 +47,7 @@ jobs:
       DB_PORT: "5432"
       PAYMENT_SIMULATION: "1"
       LOG_918_RECORDS_DIR: artifacts/lock_graph_records
+      LOG_918_TEST_SCOPE: ${{ inputs.test_scope }}
     steps:
       - name: Reject any non-allowlisted invocation before database work
         shell: bash
@@ -78,11 +79,15 @@ jobs:
       - name: Run only the six approved LOG-918 test cases
         run: |
           set -euo pipefail
+          set +e
           python manage.py test \
             orders.tests.CheckoutStoreLockGraphConcurrencyTests \
             stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_order_writer_serializes_before_delete_history_check \
             stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump \
-            --verbosity 2
+            --verbosity 2 2>&1 | tee artifacts/test.log
+          test_status=${PIPESTATUS[0]}
+          echo "${test_status}" > artifacts/test_exit_code.txt
+          exit "${test_status}"
       - name: Assemble structured evidence and SHA-256 manifest
         if: always()
         shell: bash
@@ -105,7 +110,9 @@ jobs:
               "schema": "log-918.lock-graph/v1",
               "tested_commit": os.environ["GITHUB_SHA"],
               "workflow_run_id": os.environ["GITHUB_RUN_ID"],
-              "test_scope": os.environ.get("INPUT_TEST_SCOPE", "log-918-four-real-path-races"),
+              "test_scope": os.environ["LOG_918_TEST_SCOPE"],
+              "test_command_exit_code": open("artifacts/test_exit_code.txt", encoding="utf-8").read().strip() if os.path.exists("artifacts/test_exit_code.txt") else None,
+              "expected_case_count": 6,
               "postgresql_server_version": version,
               "expected_test_labels": [
                   "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_store_admin_delete_waits_and_is_rejected",
