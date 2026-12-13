@@ -612,3 +612,4 @@ Do not rerun the failed workflow or dispatch another run yet. The prior one-time
 
 ### LOG-918 latest runtime handoff
 Run https://github.com/reza-7367/LOGISTICS/actions/runs/49125694733 qualified the two Store/Admin READ COMMITTED races and passed both existing lifecycle regressions. The two Order-first authorization cases failed before lock setup with missing make_order() on the direct TransactionTestCase class. PR #63 restored the helper and merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. No runtime test was run for PR #63. Only two of four real-path races are currently qualified; obtain a new explicit owner approval for the exact six-test manual workflow before the next dispatch. Artifact ID 16680847693; ZIP SHA-256 7ee1c12820c63a9618b3bd265a7b3321a347914068dc7281c624367787ef56fd.
+undefined
