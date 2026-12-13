@@ -6,7 +6,6 @@ from pathlib import Path
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 
@@ -24,7 +23,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
     timeout_seconds = 15
 
     def setUp(self):
-        self.owner = User.objects.create_user("+989124440001", password="pass12345!")
+        self.owner = User.objects.create_user(mobile="+989124440001", password="pass12345!")
         self.vendor = Vendor.objects.create(user=self.owner, name="LOG-920 race vendor")
         self.store = Store.objects.create(
             vendor=self.vendor,
@@ -41,7 +40,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
             role=StoreMembership.Role.OWNER,
             is_active=True,
         )
-        self.target = User.objects.create_user("+989124440002", password="pass12345!")
+        self.target = User.objects.create_user(mobile="+989124440002", password="pass12345!")
 
     def _connection_facts(self):
         with connection.cursor() as cursor:
@@ -165,35 +164,39 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
 
     def _join_all(self, threads, release):
         release.set()
+        released_at = time.monotonic()
         for thread in threads:
             thread.join(self.timeout_seconds + 5)
             self.assertFalse(thread.is_alive(), "a race worker did not terminate")
+        return {
+            "barrier_release": released_at,
+            "transactions_completed": time.monotonic(),
+        }
 
     def test_admin_delete_store_lock_first_serializes_real_add_member(self):
         barrier, release_barrier, barrier_state = self._start_owner_row_barrier()
         admin_thread = member_thread = None
-        started = time.monotonic()
+        timestamps = {"barrier_owner_row_acquired": time.monotonic()}
         try:
             admin_thread, admin_state, admin_errors = self._start_worker(self._admin_delete)
             admin_wait = self._wait_for_blocker(admin_state["pid"], barrier_state["pid"], "stores_storemembership")
 
             member_thread, member_state, member_errors = self._start_worker(self._add_member)
             member_wait = self._wait_for_blocker(member_state["pid"], admin_state["pid"], "stores_store")
-            timestamps = {
-                "barrier_owner_row_acquired": started,
+            timestamps.update({
                 "admin_waiting_on_owner_membership": time.monotonic(),
                 "member_waiting_on_admin_store_lock": time.monotonic(),
-            }
+            })
         finally:
-            self._join_all(
+            timestamps.update(self._join_all(
                 [thread for thread in (admin_thread, member_thread, barrier) if thread],
                 release_barrier,
-            )
+            ))
 
         self.assertFalse(admin_errors, admin_errors)
         self.assertEqual(admin_state.get("result"), "deleted")
         self.assertEqual(len(member_errors), 1)
-        self.assertIsInstance(member_errors[0], ObjectDoesNotExist)
+        self.assertIsInstance(member_errors[0], Store.DoesNotExist)
         self.assertFalse(Store.objects.filter(pk=self.store.pk).exists())
         self.assertFalse(StoreMembership.objects.filter(store_id=self.store.pk).exists())
 
@@ -239,21 +242,22 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
     def test_add_member_store_lock_first_serializes_real_admin_delete(self):
         barrier, release_barrier, barrier_state = self._start_owner_row_barrier()
         member_thread = admin_thread = None
+        timestamps = {}
         try:
             member_thread, member_state, member_errors = self._start_worker(self._add_member)
             member_wait = self._wait_for_blocker(member_state["pid"], barrier_state["pid"], "stores_storemembership")
 
             admin_thread, admin_state, admin_errors = self._start_worker(self._admin_delete)
             admin_wait = self._wait_for_blocker(admin_state["pid"], member_state["pid"], "stores_store")
-            timestamps = {
+            timestamps.update({
                 "membership_waiting_on_owner_row": time.monotonic(),
                 "admin_waiting_on_membership_store_lock": time.monotonic(),
-            }
+            })
         finally:
-            self._join_all(
+            timestamps.update(self._join_all(
                 [thread for thread in (member_thread, admin_thread, barrier) if thread],
                 release_barrier,
-            )
+            ))
 
         self.assertFalse(member_errors, member_errors)
         self.assertFalse(admin_errors, admin_errors)
