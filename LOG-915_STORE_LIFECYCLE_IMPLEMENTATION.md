@@ -35,12 +35,12 @@ delete_stores() locks every selected Store in ascending PK order, checks for any
 
 Checkout locks all included Stores in ascending PK order before writing address/order/order items. Each compliant VendorOrder writer increments vendor_order_write_revision while holding the Store lock. This row-version bump makes a stale REPEATABLE READ transaction fail with serialization failure when it attempts to lock a Store changed by a concurrent order writer, rather than silently proceeding with an old snapshot. Effective production isolation, DB aliases, transaction wrappers, pools/proxies and every external VendorOrder writer still require deployment qualification and source inventory.
 
-StoreAdmin single and bulk deletion use the shared service. Bulk deletion is all-or-nothing. The public store list/detail and cart validation require lifecycle ACTIVE.
+StoreAdmin exposes a permission-gated lifecycle transition form and event history is read-only. Single and bulk deletion use the shared service. Bulk deletion is all-or-nothing. The public store list/detail and cart validation require lifecycle ACTIVE.
 
 ## Validation
 
 The new PostgreSQL workflow runs:
-- stores.tests_lifecycle including transition, permission, immutability, trigger, retention, all-or-nothing delete and a two-connection order/delete race;
+- stores.tests_lifecycle including transition, permission, database status constraints, ORM immutability, trigger, SET_NULL retention, a separate non-owner runtime-login privilege test, all-or-nothing delete and a two-connection order/delete race;
 - existing stores.tests and orders.tests.
 
 Workflow is configured on pull requests affecting the relevant source paths. It uses a disposable PostGIS service only. No production database, production role, deployed trigger or credentials are touched by CI.

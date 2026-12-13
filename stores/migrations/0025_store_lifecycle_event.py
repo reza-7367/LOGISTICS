@@ -78,6 +78,13 @@ class Migration(migrations.Migration):
                 ],
             },
         ),
+        migrations.AddConstraint(
+            model_name="store",
+            constraint=models.CheckConstraint(
+                condition=models.Q(lifecycle_status__in=["ACTIVE", "SUSPENDED", "RETIRED"]),
+                name="store_lifecycle_status_valid",
+            ),
+        ),
         migrations.CreateModel(
             name="StoreLifecycleEvent",
             fields=[
@@ -109,6 +116,27 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="storelifecycleevent",
             index=models.Index(fields=["store_pk_snapshot", "id"], name="store_lifecycle_hist_idx"),
+        ),
+        migrations.AddConstraint(
+            model_name="storelifecycleevent",
+            constraint=models.CheckConstraint(
+                condition=models.Q(previous_status__in=["ACTIVE", "SUSPENDED", "RETIRED"]),
+                name="store_lifecycle_event_previous_valid",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="storelifecycleevent",
+            constraint=models.CheckConstraint(
+                condition=models.Q(new_status__in=["ACTIVE", "SUSPENDED", "RETIRED"]),
+                name="store_lifecycle_event_new_valid",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="storelifecycleevent",
+            constraint=models.CheckConstraint(
+                condition=~models.Q(reason=""),
+                name="store_lifecycle_event_reason_nonempty",
+            ),
         ),
         migrations.RunSQL(GUARD_SQL, REVERSE_GUARD_SQL),
     ]

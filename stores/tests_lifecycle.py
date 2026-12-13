@@ -26,6 +26,13 @@ class StoreLifecycleTests(TestCase):
             Permission.objects.get(content_type__app_label="stores", codename="reactivate_retired_store"),
         )
 
+    def test_database_rejects_unknown_lifecycle_status(self):
+        with self.assertRaises(Exception):
+            with transaction.atomic():
+                Store.objects.filter(pk=self.store.pk).update(lifecycle_status="INVALID")
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.lifecycle_status, Store.LifecycleStatus.ACTIVE)
+
     def test_legacy_approval_flag_is_independent_from_lifecycle(self):
         legacy = Store.objects.create(
             vendor=self.vendor, name="Legacy pending", slug="legacy-pending",

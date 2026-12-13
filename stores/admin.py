@@ -247,7 +247,10 @@ class StoreAdmin(admin.ModelAdmin):
 
         if object_id:
             extra_context["title"] = "فرم ویرایش فروشگاه"
-            if request.user.has_perm("stores.manage_store_lifecycle"):
+            if (
+                self.has_change_permission(request, self.get_object(request, object_id))
+                and request.user.has_perm("stores.manage_store_lifecycle")
+            ):
                 extra_context["lifecycle_url"] = reverse("admin:stores_store_lifecycle", args=[object_id])
 
         return super().changeform_view(

@@ -212,6 +212,12 @@ class Store(models.Model):
         ("manage_store_lifecycle", "Can manage Store lifecycle transitions"),
         ("reactivate_retired_store", "Can exceptionally reactivate retired Stores"),
     ]
+    constraints = [
+        models.CheckConstraint(
+            condition=models.Q(lifecycle_status__in=["ACTIVE", "SUSPENDED", "RETIRED"]),
+            name="store_lifecycle_status_valid",
+        ),
+    ]
     indexes = [GistIndex(fields=["location"], name="stores_store_location_gist")]
 
   def clean(self):
@@ -552,6 +558,20 @@ class StoreLifecycleEvent(models.Model):
         base_manager_name = "collector_objects"
         indexes = [
             models.Index(fields=["store_pk_snapshot", "id"], name="store_lifecycle_hist_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(previous_status__in=["ACTIVE", "SUSPENDED", "RETIRED"]),
+                name="store_lifecycle_event_previous_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(new_status__in=["ACTIVE", "SUSPENDED", "RETIRED"]),
+                name="store_lifecycle_event_new_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(reason=""),
+                name="store_lifecycle_event_reason_nonempty",
+            ),
         ]
 
     def save(self, *args, **kwargs):
