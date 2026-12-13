@@ -379,3 +379,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-911 — Accepted actor retention and append-only policy
 
 - LOG-911-D1 in [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) accepts nullable actor FK with SET_NULL, event-time actor PK/display-label snapshots, service-only event insertion, ordinary-path append-only controls and the narrowly scoped FK nulling required by SET_NULL. Full technical design and required qualifications: [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md). Design only; no implementation/runtime authorization.
+
+
+### LOG-912 — StoreLifecycleEvent final model and enforcement
+
+- [LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md](LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md) — consolidated proposed model fields, Store/actor identity snapshots, repository-specific privacy-safe actor label, transition matrix, append-only ORM/PostgreSQL boundaries, Django Collector SET_NULL nuance, StoreAdmin single/bulk deletion contract, lock/isolation gates and acceptance tests. Design only; no implementation/runtime authorization.
