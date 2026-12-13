@@ -285,8 +285,14 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
     def _admin_delete_through_registered_view(self):
         client = Client()
         client.cookies[settings.SESSION_COOKIE_NAME] = self.admin_session_key
+        confirmation = client.get(self.delete_url)
+        if confirmation.status_code != 200:
+            raise AssertionError(
+                f"registered UserAdmin delete confirmation GET returned {confirmation.status_code}"
+            )
         response = client.post(self.delete_url, data={"post": "yes"})
         return {
+            "confirmation_status_code": confirmation.status_code,
             "status_code": response.status_code,
             "redirect_to": response.get("Location"),
         }
@@ -508,6 +514,8 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             "UserAdmin Collector must report the transferred-to Vendor as protected by Store",
         )
 
+        confirmation = self.admin_client.get(self.delete_url)
+        self.assertEqual(confirmation.status_code, 200)
         response = self.admin_client.post(self.delete_url, data={"post": "yes"})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(User.objects.filter(pk=self.target.pk).exists())
@@ -544,6 +552,7 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
                 "perms_needed": preview["perms_needed"],
                 "protected": preview["protected"],
             },
+            "admin_confirmation_status_code": confirmation.status_code,
             "admin_post_status_code": response.status_code,
             "invariants": {
                 "collector_reports_store_protection": bool(preview["protected"]),
