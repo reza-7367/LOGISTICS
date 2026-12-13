@@ -1,0 +1,73 @@
+# LOG-918 — First runtime attempt analysis (run 49099715834)
+
+Date: 2026-12-13
+
+## 1. Run identity and scope
+
+- Workflow: `.github/workflows/log-918-checkout-store-lock-graph.yml`
+- Run: [49099715834](https://github.com/reza-7367/LOGISTICS/actions/runs/49099715834)
+- Event: `workflow_dispatch`
+- Branch / tested commit: `main` / `baa3e53995e03e197cb0c80778d6a2843a7a63a8`
+- Scope: `log-918-four-real-path-races`
+- PostgreSQL: 18.6 with PostGIS 3.6
+- Conclusion: FAILURE
+
+This was the single explicitly approved dispatch. That approval is consumed; it does not authorize another run or a rerun.
+
+## 2. What succeeded
+
+- Disposable PostgreSQL/PostGIS service became healthy.
+- Allowlisted invocation guard passed.
+- Exact commit checkout passed.
+- Python and native GIS dependencies installed.
+- PostGIS initialization passed.
+- Repository migrations completed successfully.
+- The two existing `StoreOrderDeleteRaceTests` cases passed:
+  - `test_order_writer_serializes_before_delete_history_check`
+  - `test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump`
+- Artifact upload succeeded.
+
+## 3. What failed
+
+The four new `CheckoutStoreLockGraphConcurrencyTests` cases failed before their intended lock-wait observations:
+
+- Checkout holder did not signal acquisition of the Store lock in the Checkout → StoreAdmin case.
+- StoreAdmin holder did not signal acquisition in the StoreAdmin → Checkout case.
+- Checkout holder did not signal acquisition in the Checkout → authorization case.
+- Authorization holder did not signal acquisition in the authorization → Checkout case.
+
+Each failure was an event timeout (10 seconds). The focused test command ended with 4 failures and 2 passes. No expected blocker was observed. All four structured records are `INCONCLUSIVE`, with no backend PID, isolation, blocker, wait-event, outcome or final-invariant evidence. Therefore this run proves neither a successful lock wait nor a deadlock.
+
+PostgreSQL's service log also recorded SQLSTATE `40001` (`could not serialize access due to concurrent update`) for a Store `SELECT ... FOR UPDATE`. The original worker exception was not surfaced by the test method because the main thread failed immediately on the event timeout.
+
+Artifact:
+- Artifact ID: `16669274791`
+- Name: `log-918-lock-graph-49099715834`
+- ZIP digest: `sha256:0c38082d8bc2880b3953d04ebde9cb54d5c548c28b378521a1fb3a60b89c1306`
+- Contents: `test.log`, `lock_graph.json`, four per-race JSON records, `test_exit_code.txt`, `SHA256SUMS`.
+
+## 4. Source-level diagnosis
+
+The new concurrency class inherited `CheckoutDeliveryBase`, which inherits `BaseCase(TestCase)`. Django `TestCase` wraps each test in an outer transaction. The LOG-918 scenarios, however, intentionally use separate worker threads and separate database connections. This is the wrong transaction-test base for a multi-connection race: setup rows and transaction snapshots are not governed by the same committed boundary as a `TransactionTestCase` concurrency test.
+
+The two existing Store lifecycle concurrency regressions that passed are implemented as `TransactionTestCase`, which is consistent with the required model.
+
+This is the leading source-level diagnosis, not a runtime-confirmed root cause. The first run did not capture worker exceptions or enough connection metadata to establish the exact failing statement in each case.
+
+## 5. Corrective change proposed
+
+PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62), branch `cloud/log-918-transaction-testcase-fix`:
+
+- Changes the LOG-918 test class to inherit directly from `TransactionTestCase`.
+- Recreates the Checkout fixture setup so rows are committed and visible to independent worker connections.
+- Improves event-timeout diagnostics to surface worker exceptions and whether the worker remains alive.
+
+The PR has received static diff review only. No tests, Django commands, SQL, database connections, migrations or Actions runs were executed while preparing it. It remains open and unmerged.
+
+## 6. Next gate and limits
+
+- Do not rerun or rerun-failed-jobs for run 49099715834.
+- Do not dispatch another workflow until the owner explicitly approves a new, exact run after reviewing/merging PR #62.
+- The intended future scope remains only the six allowlisted labels in the manual-only workflow and a disposable PostgreSQL 18/PostGIS database.
+- No production database, production role, deployment or configuration was touched.
+- Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.

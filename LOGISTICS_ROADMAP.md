@@ -2480,3 +2480,14 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - No tests, Django commands, migrations, SQL, database connections or Actions workflows were run/dispatched while implementing or merging.
 - Next gate: obtain separate explicit owner approval for `workflow_dispatch` with `test_scope=log-918-four-real-path-races`; run only the exact six labels. The four real-path cases qualify READ COMMITTED only; the REPEATABLE READ case remains helper-level. StoreAdmin HTTP confirmation UI and production configuration are not qualified.
 - Full implementation record: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md). Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved slices.
+
+
+## LOG-918 — First runtime attempt failed; test-harness correction open (2026-12-13)
+
+- The one owner-approved dispatch, [run 49099715834](https://github.com/reza-7367/LOGISTICS/actions/runs/49099715834), used the exact six-label allowlisted scope on disposable PostgreSQL 18.6/PostGIS.
+- Environment setup, PostGIS and migrations passed; the two existing Store lifecycle regression tests passed.
+- All four new real-path cases timed out before signaling expected Store-lock acquisition. Their records are INCONCLUSIVE: no backend PIDs, isolation, blocker, wait-event or final-invariant evidence. PostgreSQL logged SQLSTATE 40001 for a Store SELECT FOR UPDATE. This is not evidence of a proven lock wait or deadlock.
+- Source diagnosis: the new concurrent class inherited CheckoutDeliveryBase → BaseCase(TestCase), although the scenarios use separate worker-thread DB connections. TestCase's outer transaction is inappropriate; TransactionTestCase with committed fixtures is the corrective direction.
+- Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) switches to TransactionTestCase, recreates committed fixtures and improves worker error reporting. Static review only; PR remains open/unmerged.
+- The one-time dispatch approval is consumed. Do not rerun or dispatch again until PR #62 is reviewed/merged and the owner gives a new explicit approval for the exact six-label workflow.
+- Detailed evidence: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md). Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.

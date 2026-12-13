@@ -52,7 +52,7 @@ No automatic trigger, broad module fallback, or Full Suite path is present. The 
 
 ## 4. Required next owner approval
 
-Before dispatch, present and approve this exact workflow and six-label scope:
+Before the first dispatch, the owner approved the exact six-label scope once. That approval was consumed by run [49099715834](https://github.com/reza-7367/LOGISTICS/actions/runs/49099715834), which completed with failure. It does not authorize another dispatch or rerun. After reviewing and merging corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62), obtain a new explicit owner approval before any further workflow run. The exact intended scope remains:
 
 - Workflow: `.github/workflows/log-918-checkout-store-lock-graph.yml`
 - Dispatch input: `test_scope=log-918-four-real-path-races`
@@ -69,3 +69,16 @@ This implementation slice does not change the broader authorization gates:
 - Physical Design Freeze: NO.
 - Global Implementation Authorization: NO-GO outside separately approved slices.
 - Production deployment/configuration and live DB role provisioning: not performed or qualified.
+
+
+## 6. First runtime attempt — failed / inconclusive (2026-12-13)
+
+The single owner-approved dispatch was run [49099715834](https://github.com/reza-7367/LOGISTICS/actions/runs/49099715834) against commit `baa3e53995e03e197cb0c80778d6a2843a7a63a8`, using the exact allowlisted scope and disposable PostgreSQL 18.6/PostGIS.
+
+Environment setup, PostGIS initialization and all migrations passed. The two existing Store lifecycle regression tests passed. All four new real-path cases failed before signaling acquisition of their expected Store lock (10-second event timeouts). Their four structured records are `INCONCLUSIVE`: no backend PID, isolation, expected blocker, observed blocker, wait event, outcomes or final invariants were captured. PostgreSQL also logged SQLSTATE `40001` for a Store `SELECT ... FOR UPDATE`. This run proves neither a successful lock wait nor a deadlock.
+
+Source review identified a test-harness mismatch: the new class inherited `CheckoutDeliveryBase` → `BaseCase(TestCase)`, despite using independent worker-thread database connections. Django `TestCase`'s outer transaction is inappropriate for this concurrency setup. The leading diagnosis is that these tests need committed fixtures under `TransactionTestCase`; the first run did not capture worker exceptions sufficiently to confirm every failing statement.
+
+Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) changes the class to `TransactionTestCase`, recreates committed Checkout fixtures, and improves worker-timeout diagnostics. It has static review only and remains open/unmerged. No tests or workflow were run while preparing the correction.
+
+Detailed evidence and limits: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md).

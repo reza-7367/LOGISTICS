@@ -5760,11 +5760,46 @@ class OutboxClaimConcurrencyTests(TransactionTestCase):
         self.assertEqual(outbox.attempt_count, 1)
 
 
-class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
-    """Real Checkout/Admin/fulfillment paths with observed PostgreSQL blockers."""
+class CheckoutStoreLockGraphConcurrencyTests(TransactionTestCase):
+    """Real Checkout/Admin/fulfillment paths with observed PostgreSQL blockers.
+
+    TransactionTestCase is required: worker threads use independent database
+    connections, so fixtures must be committed and visible outside the test
+    thread. TestCase's wrapping transaction makes these races invalid.
+    """
 
     def setUp(self):
-        super().setUp()
+        # Reuse CheckoutDeliveryBase's fixture shape without its TestCase
+        # transaction wrapper; every row below is committed for worker threads.
+        self.buyer = User.objects.create_user('09120000001', password='pass12345!')
+        self.other = User.objects.create_user('09120000002', password='pass12345!')
+        self.owner = User.objects.create_user('09120000003', password='pass12345!')
+        self.vendor = Vendor.objects.create(user=self.owner, name=self.owner.mobile)
+        self.store = Store.objects.create(
+            vendor=self.vendor, name='تست', slug='test-store', neighborhood='م',
+            address='آدرس', phone_number='021', is_active=True,
+        )
+        StoreMembership.objects.create(
+            store=self.store, user=self.owner, role=StoreMembership.Role.OWNER,
+        )
+        self.product = Product.objects.create(
+            store=self.store, name='شیر', price=1000, stock=5, is_active=True
+        )
+        Store.objects.filter(pk=self.store.pk).update(
+            latitude=Decimal('35.700000'), longitude=Decimal('51.340000'),
+            delivery_mode='paid', delivery_base_fee=Decimal(10000), delivery_fee_per_km=Decimal(2000),
+            delivery_radius_km=Decimal('5.0'),
+        )
+        from accounts.models import UserAddress
+        self.home = UserAddress.objects.create(
+            user=self.buyer, title='منزل', full_name='سارا احمدی', phone_number='09120001111',
+            province='تهران', city='تهران', address='خیابان آزادی پلاک ۵',
+            latitude='35.728800', longitude='51.340000', is_default=True,
+        )
+        self.expected_fee = round_up(Decimal(10000) + Decimal(2000) * Decimal(str(round(DIST, 2))))
+        self.client.force_login(self.buyer)
+        self.client.post(reverse('cart:cart_add', args=[self.product.id]), {'quantity': 1})
+
         import os
         self._lock_graph_records_dir = os.environ.get("LOG_918_RECORDS_DIR")
         self._lock_graph_record = {
@@ -5794,6 +5829,19 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
             with open(path, "w", encoding="utf-8") as stream:
                 json.dump(self._lock_graph_record, stream, ensure_ascii=False, sort_keys=True, indent=2)
         super().tearDown()
+
+    def _wait_for_worker_event(self, event, worker, errors, message):
+        if event.wait(10):
+            return
+        worker.join(1)
+        details = [
+            {"type": exc.__class__.__name__, "message": str(exc)}
+            for exc in errors
+        ]
+        self.fail(
+            f"{message}; worker_alive={worker.is_alive()}; "
+            f"worker_errors={details!r}"
+        )
 
     def _wait_for_blocker(self, waiting_pid, holder_pid):
         import time
@@ -5930,9 +5978,9 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         waiter = threading.Thread(target=admin_waiter, name="log918-admin-waiter", daemon=True)
         try:
             holder.start()
-            self.assertTrue(acquired.wait(10), "real Checkout did not acquire Store lock")
+            self._wait_for_worker_event(acquired, holder, errors, "real Checkout did not acquire Store lock")
             waiter.start()
-            self.assertTrue(waiter_started.wait(10), "StoreAdmin waiter did not start")
+            self._wait_for_worker_event(waiter_started, waiter, errors, "StoreAdmin waiter did not start")
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
@@ -6010,9 +6058,9 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         waiter = threading.Thread(target=checkout_waiter, name="log918-checkout-waiter", daemon=True)
         try:
             holder.start()
-            self.assertTrue(acquired.wait(10), "StoreAdmin scheduler did not acquire Store lock")
+            self._wait_for_worker_event(acquired, holder, errors, "StoreAdmin scheduler did not acquire Store lock")
             waiter.start()
-            self.assertTrue(waiter_started.wait(10), "real Checkout did not enter Store lock helper")
+            self._wait_for_worker_event(waiter_started, waiter, errors, "real Checkout did not enter Store lock helper")
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
@@ -6093,9 +6141,9 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         waiter = threading.Thread(target=authorization_waiter, name="log918-authorization-waiter", daemon=True)
         try:
             holder.start()
-            self.assertTrue(acquired.wait(10), "real Checkout did not acquire Store lock")
+            self._wait_for_worker_event(acquired, holder, errors, "real Checkout did not acquire Store lock")
             waiter.start()
-            self.assertTrue(waiter_started.wait(10), "authorization service did not start")
+            self._wait_for_worker_event(waiter_started, waiter, errors, "authorization service did not start")
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
@@ -6186,9 +6234,9 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         waiter = threading.Thread(target=checkout_waiter, name="log918-checkout-waiter", daemon=True)
         try:
             holder.start()
-            self.assertTrue(acquired.wait(10), "real authorization service did not lock Store")
+            self._wait_for_worker_event(acquired, holder, errors, "real authorization service did not lock Store")
             waiter.start()
-            self.assertTrue(waiter_started.wait(10), "real Checkout did not enter Store lock helper")
+            self._wait_for_worker_event(waiter_started, waiter, errors, "real Checkout did not enter Store lock helper")
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:

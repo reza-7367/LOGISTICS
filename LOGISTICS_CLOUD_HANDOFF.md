@@ -599,3 +599,12 @@ Implementation is merged in [PR #61](https://github.com/reza-7367/LOGISTICS/pull
 Four new tests now exercise the real Checkout view, StoreAdmin.delete_model/delete_stores boundary, and real Order-first fulfillment authorization service in both lock-acquisition orders. The dedicated workflow `.github/workflows/log-918-checkout-store-lock-graph.yml` is manual-only, accepts only `log-918-four-real-path-races`, uses disposable PostgreSQL 18/PostGIS, and runs exactly six labels (four new plus two direct regressions). It captures the test log, per-race blocker evidence, consolidated JSON and SHA-256 manifest.
 
 No tests, Django commands, SQL, database connections, migrations or workflow runs were executed during implementation. Do not dispatch yet. Obtain separate explicit owner approval for the exact six-label workflow input. The four real-path cases target READ COMMITTED only; the existing REPEATABLE READ case is helper-level. StoreAdmin's HTTP confirmation UI, production DB roles/isolation and deployment remain outside this qualification. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO outside approved slices.
+
+
+## LOG-918 handoff — failed first run; test harness correction awaiting review
+
+The one explicitly approved dispatch completed as [run 49099715834](https://github.com/reza-7367/LOGISTICS/actions/runs/49099715834). PostgreSQL/PostGIS setup and migrations passed; the two existing Store lifecycle regression cases passed. All four new real-path cases timed out before their expected Store-lock acquisition events. Their records are INCONCLUSIVE and show no proven blocker/wait graph. PostgreSQL logged SQLSTATE 40001 for a Store SELECT FOR UPDATE.
+
+Static source review found that `CheckoutStoreLockGraphConcurrencyTests` inherited `CheckoutDeliveryBase` → `BaseCase(TestCase)` while using separate worker-thread DB connections. The correction is to use `TransactionTestCase` with committed fixtures. PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) implements that and improves worker-error diagnostics; it remains open/unmerged and has not been runtime-tested.
+
+Do not rerun the failed workflow or dispatch another run yet. The prior one-time approval is consumed. After PR #62 review/merge, request a new explicit owner approval for the exact six-label manual workflow. Detailed record: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md). No production DB/config/deployment access was performed.
