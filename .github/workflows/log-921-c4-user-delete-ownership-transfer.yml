@@ -187,6 +187,9 @@ jobs:
               errors.append("race fixture Collector preview unexpectedly requires permissions")
           if not all(race.get("invariants", {}).values()):
               errors.append("one or more race-case invariants are false")
+          admin_outcome = race.get("worker_outcomes", {}).get("useradmin_delete") or {}
+          if admin_outcome.get("confirmation_status_code") != 200:
+              errors.append("race case did not render the registered UserAdmin confirmation GET")
           wait_locks = race.get("pg_locks_wait_snapshot", [])
           waiting_transaction_pids = {
               item.get("pid") for item in wait_locks
@@ -205,6 +208,8 @@ jobs:
               errors.append("negative control did not record the expected PROTECT dependency")
           if control.get("admin_post_status_code") != 200:
               errors.append("negative-control UserAdmin POST did not remain on the protected confirmation page")
+          if control.get("admin_confirmation_status_code") != 200:
+              errors.append("negative control did not render the registered UserAdmin confirmation GET")
           if not all(control.get("invariants", {}).values()):
               errors.append("one or more negative-control invariants are false")
 
