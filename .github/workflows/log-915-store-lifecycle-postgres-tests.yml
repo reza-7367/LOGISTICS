@@ -80,6 +80,14 @@ jobs:
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
+      - name: Apply migrations and validate runtime-role grant template on disposable CI database
+        run: |
+          set -euo pipefail
+          python manage.py migrate --noinput
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" \
+            -c "CREATE ROLE pinmarket_runtime LOGIN PASSWORD 'ci-runtime-only';"
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" \
+            -f stores/sql/store_lifecycle_event_runtime_grants.sql
       - name: Run Store lifecycle and deletion tests
         run: python manage.py test stores.tests_lifecycle --verbosity 2
       - name: Run existing Store and Orders regression tests

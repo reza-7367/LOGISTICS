@@ -27,7 +27,7 @@ stores/sql/store_lifecycle_event_runtime_grants.sql is a deployment template for
 - no inherited/table-level grants give UPDATE, DELETE, TRUNCATE, TRIGGER or DDL rights;
 - runtime uses an explicit non-owner login; migration runs separately as owner/migration role.
 
-The script does not create a role or credentials and has not been applied to any database. It revokes PUBLIC privileges and grants SELECT/INSERT plus column UPDATE on only store_id and actor_id. Review effective inherited grants and schema privileges in the actual deployment before enabling the runtime role.
+The script does not create a role or credentials and has not been applied to any production database. The dedicated PostgreSQL CI workflow applies it only to its disposable service database and fails closed if effective grants do not match the approved boundary. It revokes PUBLIC privileges and grants SELECT/INSERT plus column UPDATE on only store_id and actor_id. Review effective inherited grants and schema privileges in the actual deployment before enabling the runtime role.
 
 ## Store deletion and order writer serialization
 
@@ -43,7 +43,7 @@ The new PostgreSQL workflow runs:
 - stores.tests_lifecycle including transition, permission, database status constraints, ORM immutability, trigger, SET_NULL retention, a separate non-owner runtime-login privilege test, all-or-nothing delete and a two-connection order/delete race;
 - existing stores.tests and orders.tests.
 
-Workflow is configured on pull requests affecting the relevant source paths. It uses a disposable PostGIS service only. No production database, production role, deployed trigger or credentials are touched by CI.
+Workflow is configured on pull requests affecting the relevant source paths. It runs migrations, validates the exact grant template, and runs all tests against a disposable PostGIS service only. No production database, production role, deployed trigger or credentials are touched by CI.
 
 ## Known limitations / follow-up gates
 
