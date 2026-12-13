@@ -71,3 +71,19 @@ PR #62 was merged to `main` as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9` after 
 - The intended future scope remains only the six allowlisted labels in the manual-only workflow and a disposable PostgreSQL 18/PostGIS database.
 - No production database, production role, deployment or configuration was touched.
 - Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
+
+
+## 7. Second runtime attempt — 49125694733
+
+Run https://github.com/reza-7367/LOGISTICS/actions/runs/49125694733 used main commit 6d0ee5fdd1df8da05d9d62b25a913fbc7fac2a2e, the allowlisted six-test scope, and disposable PostgreSQL 18.6/PostGIS. The workflow completed with failure.
+
+- PASS: Checkout holds the Store lock; StoreAdmin waits and is rejected. Distinct backend PIDs, READ COMMITTED on both connections, and the expected Checkout blocker PID were observed. One Order and one VendorOrder remained; Store was retained.
+- PASS: StoreAdmin holds the Store lock; Checkout waits and fails closed. Distinct PIDs, READ COMMITTED, and the expected StoreAdmin blocker were observed. Admin deletion completed; Checkout returned 200 and created no Order/VendorOrder.
+- PASS: both existing Store lifecycle regression tests, including the helper-level REPEATABLE READ regression.
+- ERROR: both Order-first authorization tests failed before concurrency setup with AttributeError because CheckoutStoreLockGraphConcurrencyTests had no make_order() method. That method had been inherited from BaseCase before the class switched to direct TransactionTestCase inheritance.
+
+Only two of four real-path races are qualified. No conclusion is made for either authorization interleaving, and this run does not establish a deadlock or its absence for those paths.
+
+Artifact ID 16680847693; name log-918-lock-graph-49125694733; ZIP SHA-256 7ee1c12820c63a9618b3bd265a7b3321a347914068dc7281c624367787ef56fd.
+
+Corrective PR https://github.com/reza-7367/LOGISTICS/pull/63 adds a local helper mirroring BaseCase.make_order() while preserving TransactionTestCase. Merged to main as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only; no tests or workflow were run. Do not dispatch another run without a new explicit owner approval for the exact six-test scope.
