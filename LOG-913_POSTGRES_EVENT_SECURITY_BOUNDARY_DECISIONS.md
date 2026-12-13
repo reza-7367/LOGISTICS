@@ -3,8 +3,8 @@
 **Date:** 2026-12-13  
 **Repository:** reza-7367/LOGISTICS  
 **Baseline:** main at branch creation  
-**Scope:** documentation-only security-boundary recommendation refining LOG-911-D1 and LOG-912.  
-**Status:** recommended resolution for owner review; not a new owner-approved policy and not implementation authorization.
+**Scope:** owner-approved security-boundary decision refining LOG-911-D1 and LOG-912.  
+**Status:** owner-approved as LOG-913-D1; design decision only, not implementation authorization.
 
 ## 1. Executive recommendation
 
@@ -116,7 +116,17 @@ Before implementation:
 5. document retention/access/monitoring and incident response for lifecycle audit data;
 6. reconcile the full Store-first lock graph and effective transaction isolation.
 
-## 7. Owner decisions still required
+## 7. Owner decision — LOG-913-D1 (accepted 2026-12-13)
+
+The owner explicitly accepted both recommendations in this document:
+
+- **Insertion boundary accepted:** the lifecycle transition service remains the only supported application insertion path. The non-owner runtime role may have direct INSERT privilege; a SECURITY DEFINER-only insertion function is not required in this phase. The owner accepts the stated residual that a compromised runtime credential can issue direct INSERT and fabricate events.
+- **FK-null boundary accepted:** the runtime role may update only live `store_id` and `actor_id`, and only from non-NULL to NULL. No FK reassignment to another non-NULL value and no change to event facts or snapshots is permitted. The owner accepts that PostgreSQL cannot prove that a same-role FK nulling was caused specifically by Django's deletion Collector.
+- These guarantees and residuals are accepted as the current design threat boundary. They do not claim cryptographic tamper-proofing or protection against a compromised runtime credential, table owner, migration role, database superuser or privileged operator.
+
+Decision identifier: **LOG-913-D1**. See [LOG-913_ACCEPT_POSTGRES_EVENT_SECURITY_BOUNDARIES.md](LOG-913_ACCEPT_POSTGRES_EVENT_SECURITY_BOUNDARIES.md).
+
+## 8. Implementation prerequisites and project gates
 
 The recommendations above are not owner-approved merely because this document is prepared. Owner review is required for:
 
@@ -124,11 +134,11 @@ The recommendations above are not owner-approved merely because this document is
 - accepting that runtime role can null only the two live FKs but PostgreSQL cannot prove Collector causality under the shared role;
 - confirming that the resulting guarantees are sufficient for the intended operational threat model.
 
-## 8. Execution boundary and project gates
+## 9. Execution boundary and project gates
 
 Documentation only. No application code, models, migrations, tests, SQL, Django commands, database connections, PostgreSQL catalog queries, workflow dispatch or runtime experiments were performed.
 
-LOG-904-D1 through LOG-911-D1 remain binding. LOG-913 is a recommended security-boundary resolution, not an accepted owner decision and not implementation authorization.
+LOG-904-D1 through LOG-913-D1 remain binding. LOG-913-D1 accepts the two security boundaries above but does not authorize implementation, migrations, tests, SQL, Django commands, database connections, workflow dispatch or runtime validation.
 
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
