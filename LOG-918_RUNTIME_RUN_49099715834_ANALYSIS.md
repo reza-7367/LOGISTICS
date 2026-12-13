@@ -62,7 +62,7 @@ PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62), branch `cloud/log-918-
 - Recreates the Checkout fixture setup so rows are committed and visible to independent worker connections.
 - Improves event-timeout diagnostics to surface worker exceptions and whether the worker remains alive.
 
-The PR has received static diff review only. No tests, Django commands, SQL, database connections, migrations or Actions runs were executed while preparing it. It remains open and unmerged.
+PR #62 was merged to `main` as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9` after static diff review. No tests, Django commands, SQL, database connections, migrations or Actions runs were executed while preparing the correction. The merged change remains runtime-unvalidated.
 
 ## 6. Next gate and limits
 
