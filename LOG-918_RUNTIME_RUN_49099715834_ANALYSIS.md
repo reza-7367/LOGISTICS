@@ -87,3 +87,20 @@ Only two of four real-path races are qualified. No conclusion is made for either
 Artifact ID 16680847693; name log-918-lock-graph-49125694733; ZIP SHA-256 7ee1c12820c63a9618b3bd265a7b3321a347914068dc7281c624367787ef56fd.
 
 Corrective PR https://github.com/reza-7367/LOGISTICS/pull/63 adds a local helper mirroring BaseCase.make_order() while preserving TransactionTestCase. Merged to main as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only; no tests or workflow were run. Do not dispatch another run without a new explicit owner approval for the exact six-test scope.
+
+
+## Third runtime attempt — successful revalidation (2026-12-13)
+
+Run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) tested main commit `531f60a6975c94f998af719732231470085db459` using the exact allowlisted six-test scope and disposable PostgreSQL 18.6/PostGIS. Workflow and job conclusion were `success`.
+
+`test.log` reports six tests found and all six `ok`, with `Ran 6 tests ... OK` and test exit code 0. All four per-race JSON records are `PASS`; consolidated `lock_graph.json` has `evidence_complete=true`, four records, and no validation errors. In every real-path case, distinct backend PIDs were captured, both connections were READ COMMITTED, `pg_blocking_pids()` returned the expected blocker PID, and the wait event was `Lock/transactionid`. No deadlock occurred.
+
+The two previously unqualified Order-first authorization interleavings now both pass:
+- Checkout holds Store lock → Order-first authorization waits behind Checkout; Checkout returns 302; authorization ends ACTIVE; invariants hold.
+- Order-first authorization holds Store lock → Checkout waits behind authorization; authorization ends ACTIVE; Checkout returns 302; invariants hold.
+
+The two StoreAdmin/Checkout interleavings also pass, as do both lifecycle regressions. The helper-level REPEATABLE READ regression passes, but the four real-path races remain qualified only at READ COMMITTED. StoreAdmin coverage invokes the actual `delete_model`/service boundary, not the full Admin HTTP confirmation UI.
+
+Artifact ID `16681910768`, ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. Artifact contents include the complete test log, four race records, consolidated evidence, exit code and SHA-256 manifest. A PostgreSQL `40001` message appeared in the service log during the expected helper-level REPEATABLE READ regression; that regression passed. It is not a deadlock and does not negate the successful test result.
+
+Bounded LOG-918 runtime qualification is now complete for these six labels. Remaining exclusions: real-path REPEATABLE READ, full StoreAdmin HTTP confirmation flow, production DB roles/configuration, exhaustive global lock graph, and production deployment. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
