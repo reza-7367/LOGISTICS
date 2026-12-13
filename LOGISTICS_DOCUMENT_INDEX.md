@@ -444,3 +444,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md) — original four-race design, exact six-label scope, evidence contract and isolation limits.
 - [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md) — implementation PR/merge, test and workflow paths, artifact contract, explicit no-run status and next owner approval gate.
 - Implementation files: `orders/tests.py` (`CheckoutStoreLockGraphConcurrencyTests`) and `.github/workflows/log-918-checkout-store-lock-graph.yml` (manual-only, allowlisted scope).
+
+
+## LOG-918 — First runtime attempt and corrective test-harness change
+
+- [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md) — records the one approved run, successful environment/migration setup, four inconclusive real-path failures, artifact identity, source-level TestCase/worker-connection diagnosis, and the next approval gate.
+- Corrective code review: [PR #62](https://github.com/reza-7367/LOGISTICS/pull/62) — switches the concurrency class to TransactionTestCase and improves worker-error diagnostics; open/unmerged, static review only.
