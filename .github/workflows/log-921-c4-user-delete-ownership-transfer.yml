@@ -1,0 +1,279 @@
+name: LOG-921 UserAdmin delete vs ownership transfer lock graph
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_scope:
+        description: Exact allowlisted qualification scope
+        required: true
+        type: choice
+        options:
+          - log-921-c4-user-delete-ownership-transfer
+
+permissions:
+  contents: read
+
+concurrency:
+  group: log-921-c4-user-delete-ownership-transfer-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  useradmin-ownership-transfer-lock-graph:
+    if: \${{ github.event_name == 'workflow_dispatch' && inputs.test_scope == 'log-921-c4-user-delete-ownership-transfer' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: logistics_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d logistics_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          -- -c log_error_verbosity=verbose
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DB_NAME: logistics_ci
+      DB_USER: postgres
+      DB_PASSWORD: ci-only-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PAYMENT_SIMULATION: "1"
+      LOG_921_RECORDS_DIR: artifacts/useradmin_ownership_records
+      LOG_921_TEST_SCOPE: \${{ inputs.test_scope }}
+    steps:
+      - name: Reject any non-allowlisted invocation before database work
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "\${GITHUB_EVENT_NAME}" = "workflow_dispatch"
+          test "\${{ inputs.test_scope }}" = "log-921-c4-user-delete-ownership-transfer"
+      - name: Checkout the exact dispatched commit
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install native GIS dependencies
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Enable PostGIS
+        run: |
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+      - name: Apply repository migrations to disposable PostgreSQL
+        run: python manage.py migrate --noinput
+      - name: Run only the two approved LOG-921 cases
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts
+          set +e
+          python manage.py test \
+            accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_useradmin_vendor_delete_vs_real_ownership_transfer \
+            accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_transfer_first_makes_target_vendor_protected \
+            --verbosity 2 2>&1 | tee artifacts/test.log
+          test_status=\${PIPESTATUS[0]}
+          echo "\${test_status}" > artifacts/test_exit_code.txt
+          exit "\${test_status}"
+      - name: Capture disposable PostgreSQL server log
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          container_id="$(docker ps -aq --filter 'ancestor=postgis/postgis:18-3.6' | head -n 1)"
+          if [ -z "$container_id" ]; then
+            echo "PostgreSQL service container not found" > artifacts/postgres-server.log
+            exit 0
+          fi
+          docker logs "$container_id" > artifacts/postgres-server.log 2>&1 || true
+      - name: Validate Collector order, reciprocal waits, deadlock log and final invariants
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python - <<'PY'
+          import glob
+          import json
+          import os
+          import re
+          import subprocess
+
+          expected_labels = {
+              "accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_useradmin_vendor_delete_vs_real_ownership_transfer",
+              "accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_transfer_first_makes_target_vendor_protected",
+          }
+          records = []
+          errors = []
+          for path in sorted(glob.glob("artifacts/useradmin_ownership_records/*.json")):
+              with open(path, encoding="utf-8") as stream:
+                  records.append(json.load(stream))
+          if len(records) != 2:
+              errors.append(f"expected exactly two evidence records, found {len(records)}")
+
+          by_label = {record.get("test_label"): record for record in records}
+          if set(by_label) != expected_labels:
+              errors.append(f"test labels mismatch: {sorted(by_label)}")
+
+          race_label = "accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_useradmin_vendor_delete_vs_real_ownership_transfer"
+          control_label = "accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_transfer_first_makes_target_vendor_protected"
+          race = by_label.get(race_label, {})
+          control = by_label.get(control_label, {})
+
+          if race.get("schema") != "log-921.useradmin-ownership-transfer/v1":
+              errors.append("race record schema mismatch")
+          if race.get("status") != "DEADLOCK_PROVEN" or race.get("deadlock_sqlstate") != "40P01":
+              errors.append("race case did not record a PostgreSQL 40P01 deadlock")
+          race_pids = race.get("backend_pids", {})
+          if len(race_pids) != 3 or len(set(race_pids.values())) != 3:
+              errors.append("race case must contain three distinct backend PIDs")
+          if set(race.get("isolation", {}).values()) != {"read committed"}:
+              errors.append("all race connections must use READ COMMITTED")
+          edges = race.get("reciprocal_wait_edges", [])
+          if len(edges) != 2:
+              errors.append("race case must record both reciprocal wait edges")
+          elif {
+              (edge.get("waiter_pid"), edge.get("blocker_pid")) for edge in edges
+          } != {
+              (race_pids.get("ownership_transfer"), race_pids.get("useradmin_delete")),
+              (race_pids.get("useradmin_delete"), race_pids.get("ownership_transfer")),
+          }:
+              errors.append("reciprocal wait edges do not connect the two worker PIDs")
+          if race.get("collector_preview", {}).get("protected"):
+              errors.append("race fixture Collector preview unexpectedly contains protected objects")
+          if race.get("collector_preview", {}).get("perms_needed"):
+              errors.append("race fixture Collector preview unexpectedly requires permissions")
+          if not all(race.get("invariants", {}).values()):
+              errors.append("one or more race-case invariants are false")
+
+          if control.get("schema") != "log-921.useradmin-ownership-transfer/v1":
+              errors.append("negative-control record schema mismatch")
+          if control.get("status") != "PASS":
+              errors.append("negative control did not pass")
+          if not control.get("collector_preview", {}).get("protected"):
+              errors.append("negative control did not record the expected PROTECT dependency")
+          if control.get("admin_post_status_code") != 200:
+              errors.append("negative-control UserAdmin POST did not remain on the protected confirmation page")
+          if not all(control.get("invariants", {}).values()):
+              errors.append("one or more negative-control invariants are false")
+
+          log_path = "artifacts/postgres-server.log"
+          server_log = open(log_path, encoding="utf-8", errors="replace").read() if os.path.exists(log_path) else ""
+          if not server_log or "service container not found" in server_log:
+              errors.append("PostgreSQL server log is missing")
+          if "deadlock detected" not in server_log or "40P01" not in server_log:
+              errors.append("PostgreSQL server log lacks verbose 40P01 deadlock evidence")
+
+          if len(race_pids) == 3:
+              admin_pid = str(race_pids.get("useradmin_delete"))
+              transfer_pid = str(race_pids.get("ownership_transfer"))
+              deadlock_chunks = server_log.split("deadlock detected")
+              detail = next((chunk for chunk in deadlock_chunks[1:] if "40P01" in chunk), "")
+              if not detail:
+                  errors.append("no 40P01 server-log detail block found")
+              else:
+                  reciprocal_log_edges = (
+                      f"Process {admin_pid} waits for ShareLock" in detail
+                      and f"blocked by process {transfer_pid}" in detail
+                      and f"Process {transfer_pid} waits for ShareLock" in detail
+                      and f"blocked by process {admin_pid}" in detail
+                  )
+                  if not reciprocal_log_edges:
+                      errors.append("server deadlock DETAIL does not identify both reciprocal worker PID edges")
+
+                  admin_lines = [
+                      line for line in server_log.splitlines()
+                      if re.search(rf"\[{re.escape(admin_pid)}\]", line)
+                  ]
+                  vendor_delete_positions = [
+                      i for i, line in enumerate(admin_lines)
+                      if "delete from" in line.lower() and "stores_vendor" in line.lower()
+                  ]
+                  user_delete_positions = [
+                      i for i, line in enumerate(admin_lines)
+                      if "delete from" in line.lower() and "accounts_user" in line.lower()
+                  ]
+                  if not vendor_delete_positions or not user_delete_positions:
+                      errors.append("server log does not show both Collector DELETE statements for the Admin PID")
+                  elif min(vendor_delete_positions) >= min(user_delete_positions):
+                      errors.append("server log does not prove Vendor DELETE preceded User DELETE")
+
+                  transfer_lines = [
+                      line for line in server_log.splitlines()
+                      if re.search(rf"\[{re.escape(transfer_pid)}\]", line)
+                  ]
+                  if not any("for no key update" in line.lower() for line in transfer_lines):
+                      errors.append("server log lacks target User FOR NO KEY UPDATE")
+                  if not any("update" in line.lower() and "stores_store" in line.lower() and "vendor_id" in line.lower() for line in transfer_lines):
+                      errors.append("server log lacks the real Store.vendor update")
+
+          exit_code = (
+              open("artifacts/test_exit_code.txt", encoding="utf-8").read().strip()
+              if os.path.exists("artifacts/test_exit_code.txt") else None
+          )
+          if exit_code != "0":
+              errors.append(f"focused test command exit code is {exit_code!r}, not 0")
+          test_log = open("artifacts/test.log", encoding="utf-8", errors="replace").read() if os.path.exists("artifacts/test.log") else ""
+          if not test_log:
+              errors.append("test.log missing")
+          for label in expected_labels:
+              if label.rsplit(".", 1)[-1] not in test_log:
+                  errors.append(f"test.log missing {label}")
+
+          try:
+              version = subprocess.check_output(
+                  ["psql", "-h", os.environ["DB_HOST"], "-U", os.environ["DB_USER"],
+                   "-d", os.environ["DB_NAME"], "-Atc", "SHOW server_version"],
+                  env={**os.environ, "PGPASSWORD": os.environ["DB_PASSWORD"]},
+                  text=True,
+              ).strip()
+          except Exception as exc:
+              version = None
+              errors.append(f"could not capture PostgreSQL server version: {exc}")
+
+          payload = {
+              "schema": "log-921.useradmin-ownership-transfer-summary/v1",
+              "tested_commit": os.environ["GITHUB_SHA"],
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "test_scope": os.environ["LOG_921_TEST_SCOPE"],
+              "postgresql_server_version": version,
+              "expected_case_count": 2,
+              "expected_test_labels": sorted(expected_labels),
+              "observed_records": records,
+              "record_count": len(records),
+              "test_command_exit_code": exit_code,
+              "server_log_present": bool(server_log),
+              "evidence_complete": not errors,
+              "validation_errors": errors,
+          }
+          with open("artifacts/useradmin_ownership_summary.json", "w", encoding="utf-8") as stream:
+              json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
+          print(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2))
+          if errors:
+              raise SystemExit(1)
+          PY
+          find artifacts -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/SHA256SUMS
+      - name: Upload LOG-921 evidence even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-921-c4-user-delete-ownership-transfer-\${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
