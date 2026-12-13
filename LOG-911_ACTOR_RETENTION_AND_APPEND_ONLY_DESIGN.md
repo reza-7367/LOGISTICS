@@ -3,7 +3,7 @@
 **Date:** 2026-12-13  
 **Repository:** `reza-7367/LOGISTICS`  
 **Baseline:** `main` after LOG-910  
-**Status:** design proposal; owner decision required. Documentation only.
+**Status:** owner-approved design decision (LOG-911-D1); documentation only. Implementation remains separately gated.
 
 ## 1. Purpose and boundary
 
@@ -85,15 +85,18 @@ A future implementation proposal must include tests proving:
 
 Tests must include Django 6.1.3 Collector behavior and the actual supported PostgreSQL version/role arrangement. Runtime qualification requires separate explicit authorization.
 
-## 6. Decisions still required from the owner
+## 6. Accepted owner decision — LOG-911-D1 (2026-12-13)
 
-Please accept, reject or revise these recommendations before implementation design is frozen:
+The owner accepted the following design decisions:
 
-- **Actor FK:** nullable FK with `SET_NULL`; account deletion is not blocked by historical events.
-- **Actor snapshot:** retain historical actor PK and event-time username/display label; do not retain email or unrelated profile data.
-- **Append-only scope:** lifecycle service is the only supported insert path; ordinary app/Admin/API paths cannot edit or delete events; ordinary bulk_create is prohibited.
-- **FK nulling exception:** allow only the Store/actor FK-to-NULL transition required by SET_NULL, without changing immutable event facts/snapshots.
-- **Database defense:** separate runtime and migration/table-owner roles where feasible; qualify any trigger/permission design rather than claiming absolute immutability.
+- **Actor FK and account deletion:** `StoreLifecycleEvent.actor` is nullable and uses `on_delete=SET_NULL`. Deleting a user account must not be blocked by lifecycle history, and must not delete the event.
+- **Actor identity snapshot:** retain the historical actor primary-key value and the username/stable display label as they were at event time. Do not retain email, phone, address, authentication identifiers, or unrelated profile data. The display label is retained personal data; implementation must document purpose, access control, retention and applicable privacy/deletion handling.
+- **Single supported insertion path:** the lifecycle transition service is the only supported application path for creating events. Ordinary application, Admin and API paths must not edit or delete existing events. Ordinary `bulk_create` must not bypass service validation.
+- **Append-only protections:** cover instance save/delete, queryset update/delete, bulk_update, bulk_create, Admin and API surfaces. Corrections are represented by a new attributable event/compensating record, never by rewriting history.
+- **SET_NULL compatibility:** permit only the narrowly scoped Store/actor FK-to-NULL referential transition required by the accepted SET_NULL relationships; all event facts and identity snapshots remain immutable. No broad FK-update exemption is allowed.
+- **Database defense in depth:** use separate runtime and migration/table-owner roles where feasible. Qualify PostgreSQL grants, trigger behavior, FK actions and Django Collector interaction together. The guarantee is not absolute against database owners/superusers or privileged operators.
+
+This is a design decision only. It does not authorize implementation, model changes, migrations, tests, SQL, Django commands, database connections, workflow dispatch or runtime validation. Physical Design Freeze remains **NO**; Global Implementation Authorization remains **NO-GO**.
 
 ## 7. Execution boundary and project gates
 

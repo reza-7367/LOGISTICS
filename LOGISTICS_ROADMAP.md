@@ -2352,3 +2352,15 @@ Owner accepted nullable `StoreLifecycleEvent.store` with `on_delete=SET_NULL` an
 - **Recommendation pending owner decision:** nullable actor FK with SET_NULL plus event-time actor PK and username/display-label snapshots; do not retain email/unrelated profile data; account deletion must not be blocked by audit history.
 - **Enforcement design:** lifecycle transition service is the supported event insertion path; block ordinary event mutation/deletion across instance/queryset/bulk/Admin/API paths; prohibit ordinary bulk_create bypasses. Carefully permit only Store/actor FK-to-NULL referential actions required by SET_NULL, without changing immutable facts/snapshots. Qualify runtime DB role separation and any PostgreSQL trigger design.
 - **Next gate:** owner accepts/revises LOG-911 recommendations; then complete Django 6.1.3 Admin bulk-delete rejection UX and the remaining transaction/isolation/lock-graph qualification. No implementation or runtime authorization is implied.
+
+
+## LOG-911 — Accepted actor retention and append-only policy (2026-12-13)
+
+Owner accepted LOG-911-D1:
+- Nullable `StoreLifecycleEvent.actor` FK with `SET_NULL`; account deletion is not blocked and lifecycle history survives.
+- Preserve historical actor PK and event-time username/stable display label; do not retain email or unrelated personal data. Document privacy purpose/access/retention.
+- Lifecycle transition service is the only supported event insertion path; ordinary app/Admin/API paths cannot edit/delete events; ordinary bulk_create cannot bypass validation.
+- Cover instance, queryset, bulk ORM, Admin and API mutation paths. Allow only the narrowly scoped Store/actor FK-to-NULL referential action required by SET_NULL, without changing event facts/snapshots.
+- Prefer distinct runtime and migration/table-owner DB roles where feasible; qualify PostgreSQL permissions/triggers/FK/Collector behavior and state the threat boundary honestly.
+
+**Next design gate:** complete the remaining Store snapshot fields, actor FK implementation details and Django 6.1.3-compatible all-or-nothing StoreAdmin bulk-delete rejection UX; then complete transaction/isolation/lock-graph qualification. This acceptance does not authorize app implementation or runtime validation. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**.
