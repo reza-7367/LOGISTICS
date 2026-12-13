@@ -2687,7 +2687,9 @@ class StorePagesTests(BaseCase):
     def test_stock_number_hidden_from_customers(self):
         Product.objects.filter(pk=self.product.pk).update(stock=37)
         html = self.client.get(reverse('stores:product_detail', args=[self.product.id])).content.decode()
-        self.assertNotIn('37', html)
+        # Product id may contain the same digits (e.g. /cart/add/374/); assert
+        # the stock value is not rendered as a standalone HTML text node.
+        self.assertNotRegex(html, r'>\s*37\s*<')
         self.assertNotIn('موجود در انبار', html)
         self.assertIn('موجود', html)
 
