@@ -1,4 +1,5 @@
-> **LATEST LOG-907 CHECKPOINT — 2026-12-13:** Owner accepted LOG-907-D1: `RETIRED` is normally terminal but may be reactivated only through a specially authorized, reason-recorded transition; lifecycle changes are recorded in an append-only `StoreLifecycleEvent` history (previous/new state, timestamp, actor and reason). `is_active` remains admin approval; lifecycle remains `ACTIVE` / `SUSPENDED` / `RETIRED`; `is_open` remains the manual order-intake switch. Design/documentation only; no implementation or runtime validation authorized. LOG-904-D1 remains binding; C3 proof is exact LOG-901 Run #5 schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+> **LATEST LOG-912 CHECKPOINT — 2026-12-13:** Detailed StoreLifecycleEvent model/enforcement design prepared in [LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md](LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md). Defines Store/actor snapshots, privacy-safe actor label (never mobile/email), transition matrix, append-only ORM/PostgreSQL boundaries, SET_NULL Collector nuance, StoreAdmin all-or-nothing deletion and outstanding isolation/Admin qualification. Documentation only; no code, migration, tests, SQL, Django command, database connection or workflow run. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
 
 **Date:** 2026-12-13  
 **Repository:** `reza-7367/LOGISTICS`  
@@ -183,3 +184,14 @@ No application code, model, migration, schema, trigger, production setting, test
 The event model's exact schema, actor-reference deletion behavior, retention when a Store with no VendorOrders is physically deleted, database-level immutability/permissions, and Admin/API authorization surfaces remain design details for a later review. Do not assume application-level append-only behavior alone is tamper-proof against database operators.
 
 This decision does not change LOG-904-D1: a Store with any VendorOrder cannot be physically deleted. It also does not authorize implementation, model changes, migrations, tests, SQL, Django commands, workflow dispatch or runtime validation. Remaining LOG-905 gates include the all-or-nothing bulk-delete UX and qualification of effective PostgreSQL isolation, database routing, FK semantics and all VendorOrder writers. C3/S.2 remains proven only for the exact LOG-901 Run #5 interleaving; C4/S.3 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## 10. LOG-912 — Detailed StoreLifecycleEvent model design (2026-12-13)
+
+See [LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md](LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md) for the consolidated model, snapshot, transition, append-only, StoreAdmin and lock contract.
+
+The recommended immutable Store identity snapshot is historical PK (string form), Store name and Store slug. The actor snapshot is historical actor PK plus a privacy-safe display label. Important repository-specific correction: accounts.User uses mobile as USERNAME_FIELD and its compatibility username property returns mobile; therefore actor.username/str(actor)/mobile/email must never be copied. Use non-empty full name, otherwise neutral “کاربر”. Do not snapshot address, phone, owner contact or unrelated profile data.
+
+LOG-912 also records that Django on_delete=SET_NULL is normally executed by Django's Collector UPDATE, not automatically by a PostgreSQL-native ON DELETE SET NULL action. The append-only design must permit only live store_id/actor_id non-NULL-to-NULL changes while preserving all event facts/snapshots. Column-level grants plus a trigger cannot prove that the UPDATE originated specifically from Collector when the same runtime role can issue SQL; this limitation and a possible stronger controlled database-function design are explicit.
+
+StoreAdmin bulk deletion remains all-or-nothing. Exact Django 6.1.3 rejection/confirmation UX and deployed PostgreSQL isolation/transaction semantics remain qualification gates. LOG-912 is design only; no implementation or runtime authorization follows.
