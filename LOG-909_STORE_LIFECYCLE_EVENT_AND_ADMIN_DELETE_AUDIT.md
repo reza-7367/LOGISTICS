@@ -97,3 +97,10 @@ The implementation design still needs a concrete Django 6.1.3-compatible Admin r
 - reconcile the full lock graph, including payment finalization and Store deletion.
 
 Physical Design Freeze remains **NO**; Global Implementation Authorization remains **NO-GO**. No code or runtime authorization is implied.
+
+
+## 8. Owner decision update — LOG-910
+
+The owner has accepted the Store lifecycle-event retention direction: nullable `StoreLifecycleEvent.store` FK with `on_delete=SET_NULL`, plus an immutable Store identity snapshot preserving at least the historical Store primary-key value. The exact additional snapshot fields remain open. This allows lifecycle events to survive permitted deletion of a Store with no VendorOrder history and does not change LOG-904-D1's prohibition on deleting any Store with any VendorOrder. See `LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md`.
+
+Actor FK/identity retention, complete append-only enforcement, exact Django 6.1.3 Admin bulk-rejection UX, and runtime transaction/FK/lock-graph qualification remain open. No implementation or runtime authorization is implied.
