@@ -364,3 +364,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-909 — StoreLifecycleEvent and StoreAdmin deletion-path audit
 
 - [LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md](LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md) — source review confirms lifecycle field/event model are not yet implemented; StoreAdmin still uses default single/bulk deletion; existing StoreOrderReadiness event guard is only partially append-only (does not block bulk_update/bulk_create). Recommends considering SET_NULL plus immutable Store identity snapshots to retain lifecycle events without preventing deletion of no-order Stores. Actor retention and exact Django 6.1.3 Admin error UX remain open. No code or runtime work.
+
+
+## LOG-910 — Accepted StoreLifecycleEvent retention semantics
+
+- [LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md](LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md) — owner-approved nullable Store FK with `SET_NULL` and immutable Store identity snapshot (at least historical PK), preserving lifecycle events after permitted deletion of Stores with no VendorOrder history. LOG-904-D1 remains unchanged. Actor retention and detailed enforcement remain open.
