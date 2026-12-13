@@ -1,6 +1,7 @@
 from django.contrib import admin, messages
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import router, transaction
 from django.db.models import Q
 from django.utils.html import format_html
 from django.http import HttpResponseRedirect
@@ -182,7 +183,18 @@ class StoreAdmin(admin.ModelAdmin):
             return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
 
     def response_action(self, request, queryset):
+        # Django's delete_selected writes LogEntry before delete_queryset().
+        # Keep both operations in one transaction so a rejected all-or-nothing
+        # delete rolls back the provisional deletion log as well.
+        confirmed_bulk_delete = (
+            request.method == "POST"
+            and request.POST.get("action") == "delete_selected"
+            and request.POST.get("post")
+        )
         try:
+            if confirmed_bulk_delete:
+                with transaction.atomic(using=router.db_for_write(self.model)):
+                    return super().response_action(request, queryset)
             return super().response_action(request, queryset)
         except ValidationError as exc:
             self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
