@@ -14,12 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: log-921-c4-user-delete-ownership-transfer-\${{ github.ref }}
+  group: log-921-c4-user-delete-ownership-transfer-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   useradmin-ownership-transfer-lock-graph:
-    if: \${{ github.event_name == 'workflow_dispatch' && inputs.test_scope == 'log-921-c4-user-delete-ownership-transfer' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_scope == 'log-921-c4-user-delete-ownership-transfer' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -48,18 +48,18 @@ jobs:
       DB_PORT: "5432"
       PAYMENT_SIMULATION: "1"
       LOG_921_RECORDS_DIR: artifacts/useradmin_ownership_records
-      LOG_921_TEST_SCOPE: \${{ inputs.test_scope }}
+      LOG_921_TEST_SCOPE: ${{ inputs.test_scope }}
     steps:
       - name: Reject any non-allowlisted invocation before database work
         shell: bash
         run: |
           set -euo pipefail
-          test "\${GITHUB_EVENT_NAME}" = "workflow_dispatch"
-          test "\${{ inputs.test_scope }}" = "log-921-c4-user-delete-ownership-transfer"
+          test "${GITHUB_EVENT_NAME}" = "workflow_dispatch"
+          test "${{ inputs.test_scope }}" = "log-921-c4-user-delete-ownership-transfer"
       - name: Checkout the exact dispatched commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -87,9 +87,9 @@ jobs:
             accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_useradmin_vendor_delete_vs_real_ownership_transfer \
             accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_transfer_first_makes_target_vendor_protected \
             --verbosity 2 2>&1 | tee artifacts/test.log
-          test_status=\${PIPESTATUS[0]}
-          echo "\${test_status}" > artifacts/test_exit_code.txt
-          exit "\${test_status}"
+          test_status=${PIPESTATUS[0]}
+          echo "${test_status}" > artifacts/test_exit_code.txt
+          exit "${test_status}"
       - name: Capture disposable PostgreSQL server log
         if: always()
         shell: bash
@@ -273,7 +273,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: log-921-c4-user-delete-ownership-transfer-\${{ github.run_id }}
+          name: log-921-c4-user-delete-ownership-transfer-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 30
