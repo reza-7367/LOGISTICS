@@ -5795,12 +5795,6 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
                 json.dump(self._lock_graph_record, stream, ensure_ascii=False, sort_keys=True, indent=2)
         super().tearDown()
 
-    @staticmethod
-    def _session_evidence():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_backend_pid(), current_setting('transaction_isolation')")
-            return cursor.fetchone()
-
     def _wait_for_blocker(self, waiting_pid, holder_pid):
         import time
         deadline = time.monotonic() + 12
