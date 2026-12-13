@@ -128,11 +128,16 @@ Decision identifier: **LOG-913-D1**. See [LOG-913_ACCEPT_POSTGRES_EVENT_SECURITY
 
 ## 8. Implementation prerequisites and project gates
 
-The recommendations above are not owner-approved merely because this document is prepared. Owner review is required for:
+The accepted design remains subject to these prerequisites before implementation:
 
-- accepting direct INSERT as a trusted-runtime-role capability rather than requiring a database-function-only insertion boundary;
-- accepting that runtime role can null only the two live FKs but PostgreSQL cannot prove Collector causality under the shared role;
-- confirming that the resulting guarantees are sufficient for the intended operational threat model.
+1. Confirm production can separate the runtime role from the migration/table-owner role.
+2. Inspect effective database role grants, schema ownership, trigger privileges and deployed PostgreSQL version.
+3. Inspect the exact Django 6.1.3 Collector SQL for both Store and User FK deletion paths.
+4. Build focused disposable PostgreSQL tests for insert/update/delete grants, trigger rejection, FK nulling and rollback behavior.
+5. Document retention, access control, monitoring, privacy and incident response for lifecycle audit data.
+6. Reconcile the full Store-first lock graph and effective transaction isolation.
+
+These are qualification tasks, not unresolved owner decisions.
 
 ## 9. Execution boundary and project gates
 
