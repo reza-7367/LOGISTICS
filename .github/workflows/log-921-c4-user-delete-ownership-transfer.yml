@@ -60,6 +60,27 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - name: Verify the exact LOG-921 source manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:accounts/admin.py)" = "6b0aa68fb0c2b914aff170c486a8b0c37312099d"
+          test "$(git rev-parse HEAD:accounts/models.py)" = "85b7cadd5d8bbf4f76aff5a02e68b157dda19be1"
+          test "$(git rev-parse HEAD:stores/models.py)" = "2d35ddf17ba00c2e152541f61de81f3899915ba0"
+          test "$(git rev-parse HEAD:stores/services.py)" = "9260c4a839b596e9f2d1c7b48bb38f54ee0fc328"
+          test "$(git rev-parse HEAD:orders/models.py)" = "c22700a6fd321ccb7b8e4da3d08f256614ee564e"
+          test "$(git rev-parse HEAD:AGENTS.md)" = "912b2083568db96985613e38272d8122c2f823f6"
+          mkdir -p artifacts
+          {
+            echo "tested_commit=$GITHUB_SHA"
+            git rev-parse HEAD:accounts/admin.py
+            git rev-parse HEAD:accounts/models.py
+            git rev-parse HEAD:stores/models.py
+            git rev-parse HEAD:stores/services.py
+            git rev-parse HEAD:orders/models.py
+            git rev-parse HEAD:AGENTS.md
+          } > artifacts/source_manifest.txt
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -165,6 +186,15 @@ jobs:
               errors.append("race fixture Collector preview unexpectedly requires permissions")
           if not all(race.get("invariants", {}).values()):
               errors.append("one or more race-case invariants are false")
+          wait_locks = race.get("pg_locks_wait_snapshot", [])
+          waiting_transaction_pids = {
+              item.get("pid") for item in wait_locks
+              if item.get("locktype") == "transactionid" and item.get("granted") is False
+          }
+          if waiting_transaction_pids != {
+              race_pids.get("useradmin_delete"), race_pids.get("ownership_transfer")
+          }:
+              errors.append("pg_locks snapshot lacks both ungranted transactionid waits")
 
           if control.get("schema") != "log-921.useradmin-ownership-transfer/v1":
               errors.append("negative-control record schema mismatch")
@@ -224,6 +254,10 @@ jobs:
                   ]
                   if not any("for no key update" in line.lower() for line in transfer_lines):
                       errors.append("server log lacks target User FOR NO KEY UPDATE")
+                  if not any("from" in line.lower() and "stores_vendor" in line.lower() and "user_id" in line.lower() for line in transfer_lines):
+                      errors.append("server log lacks reuse lookup of the target Vendor")
+                  if any("insert into" in line.lower() and "stores_vendor" in line.lower() for line in transfer_lines):
+                      errors.append("transfer unexpectedly inserted a Vendor instead of reusing the fixture Vendor")
                   if not any("update" in line.lower() and "stores_store" in line.lower() and "vendor_id" in line.lower() for line in transfer_lines):
                       errors.append("server log lacks the real Store.vendor update")
 
