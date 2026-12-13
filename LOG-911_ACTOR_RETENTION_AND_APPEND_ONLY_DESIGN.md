@@ -1,3 +1,5 @@
+> **LATEST LOG-912 CHECKPOINT — 2026-12-13:** Detailed StoreLifecycleEvent model/enforcement design prepared in [LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md](LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md). Defines Store/actor snapshots, privacy-safe actor label (never mobile/email), transition matrix, append-only ORM/PostgreSQL boundaries, SET_NULL Collector nuance, StoreAdmin all-or-nothing deletion and outstanding isolation/Admin qualification. Documentation only; no code, migration, tests, SQL, Django command, database connection or workflow run. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
 # LOG-911 — StoreLifecycleEvent actor retention and append-only enforcement design
 
 **Date:** 2026-12-13  
@@ -103,3 +105,12 @@ This is a design decision only. It does not authorize implementation, model chan
 This is a documentation-only proposal. No application code, models, migrations, tests, SQL, Django commands, database connections, PostgreSQL catalog queries, production settings, workflow dispatch, or runtime experiments were changed or run.
 
 LOG-904-D1 remains binding: any Store with any VendorOrder cannot be physically deleted. LOG-906/907 lifecycle decisions and LOG-910 Store-event retention decision remain accepted. LOG-901 C3/S.2 proof applies only to its exact Run #5 schedule. C4/S.3 remains deferred; O1 remains partially mapped/open. Physical Design Freeze remains **NO**; Global Implementation Authorization remains **NO-GO**.
+
+
+## 8. LOG-912 — Repository-specific actor snapshot and enforcement refinement (2026-12-13)
+
+LOG-912 refines the generic actor-label recommendation against the actual custom User source. accounts.User has USERNAME_FIELD = mobile, username compatibility property returns mobile, and __str__ returns mobile. Therefore never snapshot actor.username, str(actor), mobile or email. Use the event-time non-empty full name; if absent, use neutral “کاربر”. Retain actor_pk_snapshot separately. This avoids copying the login/contact identifier into lifecycle history while satisfying LOG-911-D1's stable attribution requirement.
+
+LOG-912 also specifies the Store snapshot as historical PK, name and slug; details the transition matrix; and explains that Django Collector performs SET_NULL as an UPDATE. Only the live FK columns may be nulled; all event facts and snapshots remain immutable. A same-role PostgreSQL UPDATE cannot be proven to originate specifically from Collector, and direct INSERT permission cannot prove Python service origin. Stronger database-function-only insertion remains an explicit design option, not an implemented control.
+
+See [LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md](LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md). No code, tests, SQL, migrations, Django commands, database connection or workflow was run.
