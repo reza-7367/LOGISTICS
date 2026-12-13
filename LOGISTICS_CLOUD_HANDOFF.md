@@ -612,4 +612,9 @@ Do not rerun the failed workflow or dispatch another run yet. The prior one-time
 
 ### LOG-918 latest runtime handoff
 Run https://github.com/reza-7367/LOGISTICS/actions/runs/49125694733 qualified the two Store/Admin READ COMMITTED races and passed both existing lifecycle regressions. The two Order-first authorization cases failed before lock setup with missing make_order() on the direct TransactionTestCase class. PR #63 restored the helper and merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. No runtime test was run for PR #63. Only two of four real-path races are currently qualified; obtain a new explicit owner approval for the exact six-test manual workflow before the next dispatch. Artifact ID 16680847693; ZIP SHA-256 7ee1c12820c63a9618b3bd265a7b3321a347914068dc7281c624367787ef56fd.
-undefined
+
+## LOG-918 handoff — successful bounded runtime qualification
+
+Run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) passed all six exact allowlisted tests on main commit `531f60a6975c94f998af719732231470085db459`, using disposable PostgreSQL 18.6/PostGIS. All four real-path races passed with distinct backend PIDs, READ COMMITTED isolation, the expected blocker observed via `pg_blocking_pids()`, and `Lock/transactionid` wait evidence. Both Store/Admin interleavings and both Checkout/Order-first authorization interleavings are now qualified at READ COMMITTED; no deadlock occurred. Both Store lifecycle regressions passed, including the helper-level REPEATABLE READ test (which does not qualify the four real paths at REPEATABLE READ).
+
+Artifact ID `16681910768`, ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. See `LOG-918_IMPLEMENTATION_STATUS.md` and `LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md` for detailed records. Remaining exclusions: full StoreAdmin HTTP confirmation UI, real-path REPEATABLE READ, production DB roles/configuration, exhaustive global lock graph and production deployment. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
