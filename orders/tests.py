@@ -6141,7 +6141,7 @@ class CheckoutStoreLockGraphConcurrencyTests(TransactionTestCase):
         waiter = threading.Thread(target=authorization_waiter, name="log918-authorization-waiter", daemon=True)
         try:
             holder.start()
-            self.assertTrue(acquired.wait(10), "real Checkout did not acquire Store lock")
+            self._wait_for_worker_event(acquired, holder, errors, "real Checkout did not acquire Store lock")
             waiter.start()
             self._wait_for_worker_event(waiter_started, waiter, errors, "authorization service did not start")
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
@@ -6236,7 +6236,7 @@ class CheckoutStoreLockGraphConcurrencyTests(TransactionTestCase):
             holder.start()
             self._wait_for_worker_event(acquired, holder, errors, "real authorization service did not lock Store")
             waiter.start()
-            self.assertTrue(waiter_started.wait(10), "real Checkout did not enter Store lock helper")
+            self._wait_for_worker_event(waiter_started, waiter, errors, "real Checkout did not enter Store lock helper")
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
