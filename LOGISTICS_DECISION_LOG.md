@@ -3660,3 +3660,12 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Two Store/Admin READ COMMITTED real-path interleavings now have runtime evidence: both passed with the expected PostgreSQL blocker PID and final invariants.
 - The two Order-first authorization interleavings did not reach lock observation; both errored because the TransactionTestCase class lacked make_order(). No conclusion is made for those two paths.
 - PR #63 restored the local fixture helper and merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Runtime revalidation requires a new explicit owner approval. This update does not change architecture or global authorization decisions.
+
+
+## LOG-918 — runtime qualification complete for bounded six-test scope (2026-12-13)
+
+- Run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) passed all six exact allowlisted tests on main commit `531f60a6975c94f998af719732231470085db459` with disposable PostgreSQL 18.6/PostGIS.
+- Four real-path races (Checkout/StoreAdmin in both lock orders; Checkout/Order-first authorization in both lock orders) all passed with distinct backend PIDs, READ COMMITTED isolation, expected `pg_blocking_pids()` blocker and `Lock/transactionid` wait evidence. No deadlock occurred.
+- Both existing Store lifecycle regressions passed, including the helper-level REPEATABLE READ case. The latter does not extend REPEATABLE READ qualification to the four real paths.
+- Artifact ID `16681910768`, ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`; consolidated evidence is complete and contains four PASS records.
+- Bounded LOG-918 runtime qualification is complete. This is not a global lock-graph proof or production qualification; Physical Design Freeze remains NO and Global Implementation Authorization remains NO-GO outside separately approved slices.
