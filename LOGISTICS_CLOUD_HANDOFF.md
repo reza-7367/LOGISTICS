@@ -590,3 +590,12 @@ The run exercised Store lifecycle/deletion helper-level races and the existing S
 Read [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md) before implementation. The proposal defines four real-path two-connection cases: Checkout vs StoreAdmin deletion in both lock orders and Checkout vs real Order-first fulfillment authorization in both orders. It specifies six exact test labels (the new four-case class plus two existing StoreOrderDeleteRaceTests regression methods), pg_blocking_pids evidence, distinct backend PIDs, isolation capture, final invariants and artifact contract.
 
 Only READ COMMITTED is proposed for the four real-path cases. The existing REPEATABLE READ case is helper-level only. No test code or workflow has been created and no test/CI run has been dispatched. Next bounded step: implement only the proposed test class and dedicated manual-only workflow, then review the exact code/workflow and request explicit owner approval for the exact six-label run. Do not run broad stores/orders modules or Full Suite. No production DB/config access.
+
+
+## LOG-918 handoff — implementation merged; await exact runtime-run approval
+
+Implementation is merged in [PR #61](https://github.com/reza-7367/LOGISTICS/pull/61), commit `99f56d23152a82189f56d431551e2521f3ceb5c7`. Read [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md) for the exact paths, scope and evidence limits.
+
+Four new tests now exercise the real Checkout view, StoreAdmin.delete_model/delete_stores boundary, and real Order-first fulfillment authorization service in both lock-acquisition orders. The dedicated workflow `.github/workflows/log-918-checkout-store-lock-graph.yml` is manual-only, accepts only `log-918-four-real-path-races`, uses disposable PostgreSQL 18/PostGIS, and runs exactly six labels (four new plus two direct regressions). It captures the test log, per-race blocker evidence, consolidated JSON and SHA-256 manifest.
+
+No tests, Django commands, SQL, database connections, migrations or workflow runs were executed during implementation. Do not dispatch yet. Obtain separate explicit owner approval for the exact six-label workflow input. The four real-path cases target READ COMMITTED only; the existing REPEATABLE READ case is helper-level. StoreAdmin's HTTP confirmation UI, production DB roles/isolation and deployment remain outside this qualification. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO outside approved slices.
