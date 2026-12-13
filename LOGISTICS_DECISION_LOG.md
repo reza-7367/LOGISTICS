@@ -3526,3 +3526,12 @@ Source review found that `StoreLifecycleEvent` and `Store.lifecycle_status` are 
 Owner accepted a nullable `StoreLifecycleEvent.store` FK with `on_delete=SET_NULL`, plus immutable Store identity snapshot data preserving at least the historical Store PK, so lifecycle events survive permitted physical deletion of a Store with no VendorOrder history. Additional snapshot fields remain to be finalized. This does not weaken LOG-904-D1: any Store with any VendorOrder remains ineligible for physical deletion. See `LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md`.
 
 Actor FK/identity retention and complete append-only enforcement remain open. This is a documentation/design decision only; no code, migration, tests, SQL, Django commands, database or workflow execution is authorized. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-911 — Actor retention and append-only controls (2026-12-13; proposal only)
+
+Following accepted LOG-910 Store-event retention semantics, LOG-911 proposes (not yet owner-accepted) a nullable `StoreLifecycleEvent.actor` FK with `on_delete=SET_NULL`, plus immutable event-time actor PK and username/display-label snapshots. Account deletion should not be blocked by lifecycle history; avoid retaining email or unrelated profile data. The label is personal data and requires a documented purpose/access/retention policy.
+
+The proposal makes the lifecycle transition service the only supported event-insert path; ordinary Admin/API/app paths must not edit/delete events, and ordinary `bulk_create` must not bypass transition validation. ORM protections must cover instance save/delete, queryset update/delete and bulk_update. Critical compatibility point: the accepted Store FK SET_NULL (and proposed actor FK SET_NULL) necessarily nulls a live FK, so blanket update guards/triggers would break retention. Permit only the narrowly qualified FK-to-NULL referential transition while keeping event facts and snapshots immutable. Prefer distinct runtime and migration/table-owner DB roles where feasible; qualify PostgreSQL trigger/privilege behavior rather than claiming absolute immutability.
+
+Owner decision remains required. See [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md). No code, tests, SQL, Django commands, database connection, workflow or runtime experiment was performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
