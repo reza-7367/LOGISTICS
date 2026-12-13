@@ -148,3 +148,12 @@ LOG-904-D1 through LOG-913-D1 remain binding. LOG-913-D1 accepts the two securit
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
 - C3/S.2 remains proven only for the exact LOG-901 Run #5 schedule; C4/S.3 deferred; O1 partially mapped/open.
+
+
+## 10. LOG-914 technical qualification (2026-12-13)
+
+The owner-approved LOG-913-D1 boundaries remain unchanged. The pinned Django 6.1.3 Collector implementation was inspected at tag `6.1.3`: `SET_NULL` schedules a field UPDATE before parent deletion in the same alias/atomic transaction. Collector uses the related model's `_base_manager` and invokes `QuerySet.update()` for its lazy-queryset path. Therefore a guarded default manager must not inadvertently block the base-manager Collector operation; a guarded default manager plus an explicitly Collector-compatible unfiltered base manager is the current design candidate, with the PostgreSQL trigger as the authoritative immutable-field guard.
+
+The trigger must be row-level `BEFORE UPDATE ON` for all UPDATE statements and compare every immutable field, permitting only non-NULL→NULL on live `store_id` / `actor_id`. The current repository settings also default an absent `DB_USER` to `postgres`; production runtime identity must be explicit and fail-closed. Actual production role memberships/grants, ownership, isolation, connection pool and PostgreSQL settings remain unqualified. Current application code still lacks StoreLifecycleEvent/lifecycle fields; StoreAdmin deletion and checkout Store-first locking remain implementation blockers.
+
+Full static qualification and test matrix: [LOG-914_POSTGRES_ROLE_COLLECTOR_TRIGGER_QUALIFICATION.md](LOG-914_POSTGRES_ROLE_COLLECTOR_TRIGGER_QUALIFICATION.md). No implementation or runtime qualification was performed or authorized by this audit.
