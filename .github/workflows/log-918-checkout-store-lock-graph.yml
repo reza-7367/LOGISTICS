@@ -79,6 +79,7 @@ jobs:
       - name: Run only the six approved LOG-918 test cases
         run: |
           set -euo pipefail
+          mkdir -p artifacts
           set +e
           python manage.py test \
             orders.tests.CheckoutStoreLockGraphConcurrencyTests \
