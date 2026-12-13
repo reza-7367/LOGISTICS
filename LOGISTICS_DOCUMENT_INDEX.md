@@ -374,3 +374,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-911 — Actor retention and append-only enforcement design
 
 - [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md) — proposed actor FK deletion/identity retention semantics, supported event insertion path, ORM/Admin/API append-only protections, SET_NULL compatibility constraints, database-role/trigger defense in depth, and required future tests. Proposal only; owner decision pending.
+
+
+## LOG-911 — Accepted actor retention and append-only policy
+
+- LOG-911-D1 in [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) accepts nullable actor FK with SET_NULL, event-time actor PK/display-label snapshots, service-only event insertion, ordinary-path append-only controls and the narrowly scoped FK nulling required by SET_NULL. Full technical design and required qualifications: [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md). Design only; no implementation/runtime authorization.
