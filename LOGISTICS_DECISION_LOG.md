@@ -3519,3 +3519,10 @@ The bounded static audit found Checkout's `order_create` in `orders/views.py` as
 ## LOG-909 — Design observations (2026-12-13; no new owner decision)
 
 Source review found that `StoreLifecycleEvent` and `Store.lifecycle_status` are not yet implemented, and StoreAdmin still uses default single/bulk deletion paths. Existing `StoreOrderReadiness` guards are incomplete for bulk ORM operations and should not be copied unchanged. LOG-909 recommends owner review of Store event retention via nullable SET_NULL Store FK plus immutable identity snapshot; actor deletion semantics and Django 6.1.3 Admin rejection UX remain open. This is a recommendation, not an accepted decision. LOG-904-D1 and LOG-907-D1 remain binding; no implementation/runtime authorization is implied.
+
+
+## LOG-910-D1 — Accepted lifecycle-event retention semantics (2026-12-13)
+
+Owner accepted a nullable `StoreLifecycleEvent.store` FK with `on_delete=SET_NULL`, plus immutable Store identity snapshot data preserving at least the historical Store PK, so lifecycle events survive permitted physical deletion of a Store with no VendorOrder history. Additional snapshot fields remain to be finalized. This does not weaken LOG-904-D1: any Store with any VendorOrder remains ineligible for physical deletion. See `LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md`.
+
+Actor FK/identity retention and complete append-only enforcement remain open. This is a documentation/design decision only; no code, migration, tests, SQL, Django commands, database or workflow execution is authorized. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
