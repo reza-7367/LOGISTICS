@@ -2469,3 +2469,14 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Real-path cases target READ COMMITTED, the default in the disposable PostgreSQL workflow. The existing REPEATABLE READ stale-delete test remains a helper-level regression only; this proposal does not claim real-path REPEATABLE READ or production qualification.
 - Test implementation and the dedicated manual-only workflow are not created. No test, Django command, SQL, database connection, migration or workflow was executed/dispatched. Any eventual run requires separate explicit approval for the exact scope under `AGENTS.md` / LOG-857.
 - Full proposal: [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md). Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.
+
+
+## LOG-918 — Implementation merged; runtime qualification awaits owner dispatch approval (2026-12-13)
+
+- Implementation PR [#61](https://github.com/reza-7367/LOGISTICS/pull/61) merged to `main` as `99f56d23152a82189f56d431551e2521f3ceb5c7`.
+- Adds four real-path cases in `orders.tests.CheckoutStoreLockGraphConcurrencyTests`: Checkout vs StoreAdmin deletion in both lock orders, and Checkout vs the real Order-first fulfillment authorization service in both lock orders.
+- Adds `.github/workflows/log-918-checkout-store-lock-graph.yml`, manual-only with one required allowlisted scope and exactly six test labels (the four new cases plus the two existing direct StoreOrderDeleteRaceTests regressions).
+- The workflow uses disposable PostgreSQL 18/PostGIS, requires distinct backend PIDs and exact `pg_blocking_pids` evidence, and creates a test log, four per-race records, consolidated `lock_graph.json`, and SHA-256 manifest. Evidence validation fails closed.
+- No tests, Django commands, migrations, SQL, database connections or Actions workflows were run/dispatched while implementing or merging.
+- Next gate: obtain separate explicit owner approval for `workflow_dispatch` with `test_scope=log-918-four-real-path-races`; run only the exact six labels. The four real-path cases qualify READ COMMITTED only; the REPEATABLE READ case remains helper-level. StoreAdmin HTTP confirmation UI and production configuration are not qualified.
+- Full implementation record: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md). Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved slices.
