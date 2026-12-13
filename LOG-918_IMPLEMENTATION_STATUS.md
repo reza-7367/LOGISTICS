@@ -82,3 +82,16 @@ Source review identified a test-harness mismatch: the new class inherited `Check
 Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) was merged to `main` as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9`. It changes the class to `TransactionTestCase`, recreates committed Checkout fixtures, and improves worker-timeout diagnostics. Static review only; no tests or workflow were run while preparing the correction. Runtime validation is still pending a new explicit owner approval.
 
 Detailed evidence and limits: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md).
+
+
+## Second runtime attempt — run 49125694733
+
+The owner approved a fresh run after PR #62. Run https://github.com/reza-7367/LOGISTICS/actions/runs/49125694733 completed with failure on main commit 6d0ee5fdd1df8da05d9d62b25a913fbc7fac2a2e, using disposable PostgreSQL 18.6/PostGIS.
+
+- Both Store/Admin real-path races passed with distinct backend PIDs, READ COMMITTED isolation, and the expected blocker PID observed through pg_blocking_pids().
+- Both existing Store lifecycle regression tests passed, including the helper-level REPEATABLE READ case.
+- Both Order-first authorization cases errored before reaching their lock interleavings: AttributeError: CheckoutStoreLockGraphConcurrencyTests has no attribute make_order. The helper had been inherited from BaseCase before the class changed to TransactionTestCase; the correction recreated fixture setup but omitted this helper.
+- Therefore two of four real-path races are qualified; the other two remain unqualified. No deadlock conclusion can be drawn from those two cases.
+- Artifact ID 16680847693, name log-918-lock-graph-49125694733, ZIP SHA-256 7ee1c12820c63a9618b3bd265a7b3321a347914068dc7281c624367787ef56fd.
+
+Corrective PR https://github.com/reza-7367/LOGISTICS/pull/63 adds a local make_order() fixture helper while retaining TransactionTestCase. It merged to main as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only: no tests, Django commands, SQL, database connections, migrations, or workflow dispatches were run for this correction. A new exact-scope owner approval is required before the next runtime attempt.
