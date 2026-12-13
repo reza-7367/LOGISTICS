@@ -359,3 +359,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-908 — VendorOrder writer and PostgreSQL transaction-settings audit
 
 - [LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md](LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md) — bounded read-only source inventory: the only explicit VendorOrder creation call found in reviewed application paths is Checkout in `orders/views.py`; it creates optional UserAddress and Order before VendorOrder and does not lock Store first. `FreshMarket/settings.py` defines one default PostGIS alias with no router, `ATOMIC_REQUESTS`, or explicit isolation override. Effective deployed PostgreSQL isolation, database/role defaults, transaction boundaries, FK semantics and broader lock graph remain unqualified. No code/tests/SQL/Django commands/database/workflow executed.
+
+
+## LOG-909 — StoreLifecycleEvent and StoreAdmin deletion-path audit
+
+- [LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md](LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md) — source review confirms lifecycle field/event model are not yet implemented; StoreAdmin still uses default single/bulk deletion; existing StoreOrderReadiness event guard is only partially append-only (does not block bulk_update/bulk_create). Recommends considering SET_NULL plus immutable Store identity snapshots to retain lifecycle events without preventing deletion of no-order Stores. Actor retention and exact Django 6.1.3 Admin error UX remain open. No code or runtime work.
