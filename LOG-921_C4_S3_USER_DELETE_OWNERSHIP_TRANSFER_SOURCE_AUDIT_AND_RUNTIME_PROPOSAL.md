@@ -1,0 +1,155 @@
+# LOG-921 — C4/S.3 User deletion versus ownership-transfer source audit and runtime proposal
+
+**Date:** 2026-12-13  
+**Repository:** `reza-7367/LOGISTICS`  
+**Branch:** `main`  
+**Reviewed baseline:** `65cd0b932403e3be044983c508b7483b8510f52a`  
+**Scope:** bounded read-only source audit and preparation of a focused runtime proposal. No code, tests, SQL, Django commands, migrations, database connections, Actions workflow or production action was executed.
+
+## 1. Executive disposition
+
+C3/S.2 is now runtime-qualified only for its two named post-remediation READ COMMITTED schedules (LOG-920, run `49146338690`). C4/S.3 remains a separate, unproven candidate.
+
+C4 concerns the real `accounts.admin.UserAdmin` deletion path racing the real `stores.services.transfer_store_ownership` service when the transfer target is an existing User with an existing Vendor row but that Vendor owns no Store.
+
+The source still supports a conditional Vendor/User cycle:
+
+1. Django's UserAdmin Collector may delete the target Vendor row before it deletes the target User row.
+2. Ownership transfer locks the target User with `SELECT FOR NO KEY UPDATE`, obtains or reuses the target Vendor, and changes the Store's Vendor reference.
+3. The Store→Vendor FK is deferred. Its check may wait on the Vendor row being deleted by the Collector.
+4. The Collector may then wait to delete the User row held by the transfer.
+
+This is not yet a proven lock graph. The exact Collector statement order and both reciprocal wait edges must be observed. No C4 remediation or lock-order change is recommended from source inspection alone.
+
+**Disposition:** C4/S.3 = SOURCE-SUPPORTED / CONDITIONAL TWO-CONNECTION CANDIDATE / RUNTIME OPEN.  
+**Next gate:** owner approval is required before implementing the focused tests/workflow; a separate exact approval is required before manually dispatching the workflow.
+
+## 2. Reviewed current source
+
+The current `main` baseline was `65cd0b932403e3be044983c508b7483b8510f52a`.
+
+| Path | Current blob SHA | Relevant finding |
+|---|---|---|
+| `accounts/admin.py` | `6b0aa68fb0c2b914aff170c486a8b0c37312099d` | `UserAdmin` subclasses Django `BaseUserAdmin`; it prevents self-deletion only. No custom delete/Collector lock protocol is present. |
+| `accounts/models.py` | `85b7cadd5d8bbf4f76aff5a02e68b157dda19be1` | Custom User model; `UserAddress` is account-owned data to enumerate in the deletion preview. |
+| `stores/models.py` | `2d35ddf17ba00c2e152541f61de81f3899915ba0` | `Vendor.user` is OneToOne/CASCADE; `Store.vendor` is PROTECT; several Store/business evidence models protect User actors. |
+| `stores/services.py` | `9260c4a839b596e9f2d1c7b48bb38f54ee0fc328` | Ownership transfer locks Store and old-owner membership, then target User with `select_for_update(no_key=True)`, then `Vendor.objects.get_or_create`, then updates `Store.vendor`. |
+| `orders/models.py` | `c22700a6fd321ccb7b8e4da3d08f256614ee564e` | Fulfillment authorization actors have PROTECT references to User; those rows must be absent for the target account. |
+| `AGENTS.md` | `912b2083568db96985613e38272d8122c2f823f6` | Focused tests and every manual workflow run require separate explicit owner approval; CI remains manual-only. |
+
+### 2.1 UserAdmin deletion path
+
+The registered `UserAdmin` inherits Django's standard delete view and Collector behavior. Its only custom delete guard rejects deletion of the requesting administrator's own account. For another target account, the ordinary delete permission and Collector path remain available.
+
+The runtime proposal must use the real registered UserAdmin delete endpoint and its confirmation flow, not a direct `User.delete()`, queryset delete, mocked Collector, or hand-written DELETE statement.
+
+### 2.2 Ownership-transfer lock prefix
+
+The current service sequence is:
+
+1. `_lock_store(store)`;
+2. `_require_owner(actor, store)` (old-owner membership);
+3. target User re-read under `select_for_update(no_key=True)`;
+4. active OWNER membership consistency check and target membership lookup;
+5. `Vendor.objects.get_or_create(user=new_owner)`;
+6. old/target membership changes;
+7. `store.vendor = new_vendor` and Store save.
+
+The C1 change to `FOR NO KEY UPDATE` is already present. It addresses a different FK KEY SHARE compatibility issue; it does not by itself prove safety of the separate Vendor-row delete versus deferred Store→Vendor check.
+
+## 3. Required schema evidence already available
+
+The proposal relies on previously verified disposable-schema catalog captures, not on production assumptions:
+
+- LOG-873/E1 run `47700284161`, exact 47-migration manifest, PostgreSQL 18.6/PostGIS 3.6.4, captured `stores_store.vendor_id → stores_vendor.id` as validated/enforced, DEFERRABLE INITIALLY DEFERRED, NO ACTION.
+- LOG-870/E0 run `47670969718` captured `stores_vendor.user_id → accounts_user.id` as DEFERRABLE INITIALLY DEFERRED and the immediate unique index on `stores_vendor.user_id`.
+
+These catalog facts establish the schema prerequisites in those disposable databases only. They do not prove Collector order, runtime waits, deployed schema identity, or a deadlock.
+
+## 4. Strict fixture requirements
+
+Use one job-local disposable database. The target account N must satisfy all of the following before the experiment:
+
+- N exists and is active.
+- N has exactly one existing Vendor row V.
+- V owns no Store.
+- N has no StoreMembership rows, StoreEditRequest actor references, StoreCourierNomination actor references, Store readiness/handover/return/non-handover actor references, fulfillment authorization actor references, Orders, or any other direct/transitive PROTECT dependant.
+- Any UserAddress rows must either be absent or explicitly enumerated as expected CASCADE data.
+- The real UserAdmin collector preview must show empty `protected` and `perms_needed`, and the exact User/Vendor plus explicitly allowed cascade rows only.
+- No historical Order, fulfillment, return, custody, handover, courier, or other business evidence may be removed.
+- The Store S being transferred must be a separate valid Store owned by a different Vendor, with one active OWNER membership for the transfer actor. The target account must not already have a membership in S.
+
+If the collector preview contains any protected dependant, unexpected model count, or historical business record, stop before deletion. Do not weaken PROTECT relationships or broaden the fixture to force deletion.
+
+## 5. Proposed focused runtime harness — not implemented or executed
+
+### Real application paths
+
+- Deletion: registered `accounts.admin.UserAdmin` delete view and real Django Collector.
+- Transfer: real `stores.services.transfer_store_ownership(actor=..., store=..., new_owner=...)`.
+- Isolation: READ COMMITTED only for this initial qualification.
+- Database: workflow-local disposable PostgreSQL 18/PostGIS.
+- Connections: separate Admin and transfer worker connections plus a third scheduler/observer connection.
+- No production/staging database, migration change, schema change, or live user/store data.
+
+### Candidate schedule
+
+1. A third connection establishes a deterministic gate for the target Vendor DELETE statement in the disposable database.
+2. The real UserAdmin delete request starts and reaches the target Vendor DELETE. Capture the actual Collector SQL and confirm the Vendor tuple is locked before the User deletion statement.
+3. Release the transfer worker. It must execute the real Store-first prefix, acquire the target User `FOR NO KEY UPDATE`, reuse the existing Vendor, update Store.vendor, and reach the deferred Store→Vendor FK check.
+4. Observe the transfer worker waiting on the Admin worker's Vendor row using exact backend PID and `pg_blocking_pids()` evidence.
+5. Release the Admin-side gate so the Collector proceeds to delete User N. Observe whether it waits on the transfer worker's User row, completing a reciprocal wait graph.
+6. Accept a deadlock only if PostgreSQL server-log DETAIL names both backend PIDs and SQLSTATE `40P01` is captured. Otherwise classify only what the evidence supports: one-way serialization, not observed, or inconclusive.
+7. Capture commit/rollback outcome, exact SQL, `pg_stat_activity`, `pg_locks`, all blocker edges, final User/Vendor/Store/membership rows, and prove no experiment backends remain.
+
+The gate must not replace or mock the UserAdmin Collector, ownership-transfer service, target User lock, Vendor lookup, Store update, or deferred FK check. The implementation proposal must first prove that its gate pauses at the intended point after the Vendor row lock is acquired and does not change the production code path.
+
+### Negative control / invariant case
+
+A separate bounded control should let ownership transfer commit before attempting UserAdmin deletion. The admin collector preview must then report the target Vendor as protected by Store S, and the delete request must not remove User, Vendor, Store, or business history. This verifies the normal PROTECT boundary; it is not a deadlock test.
+
+### Proposed test labels and workflow scope
+
+If implementation is approved, keep the test module and workflow dedicated to C4:
+
+- Module: `accounts/tests_log921.py`
+- Class: `accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests`
+- Candidate race label: `accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_useradmin_vendor_delete_vs_real_ownership_transfer`
+- Negative-control label: `accounts.tests_log921.UserAdminDeleteOwnershipTransferRaceTests.test_transfer_first_makes_target_vendor_protected`
+- Manual-only workflow: `.github/workflows/log-921-c4-user-delete-ownership-transfer.yml`
+- Exact allowlisted input: `log-921-c4-user-delete-ownership-transfer`
+
+These names are proposals only; no test module or workflow has been created. Workflow must accept only `workflow_dispatch`, pin the base/source manifest, use disposable PostgreSQL, validate structured evidence, and upload the evidence artifact even on failure.
+
+## 6. Acceptance and stop conditions
+
+A valid run must include:
+
+- successful exact baseline/source guard and disposable database setup;
+- real UserAdmin collector preview with exact object IDs/counts and empty PROTECT/perms-needed sets;
+- actual Collector SQL proving Vendor-before-User ordering (or proving that ordering does not occur);
+- transfer SQL showing target User lock mode, Vendor reuse, Store.vendor update and deferred FK wait point;
+- three distinct backend PIDs and exact `pg_blocking_pids()` edges;
+- PostgreSQL server deadlock DETAIL with both PIDs and `40P01` if and only if a deadlock is claimed;
+- final-state invariants, cleanup, no residual experiment backends, and evidence checksums.
+
+Stop immediately if:
+- any unexpected PROTECT dependency or business-history row appears;
+- Collector SQL/order differs from the proposed schedule;
+- the gate cannot prove it pauses after the Vendor row lock without changing the real path;
+- the real Admin or transfer entry point is not reached;
+- evidence lacks either reciprocal edge, final outcome, cleanup, or artifact integrity.
+
+A timeout, a single wait edge, FK metadata, or a Collector preview alone is not a deadlock proof.
+
+## 7. Governance and remaining gates
+
+- C3/S.2: CLOSED only for LOG-920's two exact READ COMMITTED schedules.
+- C4/S.3: SOURCE-SUPPORTED / CONDITIONAL TWO-CONNECTION CANDIDATE / RUNTIME OPEN.
+- C2: OPEN / EVIDENCE-FIRST.
+- O1 broader/global writer inventory: OPEN.
+- Physical Design Freeze: **NO**.
+- Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
+- No tests, SQL, Django commands, migrations, database connections or workflow dispatches were run for LOG-921.
+
+**Decision requested:** approve or decline implementation of the two exact C4 test cases and manual-only workflow described above. Approval to implement does not authorize dispatch; the exact runtime run needs its own separate approval.
