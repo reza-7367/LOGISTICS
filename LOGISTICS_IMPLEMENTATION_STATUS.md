@@ -2159,3 +2159,12 @@ This resolves the lifecycle representation choice, not implementation authorizat
 **Accepted:** `RETIRED` cannot be reactivated through ordinary lifecycle operations. A specially authorized operation may reactivate it to `ACTIVE` only with a mandatory reason and actor attribution. All transitions are recorded in a dedicated `StoreLifecycleEvent` history containing previous/new status, timestamp, actor and reason. The current `Store.lifecycle_status` remains authoritative; ordinary application paths must not update/delete historical events. Exact schema, DB-level protections and retention rules remain open.
 
 No application code/model/migration/tests/SQL/Django commands/workflow/runtime action was performed or authorized. Bulk UX and PostgreSQL isolation/router/FK qualification remain open. LOG-904-D1 remains binding; C3 exact-schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-908 — VendorOrder creation and transaction settings source audit (2026-12-13)
+
+**Static finding:** the only explicit production VendorOrder creation call found in the reviewed application paths is `orders/views.py:191` within `order_create`. The atomic block can create UserAddress and parent Order before it creates VendorOrder rows; no Store `select_for_update()` occurs first. `VendorOrder.store` is `CASCADE`. Settings source declares one default PostGIS alias and no router, `ATOMIC_REQUESTS`, or explicit isolation override. Django 6.1.3 and psycopg 3.3.8 are pinned.
+
+**Not established:** actual deployed `transaction_isolation`, database/role defaults, proxy/pool settings, actual connection alias, outer transaction boundaries, FK deferrability/validation, and full cross-path lock graph. No PostgreSQL connection or runtime query was made. See `LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md`.
+
+No application code/model/migration/test/SQL/Django command/database/workflow changed or ran. Implementation and runtime qualification remain separately gated. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
