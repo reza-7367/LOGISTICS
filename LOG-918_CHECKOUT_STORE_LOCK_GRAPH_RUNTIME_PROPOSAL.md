@@ -158,16 +158,22 @@ This document is a proposal only. It does not authorize implementation, test exe
 
 Before any run, present the exact workflow file, exact test labels, disposable database boundary and artifact contract, then obtain the owner's explicit approval for that exact run under AGENTS.md / LOG-857.
 
-## 10. Current disposition
+## 10. Original proposal disposition (historical; superseded by Section 11)
 
-- Four real-path cases designed: YES.
-- Exact six-label test scope specified: YES.
-- Runtime wait-graph observed: NO.
-- Test code implemented: NO.
-- Dedicated workflow implemented: NO.
-- Workflow dispatched: NO.
-- Production configuration qualified: NO.
-- Physical Design Freeze: NO.
-- Global Implementation Authorization: NO-GO outside separately approved slices.
+At proposal creation: four real-path cases designed; exact six-label scope specified; runtime wait graph not observed; implementation and workflow not yet created; no workflow dispatched; production configuration not qualified. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved slices.
 
-No application code, tests, SQL, Django command, database connection, migration or workflow was changed or executed while preparing this proposal.
+
+
+
+## 11. Implementation and current execution gate (2026-12-13)
+
+The design in this proposal has now been implemented and merged in [PR #61](https://github.com/reza-7367/LOGISTICS/pull/61), merge commit `99f56d23152a82189f56d431551e2521f3ceb5c7`.
+
+- Four new real-path cases exist in `orders.tests.CheckoutStoreLockGraphConcurrencyTests`.
+- Dedicated workflow exists at `.github/workflows/log-918-checkout-store-lock-graph.yml`; it is manual-only and accepts only `log-918-four-real-path-races`.
+- The workflow's exact six-label command and artifact validation are recorded in [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md).
+- No tests, Django commands, migrations, SQL, database connections or workflow dispatch have been executed. Runtime wait-graph evidence remains NO.
+- A separate explicit owner approval is required before dispatching that exact six-label scope.
+- The four real-path cases target READ COMMITTED only. The existing REPEATABLE READ case remains helper-level. StoreAdmin HTTP confirmation UI and production database configuration are not qualified.
+
+Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
