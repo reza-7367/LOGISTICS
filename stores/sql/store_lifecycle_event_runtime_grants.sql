@@ -18,6 +18,9 @@ BEGIN
     IF runtime_role_oid = table_owner_oid THEN
         RAISE EXCEPTION 'pinmarket_runtime must not own StoreLifecycleEvent';
     END IF;
+    IF pg_has_role(runtime_role_oid, table_owner_oid, 'MEMBER') THEN
+        RAISE EXCEPTION 'pinmarket_runtime must not be a member of the StoreLifecycleEvent table-owner role';
+    END IF;
     IF EXISTS (
         SELECT 1 FROM pg_roles
          WHERE oid = runtime_role_oid
