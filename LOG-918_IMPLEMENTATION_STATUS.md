@@ -1,7 +1,7 @@
 # LOG-918 — Implementation and runtime-qualification gate
 
 **Date:** 2026-12-13  
-**Classification:** IMPLEMENTED / NOT RUNTIME-QUALIFIED / MANUAL RUN APPROVAL REQUIRED  
+**Classification:** IMPLEMENTED / RUNTIME-QUALIFIED FOR EXACT FOUR READ COMMITTED INTERLEAVINGS / CLOSED WITHIN SCOPE  
 **Repository:** reza-7367/LOGISTICS  
 **Base:** `main`  
 **Merge commit:** `99f56d23152a82189f56d431551e2521f3ceb5c7`  
@@ -112,3 +112,34 @@ Owner-approved run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/
 - Artifact ID `16681910768`, name `log-918-lock-graph-49127283282`, ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. `lock_graph.json` SHA-256 `27df7b30262bcf39bba8afb4de5eb55cc009f362bcc32d68d497e48e5ad0e46f`.
 
 This closes the bounded LOG-918 runtime qualification for the four real-path interleavings at READ COMMITTED and the two named regressions. It does not qualify StoreAdmin's full HTTP confirmation UI, real-path REPEATABLE READ, production configuration/roles, exhaustive global lock graph, or production deployment. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
+
+
+## 6. Final runtime qualification — Run 49127283282
+
+The owner manually dispatched the exact allowlisted scope after a separate explicit approval. The approval is consumed; no further dispatch or rerun is authorized by it.
+
+- Run: [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282)
+- Job: `151121921356`
+- Tested commit: `531f60a6975c94f998af719732231470085db459`
+- Environment: disposable PostgreSQL 18.6 / PostGIS; no production database.
+- Exact six-test command: six tests found; all six passed; `Ran 6 tests ... OK`; exit code 0.
+- Four real-path records: all `PASS`; consolidated evidence `evidence_complete=true`, `record_count=4`, no validation errors.
+- Each race observed distinct backend PIDs, READ COMMITTED on both connections, the exact expected blocker from `pg_blocking_pids()`, and `Lock/transactionid` wait.
+- Checkout→StoreAdmin delete: deletion waited, Checkout completed, deletion rejected due to order history; Store retained.
+- StoreAdmin delete→Checkout: Checkout waited, deletion completed, Checkout failed closed; no Order/VendorOrder created.
+- Checkout→Order-first fulfillment authorization: authorization waited; expected Checkout and authorization invariants held.
+- Order-first authorization→Checkout: Checkout waited; expected authorization and Checkout invariants held.
+- Both existing lifecycle regression tests passed. The REPEATABLE READ test remains helper-level only.
+- Artifact: `16681910768`; ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`.
+- `lock_graph.json` SHA-256: `27df7b30262bcf39bba8afb4de5eb55cc009f362bcc32d68d497e48e5ad0e46f`.
+
+A PostgreSQL `40001` occurred during the expected helper-level REPEATABLE READ regression; that test passed. This is a serialization failure, not a deadlock.
+
+## 7. Final disposition and limits
+
+- LOG-918: **CLOSED / PASS** for the four named real-path READ COMMITTED interleavings and two named lifecycle regressions.
+- No deadlock occurred in these four tested interleavings.
+- No claim is made for real-path REPEATABLE READ, the full Admin HTTP confirmation UI, unreviewed writers, global deadlock absence, production roles/configuration/isolation, or deployment.
+- StoreAdmin test coverage invokes the actual `delete_model` / `delete_stores` boundary, not the full Admin confirmation UI.
+- No application code, ORM, model, migration or workflow was changed in the final evidence review. No additional tests or Actions runs were executed.
+- See [LOG-919](LOG-919_POST_LOG918_LOCK_GRAPH_EVIDENCE_RECONCILIATION.md) for consolidated lock-graph status.
