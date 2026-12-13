@@ -456,3 +456,12 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - LOG-918_IMPLEMENTATION_STATUS.md — run 49125694733 result: two Store/Admin races passed; two authorization races errored on missing make_order(); PR #63 merged to restore the helper.
 - LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md — includes both runtime attempts, artifact identity, evidence and qualification limits.
 - PR #63 merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f; correction has static review only and awaits a separately approved runtime validation.
+
+
+## LOG-918 — successful runtime evidence (2026-12-13)
+
+- [Run 49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) passed all six approved tests on main commit `531f60a6975c94f998af719732231470085db459`; the workflow used disposable PostgreSQL 18.6/PostGIS and the exact `log-918-four-real-path-races` scope.
+- All four real-path race records are PASS with distinct backend PIDs, READ COMMITTED isolation, and the expected blocker PID confirmed by `pg_blocking_pids()`. The two Order-first authorization paths now qualify. No deadlock occurred.
+- Both existing Store lifecycle regressions passed. REPEATABLE READ remains helper-level; StoreAdmin's full HTTP confirmation UI and production DB roles/configuration remain outside scope.
+- Artifact ID `16681910768`, SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. See `LOG-918_IMPLEMENTATION_STATUS.md` and `LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md`.
+- The bounded LOG-918 run is complete. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices. No production DB/config/deployment access occurred.
