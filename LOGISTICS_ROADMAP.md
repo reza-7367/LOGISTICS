@@ -2497,3 +2497,11 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Run https://github.com/reza-7367/LOGISTICS/actions/runs/49125694733 passed both Store/Admin real-path races and both existing lifecycle regressions. The two Order-first authorization cases errored before lock setup because the TransactionTestCase class lacked the inherited make_order() helper.
 - Corrective PR https://github.com/reza-7367/LOGISTICS/pull/63 adds that helper without reverting TransactionTestCase; merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only; runtime validation remains incomplete.
 - Only 2/4 real-path races are qualified. A new exact-scope owner approval is required before another manual workflow dispatch. Detailed evidence is in LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md.
+
+
+### LOG-918 — successful runtime qualification (run 49127283282)
+- Owner-approved run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) completed successfully on main commit `531f60a6975c94f998af719732231470085db459` with the exact allowlisted six-test scope and disposable PostgreSQL 18.6/PostGIS.
+- All six tests passed. All four real-path race records are PASS; evidence is complete, with distinct backend PIDs, READ COMMITTED on both connections, and the expected blocker PID observed via `pg_blocking_pids()` in every race. No deadlock occurred.
+- This resolves the two previously unqualified Order-first authorization interleavings as well as the two StoreAdmin/Checkout interleavings. Both existing lifecycle regressions passed; REPEATABLE READ remains helper-level only.
+- Artifact ID `16681910768`; ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. Full details: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md) and [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md).
+- Bounded LOG-918 runtime qualification is complete for the exact six labels. This does not change Physical Design Freeze NO or Global Implementation Authorization NO-GO outside separately approved slices; production roles/configuration, full Admin HTTP UI and real-path REPEATABLE READ remain unqualified.
