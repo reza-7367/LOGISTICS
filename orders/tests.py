@@ -5873,20 +5873,6 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
         vendor_order.refresh_from_db()
         return order, vendor_order
 
-    def _checkout_worker(self, result, errors, name):
-        from django.test import Client
-        from django.db import close_old_connections
-        close_old_connections()
-        try:
-            client = Client()
-            client.cookies = self.client.cookies.copy()
-            response = client.post(reverse("orders:order_create"), {"saved_address": self.home.pk})
-            result.append(response.status_code)
-        except Exception as exc:
-            errors.append(exc)
-        finally:
-            close_old_connections()
-
     def test_real_checkout_store_lock_then_store_admin_delete_waits_and_is_rejected(self):
         import threading
         from unittest.mock import patch
