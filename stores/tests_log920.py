@@ -10,6 +10,7 @@ from django.db import close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 
 from stores.models import Store, StoreMembership, Vendor
+from stores.admin import StoreAdmin
 from stores.services import add_store_member
 
 
@@ -136,7 +137,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
         )
 
     def _admin_delete(self):
-        store_admin = admin.site._registry[Store]
+        store_admin = StoreAdmin(Store, admin.site)
         store = Store.objects.get(pk=self.store.pk)
         store_admin.delete_model(None, store)
         return "deleted"
