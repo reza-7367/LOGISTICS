@@ -1,0 +1,182 @@
+name: LOG-920 Store membership vs Admin delete lock graph
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_scope:
+        description: Exact allowlisted qualification scope
+        required: true
+        type: choice
+        options:
+          - log-920-two-real-membership-admin-races
+
+permissions:
+  contents: read
+
+concurrency:
+  group: log-920-membership-admin-races-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  membership-admin-lock-graph:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_scope == 'log-920-two-real-membership-admin-races' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: logistics_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d logistics_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DB_NAME: logistics_ci
+      DB_USER: postgres
+      DB_PASSWORD: ci-only-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PAYMENT_SIMULATION: "1"
+      LOG_920_RECORDS_DIR: artifacts/membership_admin_records
+      LOG_920_TEST_SCOPE: ${{ inputs.test_scope }}
+    steps:
+      - name: Reject any non-allowlisted invocation before database work
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_EVENT_NAME}" = "workflow_dispatch"
+          test "${{ inputs.test_scope }}" = "log-920-two-real-membership-admin-races"
+      - name: Checkout the exact dispatched commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install native GIS dependencies
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Enable PostGIS
+        run: |
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+      - name: Apply repository migrations to disposable PostgreSQL
+        run: python manage.py migrate --noinput
+      - name: Run only the two approved LOG-920 race tests
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          set +e
+          python manage.py test stores.tests_log920.StoreMembershipAdminDeleteRaceTests --verbosity 2 2>&1 | tee artifacts/test.log
+          test_status=${PIPESTATUS[0]}
+          echo "${test_status}" > artifacts/test_exit_code.txt
+          exit "${test_status}"
+      - name: Validate structured wait-graph evidence and write manifest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          evidence_complete=$(python - <<'PY'
+          import glob, json, os, subprocess
+          expected_labels = {
+              "stores.tests_log920.StoreMembershipAdminDeleteRaceTests.test_admin_delete_store_lock_first_serializes_real_add_member",
+              "stores.tests_log920.StoreMembershipAdminDeleteRaceTests.test_add_member_store_lock_first_serializes_real_admin_delete",
+          }
+          records = []
+          errors = []
+          for path in sorted(glob.glob("artifacts/membership_admin_records/*.json")):
+              with open(path, encoding="utf-8") as stream:
+                  records.append(json.load(stream))
+          if len(records) != 2:
+              errors.append(f"expected exactly two race records, found {len(records)}")
+          observed = set()
+          for record in records:
+              label = record.get("test_label")
+              observed.add(label)
+              if record.get("schema") != "log-920.membership-admin-lock-graph/v1":
+                  errors.append(f"{label}: unexpected schema")
+              if record.get("status") != "PASS":
+                  errors.append(f"{label}: status is not PASS")
+              pids = record.get("backend_pids", {})
+              if len(pids) != 3 or len(set(pids.values())) != 3:
+                  errors.append(f"{label}: expected three distinct backend PIDs")
+              if set(record.get("isolation", {}).values()) != {"read committed"}:
+                  errors.append(f"{label}: all three connections must be READ COMMITTED")
+              if record.get("observed_blocking_pids") != [record.get("expected_blocker_pid")]:
+                  errors.append(f"{label}: primary blocker observation mismatch")
+              if record.get("wait_event_type") != "Lock" or not record.get("wait_event") or not record.get("waiting_query"):
+                  errors.append(f"{label}: primary PostgreSQL wait evidence incomplete")
+              intermediate = record.get("intermediate_admin_blocker") or record.get("intermediate_membership_blocker") or {}
+              if intermediate.get("observed_blocking_pids") != [intermediate.get("expected_blocker_pid")]:
+                  errors.append(f"{label}: intermediate scheduler blocker observation mismatch")
+              if intermediate.get("wait_event_type") != "Lock" or not intermediate.get("wait_event"):
+                  errors.append(f"{label}: intermediate wait evidence incomplete")
+              if record.get("sqlstate") is not None:
+                  errors.append(f"{label}: unexpected SQLSTATE {record.get('sqlstate')}")
+              if not all(record.get("invariants", {}).values()):
+                  errors.append(f"{label}: one or more final invariants are false")
+              if not record.get("outcomes") or not record.get("timestamps"):
+                  errors.append(f"{label}: outcome/timestamp evidence missing")
+          if observed != expected_labels:
+              errors.append(f"test labels mismatch; observed={sorted(observed)}")
+          exit_code = open("artifacts/test_exit_code.txt", encoding="utf-8").read().strip() if os.path.exists("artifacts/test_exit_code.txt") else None
+          if exit_code != "0":
+              errors.append(f"focused test exit code is {exit_code!r}, not 0")
+          log_path = "artifacts/test.log"
+          if not os.path.exists(log_path):
+              errors.append("test.log missing")
+          else:
+              log_text = open(log_path, encoding="utf-8").read()
+              for label in expected_labels:
+                  if label.rsplit(".", 1)[-1] not in log_text:
+                      errors.append(f"test log missing {label}")
+          version = subprocess.check_output(
+              ["psql", "-h", os.environ["DB_HOST"], "-U", os.environ["DB_USER"],
+               "-d", os.environ["DB_NAME"], "-Atc", "SHOW server_version"],
+              env={**os.environ, "PGPASSWORD": os.environ["DB_PASSWORD"]},
+              text=True,
+          ).strip()
+          payload = {
+              "schema": "log-920.lock-graph-summary/v1",
+              "tested_commit": os.environ["GITHUB_SHA"],
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "test_scope": os.environ["LOG_920_TEST_SCOPE"],
+              "postgresql_server_version": version,
+              "expected_case_count": 2,
+              "expected_test_labels": sorted(expected_labels),
+              "observed_records": records,
+              "record_count": len(records),
+              "test_command_exit_code": exit_code,
+              "evidence_complete": not errors,
+              "validation_errors": errors,
+          }
+          with open("artifacts/lock_graph.json", "w", encoding="utf-8") as stream:
+              json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
+          print("true" if not errors else "false")
+          PY
+          )
+          find artifacts -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/SHA256SUMS
+          test "$evidence_complete" = "true"
+      - name: Upload LOG-920 evidence even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-920-membership-admin-lock-graph-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
