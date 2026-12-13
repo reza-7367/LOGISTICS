@@ -1,4 +1,4 @@
-> **LATEST LOG-901 / LOG-904 CHECKPOINT — 2026-12-13:** LOG-901 Run #5 [49018745720](https://github.com/reza-7367/LOGISTICS/actions/runs/49018745720) proved the exact StoreAdmin Collector / `add_store_member` deadlock (PostgreSQL `40P01`); its audit was merged via PR #39. LOG-902 design, LOG-903 call-site/cascade audit and LOG-904 accepted policy are merged via PRs #40–#42. LOG-904-D1 prohibits physical deletion of any Store with one or more VendorOrders. LOG-905 is a documentation-only lifecycle/concurrency design; no implementation or runtime validation is authorized. C3 proof is exact-schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+> **LATEST LOG-906 CHECKPOINT — 2026-12-13:** Owner accepted LOG-906-D1: keep `Store.is_active` exclusively for admin approval/publication; add separate lifecycle status `ACTIVE` / `SUSPENDED` / `RETIRED`; retain `is_open` as the manual order-intake switch. Legacy `is_active=False` must not imply RETIRED. This is a design decision only; no implementation/migration/runtime validation is authorized. LOG-904-D1 order-history retention remains binding; C3 proof is exact LOG-901 Run #5 schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
 
 > **LATEST O1 DISPOSITION — LOG-898 / LOG-899 (2026-12-10):** Run [48408339185](https://github.com/reza-7367/LOGISTICS/actions/runs/48408339185) passed; exact-scope runtime evidence is one-way serialization, not a deadlock. LOG-899's read-only source audit found no reverse Order-lock request in the inspected Return Inspection transaction. S10/P1 remains open as a lock-scope/business-invariant and broader writer/admin/cascade question. O1 remains PARTIALLY MAPPED / OPEN; C3/C4 separate; Physical Design Freeze = **NO**; Global Implementation Authorization = **NO-GO**. See `LOG-899_RETURN_INSPECTION_REVERSE_EDGE_SOURCE_AUDIT.md`.
 > **LATEST C3/C4 DISPOSITION — LOG-900 (2026-12-12):** C3 and C4 source/Collector paths reconciled with E1/E0 schema evidence. Both remain conditional two-connection candidates; no deadlock or reciprocal wait is proven. Prepare C3/S.2 first with a deletable Store and empty PROTECT set; C4/S.3 follows only with a User/Vendor target free of Orders and every PROTECT dependant. No runtime execution is authorized by this read-only audit. See [LOG-900](LOG-900_C3_C4_DELETION_CASCADE_SOURCE_AUDIT.md).
@@ -3483,3 +3483,17 @@ Following accepted LOG-904-D1, source review finds that `Store.is_active` curren
 Full design: [LOG-905_STORE_LIFECYCLE_AND_ORDER_RETENTION_DESIGN.md](LOG-905_STORE_LIFECYCLE_AND_ORDER_RETENTION_DESIGN.md).
 
 This recommendation does not authorize app code, model/schema/migration changes, tests, SQL, Django commands, workflows or runtime experiments. Implementation and validation require separate explicit authorization. LOG-904-D1 remains the only accepted policy decision in this slice.
+
+
+## LOG-906-D1 — Separate Store lifecycle status accepted (2026-12-13)
+
+**Status: ACCEPTED OWNER DECISION.** The owner accepted the LOG-905 recommendation to keep `Store.is_active` exclusively for admin approval/publication and add a distinct Store lifecycle status with exactly three values: `ACTIVE`, `SUSPENDED`, and `RETIRED`. The existing `is_open` field remains the separate manual order-intake switch; weekly hours remain independent availability controls.
+
+Consequences recorded:
+- Do not interpret or backfill legacy `is_active=False` rows as retired; lifecycle backfill must preserve the distinction between unapproved and retired Stores.
+- New-order/public-discovery eligibility must include lifecycle ACTIVE in addition to the existing approval/open/hours/product checks.
+- Suspension/retirement must not delete existing VendorOrders or remove authorized management/history access.
+- The RETIRED reactivation policy and exact retirement audit metadata (timestamp/actor/reason vs immutable event history) remain open design details; this approval does not decide them.
+- LOG-904-D1 remains binding: any Store with at least one VendorOrder cannot be physically deleted. The LOG-905 Store-first concurrency and all-or-nothing bulk-delete design remains subject to implementation review and isolation qualification.
+
+This is a lifecycle-model decision only. It does **not** authorize model/code changes, migrations, tests, SQL, Django commands, workflow dispatch or runtime validation. Each implementation/runtime slice remains separately gated. See [LOG-905_STORE_LIFECYCLE_AND_ORDER_RETENTION_DESIGN.md](LOG-905_STORE_LIFECYCLE_AND_ORDER_RETENTION_DESIGN.md).
