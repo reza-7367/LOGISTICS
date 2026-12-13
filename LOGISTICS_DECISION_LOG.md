@@ -3654,3 +3654,9 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - No runtime evidence has been produced: no tests, SQL, Django commands, DB connections, migrations or workflow dispatch occurred during implementation.
 - Before execution, obtain explicit owner approval for the exact workflow input `test_scope=log-918-four-real-path-races`. Expected qualification is READ COMMITTED for the four real paths; the existing REPEATABLE READ regression remains helper-level only.
 - Implementation details and limits: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md). Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved slices.
+
+
+### LOG-918 runtime qualification update — run 49125694733
+- Two Store/Admin READ COMMITTED real-path interleavings now have runtime evidence: both passed with the expected PostgreSQL blocker PID and final invariants.
+- The two Order-first authorization interleavings did not reach lock observation; both errored because the TransactionTestCase class lacked make_order(). No conclusion is made for those two paths.
+- PR #63 restored the local fixture helper and merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Runtime revalidation requires a new explicit owner approval. This update does not change architecture or global authorization decisions.
