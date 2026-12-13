@@ -216,6 +216,33 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             f"query_fragment={query_fragment!r}, last_observation={last!r}"
         )
 
+    def _capture_wait_locks(self, *pids):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT pid, locktype, mode, granted, relation::text,
+                       transactionid::text, page, tuple
+                FROM pg_locks
+                WHERE pid = ANY(%s)
+                ORDER BY pid, granted, locktype, mode
+                """,
+                [list(pids)],
+            )
+            rows = cursor.fetchall()
+        return [
+            {
+                "pid": int(row[0]),
+                "locktype": row[1],
+                "mode": row[2],
+                "granted": bool(row[3]),
+                "relation_oid": row[4],
+                "transaction_id": row[5],
+                "page": row[6],
+                "tuple": row[7],
+            }
+            for row in rows
+        ]
+
     @staticmethod
     def _sqlstate(exc):
         current = exc
@@ -333,6 +360,19 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
                 transfer_state["pid"],
                 "accounts_user",
             )
+            wait_locks = self._capture_wait_locks(
+                admin_state["pid"],
+                transfer_state["pid"],
+            )
+            waiting_transaction_pids = {
+                item["pid"] for item in wait_locks
+                if item["locktype"] == "transactionid" and not item["granted"]
+            }
+            self.assertEqual(
+                waiting_transaction_pids,
+                {admin_state["pid"], transfer_state["pid"]},
+                f"expected both workers to hold ungranted transactionid waits: {wait_locks!r}",
+            )
         finally:
             if not released:
                 self._release_gate()
@@ -410,6 +450,7 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             "collector_vendor_delete_gate_wait": admin_vendor_gate_wait,
             "transfer_deferred_fk_wait": transfer_vendor_fk_wait,
             "collector_user_delete_wait": admin_user_wait,
+            "pg_locks_wait_snapshot": wait_locks,
             "reciprocal_wait_edges": [
                 {
                     "waiter_pid": transfer_state["pid"],
@@ -440,6 +481,7 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
                 "three_distinct_backend_pids": len(set(pids.values())) == 3,
                 "all_connections_read_committed": {observer_isolation, admin_state["isolation"], transfer_state["isolation"]} == {"read committed"},
                 "both_reciprocal_wait_edges_observed": True,
+                "both_workers_have_ungranted_transactionid_locks": waiting_transaction_pids == {admin_state["pid"], transfer_state["pid"]},
                 "exactly_one_40p01_victim": len(deadlock_victims) == 1,
                 "final_state_matches_victim_outcome": True,
                 "worker_backends_closed": True,
