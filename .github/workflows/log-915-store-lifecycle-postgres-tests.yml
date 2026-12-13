@@ -1,6 +1,16 @@
 name: LOG-915 Store lifecycle PostgreSQL tests
 
 on:
+  push:
+    branches:
+      - cloud/log-915-store-lifecycle-implementation
+    paths:
+      - "stores/**"
+      - "orders/**"
+      - "cart/**"
+      - "FreshMarket/settings.py"
+      - "requirements.txt"
+      - ".github/workflows/log-915-store-lifecycle-postgres-tests.yml"
   pull_request:
     paths:
       - "stores/**"
@@ -15,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: log-915-store-lifecycle-\${{ github.ref }}
+  group: log-915-store-lifecycle-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -50,7 +60,7 @@ jobs:
       - name: Checkout tested commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

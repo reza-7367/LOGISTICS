@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import router, transaction
 from django.db.models import Q
 from django.http import Http404
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -23,7 +23,7 @@ from stores.delivery import compute_delivery
 from stores.services import record_store_order_readiness
 from stores.lifecycle import lock_stores_for_vendor_order_creation
 from stores.location import get_active_location
-from stores.models import StoreMembership, StoreOrderReadiness
+from stores.models import Store, StoreMembership, StoreOrderReadiness
 from stores.permissions import (
     ALL_ROLES,
     get_store_membership_or_404,
@@ -160,9 +160,10 @@ def order_create(request):
     if submit and form.is_valid() and not cart_errors:
         cd = form.cleaned_data
         try:
-            with transaction.atomic():
+            db_alias = router.db_for_write(Store)
+            with transaction.atomic(using=db_alias):
                 locked_stores = lock_stores_for_vendor_order_creation(
-                    store_ids=[g["store"].pk for g in included]
+                    store_ids=[g["store"].pk for g in included], using=db_alias
                 )
                 for group in included:
                     group["store"] = locked_stores[group["store"].pk]
@@ -171,7 +172,7 @@ def order_create(request):
                 save_manual = bool(cd.get("save_address")) and saved_choice is None
                 address_title = saved_choice.title if saved_choice else (cd.get("address_title") if save_manual else "")
                 if save_manual:
-                    UserAddress.objects.create(
+                    UserAddress.objects.using(db_alias).create(
                         user=request.user,
                         title=cd["address_title"],
                         full_name=f"{cd['first_name']} {cd['last_name']}".strip(),
@@ -183,7 +184,7 @@ def order_create(request):
                         longitude=cd.get("longitude"),
                         is_default=not addresses,
                     )
-                master_order = Order.objects.create(
+                master_order = Order.objects.using(db_alias).create(
                     address_title=address_title,
                     user=request.user,
                     first_name=cd["first_name"],
@@ -196,7 +197,7 @@ def order_create(request):
                 )
                 for g in included:
                     distance = g["calc"]["distance_km"]
-                    vendor_order = VendorOrder.objects.create(
+                    vendor_order = VendorOrder.objects.using(db_alias).create(
                         order=master_order,
                         store=g["store"],
                         status="pending",
@@ -204,7 +205,7 @@ def order_create(request):
                         delivery_fee=g["calc"]["fee"],
                         delivery_distance_km=Decimal(str(round(distance, 2))) if distance is not None else None,
                     )
-                    OrderItem.objects.bulk_create([
+                    OrderItem.objects.using(db_alias).bulk_create([
                         OrderItem(
                             vendor_order=vendor_order,
                             product=i["product"],
