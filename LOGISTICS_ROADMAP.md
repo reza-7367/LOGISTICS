@@ -2339,3 +2339,8 @@ LOG-908 narrowed the reviewed in-repository VendorOrder creation path to `orders
 LOG-909 confirms the accepted lifecycle model is not implemented in the current source: Store still has only `is_active` and `is_open`, with no `lifecycle_status` or `StoreLifecycleEvent`. StoreAdmin still uses default single/bulk deletion (no `delete_model`/`delete_queryset` override). Existing `StoreOrderReadiness` has partial append-only guards, but its queryset does not block `bulk_update`/`bulk_create`; do not copy it unchanged as the LOG-907 audit-history implementation.
 
 Open design gates: event retention after permitted deletion of a no-VendorOrder Store (recommended SET_NULL plus immutable Store identity snapshot), actor FK/identity retention, exact Django 6.1.3 Admin rejection UX, and LOG-908 runtime qualification of PostgreSQL isolation/alias/transaction/FK behavior. No code, tests, SQL, Django commands, DB connections or workflows were run. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-910 — Accepted lifecycle-event retention semantics (2026-12-13)
+
+Owner accepted nullable `StoreLifecycleEvent.store` with `on_delete=SET_NULL` and an immutable Store identity snapshot preserving at least the historical Store PK. Lifecycle events therefore survive permitted deletion of a Store with no VendorOrder history. LOG-904-D1 remains unchanged: any Store with any VendorOrder cannot be physically deleted. Additional snapshot fields, actor retention, complete append-only enforcement, Admin bulk-rejection UX, and runtime PostgreSQL/lock-graph qualification remain open. Documentation only; no implementation/runtime action. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
