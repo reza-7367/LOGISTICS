@@ -467,3 +467,10 @@ No app code/model/migration/test/SQL/Django command/workflow/runtime action was 
 Read `LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md`. The bounded source inventory found Checkout (`orders/views.py:191`) as the only explicit VendorOrder creation path in reviewed application modules. It currently creates optional UserAddress and parent Order before VendorOrder and lacks a Store-first lock. Settings source has one default PostGIS alias and no router, `ATOMIC_REQUESTS`, or explicit isolation override; effective deployed PostgreSQL isolation is still unknown.
 
 **Next gate:** before code changes, obtain separately authorized runtime/configuration evidence for effective PostgreSQL isolation, database alias, role/database defaults, transaction boundaries, connection pooling/proxy behavior and FK semantics; then reconcile the full lock graph including payment finalization and Store deletion. Do not execute SQL, Django commands, tests, database connections or workflows without fresh explicit authorization. No application implementation is authorized. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-909 handoff — lifecycle event and StoreAdmin deletion audit (2026-12-13)
+
+Read `LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md`. Store still has no lifecycle field/event model. StoreAdmin has no custom `delete_model`/`delete_queryset`, so default single/bulk deletion remains. Existing StoreOrderReadiness append-only guards do not cover `bulk_update`/`bulk_create` and are not a complete template. LOG-909 recommends owner review of SET_NULL plus immutable Store identity snapshot for event retention after permitted no-order Store deletion; actor retention and exact Django 6.1.3 Admin rejection UX remain open.
+
+No code/tests/SQL/Django commands/database connections/workflow run. Continue static design only until owner decisions and separate implementation/runtime authorizations. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
