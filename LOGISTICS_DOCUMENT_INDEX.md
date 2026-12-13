@@ -20,6 +20,8 @@
 
 ## 1. Canonical control documents
 
+- [LOG-919_POST_LOG918_LOCK_GRAPH_EVIDENCE_RECONCILIATION.md](LOG-919_POST_LOG918_LOCK_GRAPH_EVIDENCE_RECONCILIATION.md) — consolidated post-LOG-918 classification of exact deadlock proofs, one-way serialization evidence, bounded source findings, open C3/C4/O1/S10 questions and next remediation-design gate.
+
 - [LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md](LOG-897_O1_MEMBERSHIP_AND_RETURN_INSPECTION_EVIDENCE_PLAN.md) — source-level O1 plan, owner-approved Harness/Workflow scope and execution history.
 - [LOG-897_RUN1_FAILURE_AUDIT.md](LOG-897_RUN1_FAILURE_AUDIT.md) — independent Run #1 artifact/log audit: setup and 51 migrations passed; both membership cases stopped before FK staging; SQL audit failed outside atomic; bounded correction scope and no-deadlock conclusion.
 - Workflow: `.github/workflows/wp02-log897-membership-return-inspection.yml` — manual-only, main-only, disposable PostgreSQL; no automatic dispatch.
