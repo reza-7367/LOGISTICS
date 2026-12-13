@@ -95,3 +95,20 @@ The owner approved a fresh run after PR #62. Run https://github.com/reza-7367/LO
 - Artifact ID 16680847693, name log-918-lock-graph-49125694733, ZIP SHA-256 7ee1c12820c63a9618b3bd265a7b3321a347914068dc7281c624367787ef56fd.
 
 Corrective PR https://github.com/reza-7367/LOGISTICS/pull/63 adds a local make_order() fixture helper while retaining TransactionTestCase. It merged to main as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only: no tests, Django commands, SQL, database connections, migrations, or workflow dispatches were run for this correction. A new exact-scope owner approval is required before the next runtime attempt.
+
+
+## Third runtime attempt — successful qualification (2026-12-13)
+
+Owner-approved run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) completed successfully on `main` commit `531f60a6975c94f998af719732231470085db459`, with event `workflow_dispatch`, scope `log-918-four-real-path-races`, and disposable PostgreSQL 18.6/PostGIS.
+
+- All six exact test labels passed: four real-path concurrency cases and both existing Store lifecycle regression cases. `test.log` reports `Ran 6 tests ... OK`; test command exit code is 0.
+- All four real-path records are `PASS`; consolidated `lock_graph.json` reports `evidence_complete=true`, `record_count=4`, and no validation errors.
+- Each race used distinct backend PIDs, READ COMMITTED isolation, and observed exactly the expected blocker PID through `pg_blocking_pids()`. Wait events were `Lock/transactionid`. No 40P01 deadlock was reported.
+- Checkout → StoreAdmin delete: Admin waited behind Checkout, then was rejected for existing order history; Checkout returned 302; one Order and one VendorOrder remained and Store was retained.
+- StoreAdmin delete → Checkout: Checkout waited behind Admin; Admin deletion completed; Checkout returned 200 and created no Order/VendorOrder; Store was deleted.
+- Checkout → Order-first authorization: authorization waited behind Checkout; Checkout returned 302; authorization ended ACTIVE; invariants for the new Checkout Order and one active existing authorization held.
+- Order-first authorization → Checkout: Checkout waited behind authorization; authorization ended ACTIVE; Checkout returned 302; the same invariants held.
+- Both Store lifecycle regressions passed, including the helper-level REPEATABLE READ stale-delete case. This does not qualify the four real paths under REPEATABLE READ.
+- Artifact ID `16681910768`, name `log-918-lock-graph-49127283282`, ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. `lock_graph.json` SHA-256 `27df7b30262bcf39bba8afb4de5eb55cc009f362bcc32d68d497e48e5ad0e46f`.
+
+This closes the bounded LOG-918 runtime qualification for the four real-path interleavings at READ COMMITTED and the two named regressions. It does not qualify StoreAdmin's full HTTP confirmation UI, real-path REPEATABLE READ, production configuration/roles, exhaustive global lock graph, or production deployment. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices.
