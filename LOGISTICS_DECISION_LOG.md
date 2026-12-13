@@ -3535,3 +3535,17 @@ Following accepted LOG-910 Store-event retention semantics, LOG-911 proposes (no
 The proposal makes the lifecycle transition service the only supported event-insert path; ordinary Admin/API/app paths must not edit/delete events, and ordinary `bulk_create` must not bypass transition validation. ORM protections must cover instance save/delete, queryset update/delete and bulk_update. Critical compatibility point: the accepted Store FK SET_NULL (and proposed actor FK SET_NULL) necessarily nulls a live FK, so blanket update guards/triggers would break retention. Permit only the narrowly qualified FK-to-NULL referential transition while keeping event facts and snapshots immutable. Prefer distinct runtime and migration/table-owner DB roles where feasible; qualify PostgreSQL trigger/privilege behavior rather than claiming absolute immutability.
 
 Owner decision remains required. See [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md). No code, tests, SQL, Django commands, database connection, workflow or runtime experiment was performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-911-D1 — Accepted actor retention and append-only controls (2026-12-13)
+
+Owner accepted the LOG-911 recommendations:
+
+1. `StoreLifecycleEvent.actor` is nullable with `on_delete=SET_NULL`; account deletion is not blocked by lifecycle history and must not delete the event.
+2. Preserve the actor's historical primary-key value and username/stable display label captured at event time. Do not retain email, phone, address, authentication identifiers or unrelated profile data. The display label is retained personal data and its purpose, access controls, retention and privacy/deletion handling must be documented.
+3. The lifecycle transition service is the only supported application path for event insertion. Ordinary app/Admin/API paths cannot edit or delete existing events; ordinary `bulk_create` cannot bypass transition validation. Corrections require a new attributable event/compensating record.
+4. Append-only protections must cover instance save/delete, queryset update/delete, bulk_update/bulk_create, Admin and API paths.
+5. The accepted Store and actor SET_NULL relationships require a narrowly scoped FK-to-NULL referential action. Only those live FK values may be nulled; immutable event facts and identity snapshots must not change. No broad FK-update exception.
+6. Prefer separate runtime and migration/table-owner DB roles where feasible. Qualify PostgreSQL permissions, triggers, FK actions and Django Collector behavior together; do not claim absolute immutability against database owners/superusers or privileged operators.
+
+LOG-911-D1 is a design decision only. It does not authorize implementation, model/code changes, migrations, tests, SQL, Django commands, DB connections, workflow dispatch or runtime validation. LOG-910 Store retention and LOG-904-D1 VendorOrder retention remain binding. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**. Full design: [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md).
