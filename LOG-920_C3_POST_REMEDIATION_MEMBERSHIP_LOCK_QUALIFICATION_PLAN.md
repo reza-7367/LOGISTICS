@@ -2,9 +2,9 @@
 
 **Date:** 2026-12-13  
 **Repository:** `reza-7367/LOGISTICS`  
-**Reviewed baseline:** `main` at `89aaff22cf630fd87c8a71be438c4f2c6c77efd7`  
-**Scope:** read-only source audit and narrowly scoped post-remediation qualification plan.  
-**Status:** REMEDIATION ALREADY IMPLEMENTED ON MAIN / C3-SPECIFIC POST-FIX RUNTIME QUALIFICATION OPEN.
+**Reviewed baseline:** `main` at `b336b8b15d62f6f2f97bbaeaaa00cd470710bbcc`  
+**Scope:** source audit plus two focused real-path concurrency tests and a manual-only disposable-PostgreSQL workflow.  
+**Status:** SOURCE REMEDIATION ALREADY IMPLEMENTED / TWO POST-FIX REAL-PATH TESTS AND MANUAL WORKFLOW PREPARED / RUNTIME QUALIFICATION OPEN.
 
 ## 1. Executive conclusion
 
@@ -78,45 +78,40 @@ The two paths no longer request Store and OWNER membership in opposite order. If
 
 Accordingly, C3/S.2 should be classified as **IMPLEMENTED / SOURCE-ALIGNED / POST-FIX MEMBERSHIP RUNTIME QUALIFICATION OPEN**, not as fully runtime-closed.
 
-## 4. Focused post-fix qualification proposal
+## 4. Implemented post-fix qualification harness (not yet executed)
 
-Prepare a dedicated manual-only, main-only workflow against a job-local disposable PostgreSQL 18/PostGIS database. Do not reuse the pre-fix LOG-901 harness schedule as proof without changing its assertions to expect one-way serialization and the corrected outcomes.
+A focused test module and dedicated manual-only workflow have been added on the LOG-920 branch.
+
+- Test module: `stores/tests_log920.py`
+- Test class: `stores.tests_log920.StoreMembershipAdminDeleteRaceTests`
+- Workflow: `.github/workflows/log-920-membership-admin-lock-graph.yml`
+- Exact workflow scope: `log-920-two-real-membership-admin-races`
+- Backend: job-local disposable PostgreSQL 18/PostGIS; no production/staging database.
+
+Both tests invoke the real `add_store_member()` service and the registered `StoreAdmin.delete_model()` callback. The callback delegates to the real `delete_stores()` service and Django Collector. The harness uses a third independent transaction to hold the actual OWNER membership row as a deterministic scheduling barrier. It does not replace or mock the Store `SELECT FOR UPDATE`, membership service, Admin callback or Collector. Each application worker is run inside a real outer transaction, matching the Admin request transaction boundary and measuring isolation from inside that transaction.
 
 ### Case A — Admin deletion acquires Store first
 
-1. Use a committed fixture containing one Store, its active OWNER membership and no VendorOrder/PROTECT dependants.
-2. Start the real StoreAdmin single-delete callback on one independent connection.
-3. Pause the test worker only after the actual `delete_stores()` Store `FOR UPDATE` has been acquired and before Collector work.
-4. Start the real `add_store_member()` service on a second connection.
-5. Require a distinct backend PID and observe the membership worker blocked by the Admin PID through `pg_blocking_pids()`; capture the PostgreSQL lock wait.
-6. Release the Admin worker. It completes Collector deletion and commits. The membership worker resumes and fails closed because the Store no longer exists.
-7. Assert Store and memberships are absent; no target membership was created; no worker error other than the expected missing/deleted Store outcome occurred; no SQLSTATE `40P01`.
+1. A third connection locks the fixture's active OWNER membership row.
+2. The real StoreAdmin callback acquires the Store `FOR UPDATE` lock, reaches Collector and waits on the barrier's OWNER membership row. The harness observes the Admin backend blocked by the barrier backend on SQL involving `stores_storemembership`.
+3. The real `add_store_member()` worker starts and must wait on the Store row held by Admin. The harness requires the membership worker's exact blocker list to contain only the Admin PID, with a PostgreSQL `Lock` wait and SQL involving `stores_store`.
+4. The barrier is released. Admin completes deletion and commits; the membership service resumes and fails with the expected Store.DoesNotExist outcome.
+5. Final invariants: Store absent, all StoreMembership rows absent, no target membership created, three distinct backend PIDs, READ COMMITTED on all three transactions, no `40P01`.
 
 ### Case B — Membership service acquires Store first
 
-1. Use the same clean, committed fixture.
-2. Start the real `add_store_member()` service on one independent connection.
-3. Pause only after its real Store `FOR UPDATE` acquisition and before the OWNER/target membership work completes.
-4. Start the real StoreAdmin single-delete callback on a second connection.
-5. Require the Admin backend to wait on the membership backend at the Store lock, verified with `pg_blocking_pids()` and distinct backend PIDs. Confirm Collector membership DELETE has not begun while Admin is blocked at Store.
-6. Release the membership worker; it creates the target membership and commits. Admin then acquires Store and performs the normal Collector deletion.
-7. Assert the membership operation completed successfully before deletion, then Store and all StoreMembership rows are absent after Admin commits; no `40P01`.
+1. A third connection locks the fixture's active OWNER membership row.
+2. The real `add_store_member()` worker acquires Store `FOR UPDATE` and waits for the OWNER membership row. The harness observes the membership backend blocked by the barrier backend on SQL involving `stores_storemembership`.
+3. The real StoreAdmin callback starts and must wait on the Store row held by the membership worker. The harness requires the Admin worker's exact blocker list to contain only the membership PID, with a PostgreSQL `Lock` wait and SQL involving `stores_store`.
+4. The barrier is released. Membership creation completes and commits; Admin resumes, runs the normal Collector deletion and commits.
+5. Final invariants: membership creation returned successfully before deletion, Store absent, all StoreMembership rows absent, three distinct backend PIDs, READ COMMITTED on all three transactions, no `40P01`.
 
-The exact test hook must be test-only and must not replace the real `select_for_update()`, the service call, the Admin callback or Collector operation. If a safe hook cannot be placed without changing production behavior, use a deterministic external scheduler lock and prove the actual application blocker separately; do not fabricate the expected wait edge.
+### Evidence and fail-closed requirements
 
-### Shared acceptance requirements
-
-For each schedule:
-
-- separate PostgreSQL connections and distinct backend PIDs;
-- record actual transaction isolation on both application connections;
-- observe exactly the expected blocker PID through `pg_blocking_pids()` and a PostgreSQL Lock wait;
-- capture the relevant SQL statements/phase markers;
-- fail closed on missing/extra blockers, timeout, unexpected worker exception, unexpected SQLSTATE or invariant mismatch;
-- explicitly assert no `40P01`;
-- always release barriers and prove cleanup/no residual worker backends.
-
-Add a bounded Admin bulk-path assertion that both selected Stores are locked in ascending PK order before the single Collector operation, and retain the existing all-or-nothing VendorOrder-history regression. Do not broaden this into Full Suite.
+- Each test records backend PIDs, transaction isolation, exact primary blocker, intermediate scheduler blocker, PostgreSQL wait event and waiting SQL, outcomes, timestamps and final invariants.
+- The workflow requires exactly two JSON race records, exact test labels, three distinct PIDs per case, READ COMMITTED, exact blocker matches, Lock wait evidence, no SQLSTATE, all invariants true and test exit code zero.
+- Missing records, unexpected labels, missing/extra blockers, wrong SQL target, timeout, unexpected worker exception, SQLSTATE or invariant mismatch fail the qualification.
+- The workflow has only `workflow_dispatch`, an exact allowlisted input, a job-local disposable PostgreSQL service, and artifact upload even on failure. No automatic triggers were added.
 
 ## 5. Scope, risks and exclusions
 
@@ -129,11 +124,12 @@ Add a bounded Admin bulk-path assertion that both selected Stores are locked in 
 
 ## 6. Governance and execution status
 
-- Source audit: completed, read-only.
-- Application code/model/migration/schema/trigger: unchanged.
-- Tests, Django commands, SQL, database connections and Actions workflows: not run or dispatched for LOG-920.
-- A future test implementation or workflow change is a separate code/CI batch. Under `AGENTS.md` / LOG-857, any test or workflow dispatch requires explicit owner approval for the exact labels and manual-only run.
+- Source audit: completed.
+- Two focused real-path concurrency tests and the dedicated manual-only workflow: implemented on the LOG-920 branch, awaiting review/merge.
+- No tests, Django commands, SQL, database connections or Actions workflows were run or dispatched while preparing this batch.
+- The owner's approval in this task authorizes this code/test/workflow implementation only. A separate explicit approval is still required before dispatching the exact workflow scope `log-920-two-real-membership-admin-races`.
+- Application runtime code, models, migrations, schema and triggers: unchanged.
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO** outside separately approved slices.
 
-**Next bounded action:** owner approval for implementation of the two C3-specific real-path concurrency tests and a manual-only workflow; after review/merge, obtain a separate explicit approval for one exact disposable-PostgreSQL dispatch.
+**Next bounded action:** review and merge the focused code/workflow batch; then request a separate explicit approval for one manual disposable-PostgreSQL dispatch of the exact two-test scope.
