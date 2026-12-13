@@ -143,3 +143,20 @@ A PostgreSQL `40001` occurred during the expected helper-level REPEATABLE READ r
 - StoreAdmin test coverage invokes the actual `delete_model` / `delete_stores` boundary, not the full Admin confirmation UI.
 - No application code, ORM, model, migration or workflow was changed in the final evidence review. No additional tests or Actions runs were executed.
 - See [LOG-919](LOG-919_POST_LOG918_LOCK_GRAPH_EVIDENCE_RECONCILIATION.md) for consolidated lock-graph status.
+
+
+## 8. Independent successful rerun — Run 49137105791 (2026-12-13)
+
+After the prior successful qualification, the owner approved one additional exact-scope dispatch following the current correction sequence. Run [49137105791](https://github.com/reza-7367/LOGISTICS/actions/runs/49137105791) completed successfully on `main` commit `dbb401d14c89117346c5121128a0546fd059b910` (workflow_dispatch; job `151153303860`). The job used disposable PostgreSQL 18/PostGIS, applied migrations, and ran only the six allowlisted test labels.
+
+- Django output: `Ran 6 tests ... OK`; exit code 0. All six labels passed, including all four real-path races and both Store lifecycle regression cases.
+- Consolidated evidence: `evidence_complete=true`; four real-path records, all `PASS`; all expected fields and invariants present.
+- Each race used distinct backend PIDs and READ COMMITTED isolation on both connections. The observer saw exactly the expected blocker PID via `pg_blocking_pids()`; wait type/event was `Lock/transactionid`. No deadlock SQLSTATE (40P01) occurred.
+- Checkout→StoreAdmin delete: Admin waited on Checkout; Checkout returned 302; Admin rejected deletion for existing order history; Store retained with one Order and one VendorOrder.
+- StoreAdmin delete→Checkout: Checkout waited on Admin; Admin deleted Store; Checkout returned 200 and created no Order/VendorOrder; Store remained deleted.
+- Checkout→Order-first fulfillment authorization: authorization waited on Checkout; Checkout returned 302; authorization ended ACTIVE; new Checkout Order and one active existing authorization invariants held.
+- Order-first fulfillment authorization→Checkout: Checkout waited on authorization; authorization ended ACTIVE; Checkout returned 302; the same invariants held.
+- Both lifecycle regressions passed. The REPEATABLE READ case remains helper-level evidence only; it does not qualify the four real paths under REPEATABLE READ.
+- Artifact: [16686216111](https://github.com/reza-7367/LOGISTICS/actions/runs/49137105791/artifacts/16686216111), `log-918-lock-graph-49137105791`, ZIP digest `sha256:e7b3d1e23cf0cbc576a3029270620a1a194b0617598693ac8bde7e96f476c3fe`.
+
+This is a second successful exact-scope runtime qualification run, independently confirming the same four READ COMMITTED interleavings. It does not expand the qualification boundary: full Admin HTTP confirmation UI, real-path REPEATABLE READ, production roles/configuration/isolation, exhaustive global lock graph and production deployment remain unqualified. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices. No code or schema changes were made as part of this evidence review.
