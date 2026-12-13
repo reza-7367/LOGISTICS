@@ -123,16 +123,19 @@ jobs:
               "expected_blocker_pid", "observed_blocking_pids", "wait_event_type",
               "wait_event", "waiting_query", "sqlstate", "timestamps", "outcomes", "invariants"
           }
-          required_timestamps = {
+          required_timestamps = {"waiter_observed", "barrier_release", "transactions_completed"}
+          acquisition_timestamps = {
               "checkout_store_lock_acquired", "admin_store_lock_acquired",
-              "authorization_store_lock_acquired", "waiter_observed",
-              "barrier_release", "transactions_completed"
+              "authorization_store_lock_acquired"
           }
+          expected_record_labels = set(expected_labels[:4])
           for record in records:
               missing = sorted(required_fields - set(record))
               if missing:
                   validation_errors.append(f"{record.get('test_label', 'unknown')}: missing {missing}")
                   continue
+              if record["test_label"] not in expected_record_labels:
+                  validation_errors.append(f"unexpected real-path test record: {record['test_label']}")
               if record["status"] != "PASS":
                   validation_errors.append(f"{record['test_label']}: status={record['status']}")
               if len(set(record["backend_pids"].values())) != 2:
@@ -150,6 +153,9 @@ jobs:
               missing_times = sorted(required_timestamps - set(record["timestamps"]))
               if missing_times:
                   validation_errors.append(f"{record['test_label']}: missing timestamps {missing_times}")
+              observed_acquisitions = acquisition_timestamps.intersection(record["timestamps"])
+              if len(observed_acquisitions) != 1:
+                  validation_errors.append(f"{record['test_label']}: expected exactly one holder-lock timestamp, found {sorted(observed_acquisitions)}")
           exit_path = "artifacts/test_exit_code.txt"
           test_exit = open(exit_path, encoding="utf-8").read().strip() if os.path.exists(exit_path) else None
           if test_exit != "0":
