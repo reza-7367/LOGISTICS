@@ -511,7 +511,12 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
         self.assertEqual(preview["perms_needed"], [])
         self.assertTrue(
             preview["protected"],
-            "UserAdmin Collector must report the transferred-to Vendor as protected by Store",
+            "UserAdmin Collector must report protected dependencies after ownership transfer",
+        )
+        store_protected = str(self.store) in preview["protected"]
+        self.assertTrue(
+            store_protected,
+            "Collector preview must include the Store itself protected by Store.vendor=PROTECT",
         )
 
         confirmation = self.admin_client.get(self.delete_url)
@@ -555,7 +560,7 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             "admin_confirmation_status_code": confirmation.status_code,
             "admin_post_status_code": response.status_code,
             "invariants": {
-                "collector_reports_store_protection": bool(preview["protected"]),
+                "collector_reports_store_protection": store_protected,
                 "admin_does_not_delete_target_user": User.objects.filter(pk=self.target.pk).exists(),
                 "admin_does_not_delete_target_vendor": Vendor.objects.filter(pk=self.target_vendor.pk).exists(),
                 "store_remains_with_target_vendor": Store.objects.filter(pk=self.store.pk, vendor_id=self.target_vendor.pk).exists(),
