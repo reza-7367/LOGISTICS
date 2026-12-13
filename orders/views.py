@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import router, transaction
+from django.db import DatabaseError, router, transaction
 from django.db.models import Q
 from django.http import Http404
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -21,7 +21,7 @@ from common.geo import in_iran
 from common.jalali import format_money
 from stores.delivery import compute_delivery
 from stores.services import record_store_order_readiness
-from stores.lifecycle import lock_stores_for_vendor_order_creation
+from stores.lifecycle import is_retryable_transaction_error, lock_stores_for_vendor_order_creation
 from stores.location import get_active_location
 from stores.models import Store, StoreMembership, StoreOrderReadiness
 from stores.permissions import (
@@ -216,6 +216,10 @@ def order_create(request):
                     ])
         except ValidationError as exc:
             cart_errors.extend(exc.messages)
+        except DatabaseError as exc:
+            if not is_retryable_transaction_error(exc):
+                raise
+            cart_errors.append("هم‌زمان وضعیت فروشگاه یا سفارش تغییر کرد؛ صفحه را تازه‌سازی کنید و دوباره تلاش کنید.")
         else:
             # Replace previous unpaid pending orders only after the new order commits.
             with transaction.atomic():

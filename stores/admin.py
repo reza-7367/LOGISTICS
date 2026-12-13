@@ -1,6 +1,7 @@
 from django.contrib import admin, messages
 from django import forms
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import DatabaseError
 from django.db import router, transaction
 from django.db.models import Q
 from django.utils.html import format_html
@@ -11,7 +12,7 @@ from .models import (
     Store, StoreCategory, StoreCourierNomination, StorePackageHandover, StorePackageNonHandoverAttestation, Product, Category,
     MAX_STORE_CATEGORIES, StoreLifecycleEvent,
 )
-from .lifecycle import change_store_lifecycle, delete_stores
+from .lifecycle import change_store_lifecycle, delete_stores, is_retryable_transaction_error
 
 
 @admin.register(Category)
@@ -156,6 +157,13 @@ class StoreAdmin(admin.ModelAdmin):
                     )
                 except (PermissionDenied, ValidationError) as exc:
                     messages.error(request, " ".join(getattr(exc, "messages", [str(exc)])))
+                except DatabaseError as exc:
+                    if not is_retryable_transaction_error(exc):
+                        raise
+                    messages.error(
+                        request,
+                        "تغییر وضعیت به دلیل هم‌زمانی عملیات انجام نشد؛ دوباره تلاش کنید.",
+                    )
                 else:
                     self.message_user(request, "وضعیت چرخهٔ عمر فروشگاه ثبت شد.", level=messages.SUCCESS)
                     return redirect(reverse("admin:stores_store_change", args=[obj.pk]))
@@ -180,6 +188,15 @@ class StoreAdmin(admin.ModelAdmin):
             return super().delete_view(request, object_id, extra_context)
         except ValidationError as exc:
             self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
+        except DatabaseError as exc:
+            if not is_retryable_transaction_error(exc):
+                raise
+            self.message_user(
+                request,
+                "عملیات به دلیل هم‌زمانی تغییرات کامل نشد؛ صفحه را تازه‌سازی کنید و دوباره تلاش کنید.",
+                level=messages.ERROR,
+            )
             return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
 
     def response_action(self, request, queryset, action_location=None):
@@ -207,6 +224,15 @@ class StoreAdmin(admin.ModelAdmin):
             return super().response_action(request, queryset, action_location=action_location)
         except ValidationError as exc:
             self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
+        except DatabaseError as exc:
+            if not is_retryable_transaction_error(exc):
+                raise
+            self.message_user(
+                request,
+                "حذف گروهی به دلیل هم‌زمانی ثبت سفارش انجام نشد؛ صفحه را تازه‌سازی کنید و دوباره تلاش کنید.",
+                level=messages.ERROR,
+            )
             return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
 
     list_display = (

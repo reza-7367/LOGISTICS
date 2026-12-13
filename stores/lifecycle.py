@@ -5,6 +5,16 @@ from django.db.models import F
 from .models import Store, StoreLifecycleEvent
 
 
+def is_retryable_transaction_error(exc):
+    cause = getattr(exc, "__cause__", None)
+    sqlstate = (
+        getattr(cause, "sqlstate", None)
+        or getattr(cause, "pgcode", None)
+        or getattr(exc, "sqlstate", None)
+    )
+    return sqlstate in {"40001", "40P01"}
+
+
 def _actor_label(actor):
     # accounts.User uses mobile as USERNAME_FIELD; never snapshot username/str(actor).
     label = actor.get_full_name().strip()
