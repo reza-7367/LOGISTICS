@@ -40,7 +40,7 @@ StoreAdmin exposes a permission-gated lifecycle transition form and event histor
 ## Validation
 
 The new PostgreSQL workflow runs:
-- stores.tests_lifecycle including transition, permission, database status constraints, ORM immutability, trigger, SET_NULL retention, a separate non-owner runtime-login privilege test, all-or-nothing delete and a two-connection order/delete race;
+- stores.tests_lifecycle including transition, permission, database status constraints, ORM immutability, trigger, SET_NULL retention, a separate non-owner runtime-login privilege test, all-or-nothing delete and a two-connection READ COMMITTED order/delete race and a stale REPEATABLE READ fail-closed race;
 - existing stores.tests and orders.tests.
 
 Workflow is configured on pull requests affecting the relevant source paths. It runs migrations, validates the exact grant template, and runs all tests against a disposable PostGIS service only. No production database, production role, deployed trigger or credentials are touched by CI.

@@ -188,6 +188,72 @@ class StoreOrderDeleteRaceTests(TransactionTestCase):
             phone_number="09120000000", address="test", paid=False,
         )
 
+    def test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump(self):
+        import threading
+        from django.db import close_old_connections
+        from stores.lifecycle import lock_stores_for_vendor_order_creation
+
+        snapshot_ready = threading.Event()
+        writer_committed = threading.Event()
+        delete_result = []
+        thread_errors = []
+
+        def stale_deleter():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                    Store.objects.get(pk=self.store.pk)  # establish the old transaction snapshot
+                    snapshot_ready.set()
+                    if not writer_committed.wait(10):
+                        raise RuntimeError("writer did not commit")
+                    try:
+                        delete_stores(store_ids=[self.store.pk])
+                        delete_result.append("deleted")
+                    except DatabaseError as exc:
+                        cause = getattr(exc, "__cause__", None)
+                        delete_result.append(
+                            getattr(cause, "sqlstate", None)
+                            or getattr(cause, "pgcode", None)
+                            or exc.__class__.__name__
+                        )
+            except Exception as exc:
+                thread_errors.append(exc)
+            finally:
+                close_old_connections()
+
+        def writer():
+            close_old_connections()
+            try:
+                if not snapshot_ready.wait(10):
+                    raise RuntimeError("stale transaction did not establish its snapshot")
+                with transaction.atomic():
+                    stores = lock_stores_for_vendor_order_creation(store_ids=[self.store.pk])
+                    order = Order.objects.get(pk=self.order.pk)
+                    VendorOrder.objects.create(
+                        order=order, store=stores[self.store.pk], status="pending",
+                    )
+                writer_committed.set()
+            except Exception as exc:
+                thread_errors.append(exc)
+                writer_committed.set()
+            finally:
+                close_old_connections()
+
+        stale_thread = threading.Thread(target=stale_deleter, daemon=True)
+        writer_thread = threading.Thread(target=writer, daemon=True)
+        stale_thread.start()
+        writer_thread.start()
+        stale_thread.join(20)
+        writer_thread.join(20)
+        self.assertFalse(stale_thread.is_alive())
+        self.assertFalse(writer_thread.is_alive())
+        self.assertFalse(thread_errors, thread_errors)
+        self.assertEqual(delete_result, ["40001"])
+        self.assertTrue(Store.objects.filter(pk=self.store.pk).exists())
+        self.assertTrue(VendorOrder.objects.filter(store_id=self.store.pk).exists())
+
     def test_order_writer_serializes_before_delete_history_check(self):
         import threading
         from django.db import close_old_connections
