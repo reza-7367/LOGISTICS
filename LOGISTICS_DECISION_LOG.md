@@ -3645,3 +3645,12 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Real-path cases target READ COMMITTED, the default in the disposable PostgreSQL workflow. The existing REPEATABLE READ stale-delete test remains a helper-level regression only; this proposal does not claim real-path REPEATABLE READ or production qualification.
 - Test implementation and the dedicated manual-only workflow are not created. No test, Django command, SQL, database connection, migration or workflow was executed/dispatched. Any eventual run requires separate explicit approval for the exact scope under `AGENTS.md` / LOG-857.
 - Full proposal: [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md). Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.
+
+
+## LOG-918 — Implementation disposition (2026-12-13; no new architecture decision)
+
+- The previously approved bounded test design is implemented in PR [#61](https://github.com/reza-7367/LOGISTICS/pull/61), merged as `99f56d23152a82189f56d431551e2521f3ceb5c7`.
+- Four real-path concurrency tests and a dedicated manual-only, six-label PostgreSQL workflow are now present. This records implementation state only; it does not change the Store lifecycle, lock-order or ownership decisions.
+- No runtime evidence has been produced: no tests, SQL, Django commands, DB connections, migrations or workflow dispatch occurred during implementation.
+- Before execution, obtain explicit owner approval for the exact workflow input `test_scope=log-918-four-real-path-races`. Expected qualification is READ COMMITTED for the four real paths; the existing REPEATABLE READ regression remains helper-level only.
+- Implementation details and limits: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md). Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved slices.
