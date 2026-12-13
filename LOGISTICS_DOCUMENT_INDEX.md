@@ -369,3 +369,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-910 — Accepted StoreLifecycleEvent retention semantics
 
 - [LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md](LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md) — owner-approved nullable Store FK with `SET_NULL` and immutable Store identity snapshot (at least historical PK), preserving lifecycle events after permitted deletion of Stores with no VendorOrder history. LOG-904-D1 remains unchanged. Actor retention and detailed enforcement remain open.
+
+
+## LOG-911 — Actor retention and append-only enforcement design
+
+- [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md) — proposed actor FK deletion/identity retention semantics, supported event insertion path, ORM/Admin/API append-only protections, SET_NULL compatibility constraints, database-role/trigger defense in depth, and required future tests. Proposal only; owner decision pending.
