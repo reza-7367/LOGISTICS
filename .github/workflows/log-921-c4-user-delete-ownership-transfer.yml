@@ -36,7 +36,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-          -- -c log_error_verbosity=verbose
     env:
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
@@ -77,6 +76,10 @@ jobs:
           PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;"
       - name: Apply repository migrations to disposable PostgreSQL
         run: python manage.py migrate --noinput
+      - name: Enable verbose PostgreSQL deadlock logging
+        run: |
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "ALTER SYSTEM SET log_error_verbosity = 'verbose';"
+          PGPASSWORD="$DB_PASSWORD" psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "SELECT pg_reload_conf();"
       - name: Run only the two approved LOG-921 cases
         shell: bash
         run: |
