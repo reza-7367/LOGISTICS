@@ -1,4 +1,4 @@
-# LOG-905 — Store lifecycle and order-history retention implementation design
+> **LATEST LOG-906 CHECKPOINT — 2026-12-13:** Owner accepted LOG-906-D1: keep `Store.is_active` exclusively for admin approval/publication; add separate lifecycle status `ACTIVE` / `SUSPENDED` / `RETIRED`; retain `is_open` as the manual order-intake switch. Legacy `is_active=False` must not imply RETIRED. This is a design decision only; no implementation/migration/runtime validation is authorized. LOG-904-D1 order-history retention remains binding; C3 proof is exact LOG-901 Run #5 schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
 
 **Date:** 2026-12-13  
 **Repository:** `reza-7367/LOGISTICS`  
@@ -12,7 +12,7 @@ LOG-904-D1 is binding: a Store with one or more `VendorOrder` rows must never be
 
 The current `Store.is_active` field should **not** be repurposed as the retirement state. Source review shows that it currently means admin approval/public availability, while `Store.is_open` is a separate order-intake switch. Reusing `is_active=False` for retirement would conflate approval, suspension and retirement, and would make historical lifecycle meaning ambiguous.
 
-**Recommended direction (pending owner acceptance):** retain `is_active` as the existing admin-approval/publication flag; introduce a separate Store lifecycle status with at least `ACTIVE`, `SUSPENDED` and `RETIRED`. Keep `is_open` and weekly hours as the independent temporary order-intake controls. This is a design recommendation only; no model field or migration is authorized by this document.
+**Accepted lifecycle direction (LOG-906-D1):** retain `is_active` as the existing admin-approval/publication flag; introduce a separate Store lifecycle status with at least `ACTIVE`, `SUSPENDED` and `RETIRED`. Keep `is_open` and weekly hours as the independent temporary order-intake controls. The owner accepted this lifecycle representation on 2026-12-13. This accepts the design only; no model field or migration is authorized by this document.
 
 The concurrency design should use one shared Store-first lock protocol for both checkout and deletion. Every participating path must lock Store rows with PostgreSQL `FOR UPDATE`, in ascending Store PK order for multi-Store operations. Checkout must acquire these locks before creating a UserAddress, Order or VendorOrder, so it does not first acquire a User FK lock and then request Store. Deletion must lock Store before checking history and before invoking Django Collector. The actual deployed transaction isolation and database alias must be confirmed before treating the existence check as race-safe.
 
@@ -157,11 +157,10 @@ The future code slice is not complete until all of the following are satisfied:
 
 ## 7. Decisions still required
 
-1. **Lifecycle model:** accept or revise the proposed separate `lifecycle_status` (`ACTIVE`, `SUSPENDED`, `RETIRED`) while retaining `is_active` as admin approval/publication.
-2. **Retirement metadata:** decide whether timestamp/actor/reason fields are sufficient or an immutable lifecycle-event record is required.
-3. **Retirement reversibility:** confirm whether RETIRED is terminal or whether a controlled reactivation process exists.
-4. **Bulk UX:** confirm the recommended all-or-nothing rejection and protected-Store message.
-5. **Deployment isolation:** establish the effective PostgreSQL isolation and database routing/transaction configuration before locking in the race-prevention implementation.
+1. **Retirement metadata:** decide whether timestamp/actor/reason fields are sufficient or an immutable lifecycle-event record is required.
+2. **Retirement reversibility:** confirm whether RETIRED is terminal or whether a controlled reactivation process exists.
+3. **Bulk UX:** confirm the recommended all-or-nothing rejection and protected-Store message.
+4. **Deployment isolation:** establish the effective PostgreSQL isolation and database routing/transaction configuration before locking in the race-prevention implementation.
 
 No application code, model, migration, schema, trigger, production setting, test, SQL, Django command, workflow or runtime experiment was changed or executed for LOG-905.
 
@@ -172,4 +171,4 @@ No application code, model, migration, schema, trigger, production setting, test
 - O1: **PARTIALLY MAPPED / OPEN**.
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
-- LOG-904-D1 policy is accepted; this LOG-905 lifecycle and implementation design remains proposed. Application implementation and runtime validation require separate explicit authorization.
+- LOG-904-D1 and LOG-906-D1 are accepted policy/design decisions. The implementation and concurrency qualification remain proposed and require separate explicit authorization.
