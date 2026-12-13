@@ -354,3 +354,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - LOG-907-D1 in [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) accepts controlled-only reactivation from `RETIRED` to `ACTIVE` (special authorization, mandatory reason and actor attribution) and a dedicated `StoreLifecycleEvent` audit history (previous/new state, timestamp, actor, reason). Current `Store.lifecycle_status` remains authoritative; ordinary application paths must not edit/delete historical events.
 - Exact event schema, actor-reference deletion behavior, event retention on permitted Store deletion and database-level immutability remain open. This is design only; no implementation or runtime validation is authorized.
+
+
+## LOG-908 — VendorOrder writer and PostgreSQL transaction-settings audit
+
+- [LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md](LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md) — bounded read-only source inventory: the only explicit VendorOrder creation call found in reviewed application paths is Checkout in `orders/views.py`; it creates optional UserAddress and Order before VendorOrder and does not lock Store first. `FreshMarket/settings.py` defines one default PostGIS alias with no router, `ATOMIC_REQUESTS`, or explicit isolation override. Effective deployed PostgreSQL isolation, database/role defaults, transaction boundaries, FK semantics and broader lock graph remain unqualified. No code/tests/SQL/Django commands/database/workflow executed.

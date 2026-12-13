@@ -460,3 +460,10 @@ Owner accepted LOG-907-D1:
 - Exact event schema, actor FK deletion behavior, event retention when a no-order Store is physically deleted, and database-level immutability/permissions remain open.
 
 No app code/model/migration/test/SQL/Django command/workflow/runtime action was performed or authorized. Remaining gates: bulk-delete UX and effective PostgreSQL isolation/router/FK/all-writer qualification. LOG-904-D1 remains binding; C3 exact LOG-901 Run #5 schedule only; C4 deferred; O1 partially mapped/open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-908 handoff — VendorOrder writer and PostgreSQL transaction-settings audit (2026-12-13)
+
+Read `LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md`. The bounded source inventory found Checkout (`orders/views.py:191`) as the only explicit VendorOrder creation path in reviewed application modules. It currently creates optional UserAddress and parent Order before VendorOrder and lacks a Store-first lock. Settings source has one default PostGIS alias and no router, `ATOMIC_REQUESTS`, or explicit isolation override; effective deployed PostgreSQL isolation is still unknown.
+
+**Next gate:** before code changes, obtain separately authorized runtime/configuration evidence for effective PostgreSQL isolation, database alias, role/database defaults, transaction boundaries, connection pooling/proxy behavior and FK semantics; then reconcile the full lock graph including payment finalization and Store deletion. Do not execute SQL, Django commands, tests, database connections or workflows without fresh explicit authorization. No application implementation is authorized. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
