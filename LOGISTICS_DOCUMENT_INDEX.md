@@ -449,4 +449,4 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-918 — First runtime attempt and corrective test-harness change
 
 - [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md) — records the one approved run, successful environment/migration setup, four inconclusive real-path failures, artifact identity, source-level TestCase/worker-connection diagnosis, and the next approval gate.
-- Corrective code review: [PR #62](https://github.com/reza-7367/LOGISTICS/pull/62) — switches the concurrency class to TransactionTestCase and improves worker-error diagnostics; open/unmerged, static review only.
+- Corrective implementation: [PR #62](https://github.com/reza-7367/LOGISTICS/pull/62), merged as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9` — switches the concurrency class to TransactionTestCase and improves worker-error diagnostics; runtime validation pending.
