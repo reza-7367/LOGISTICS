@@ -2344,3 +2344,11 @@ Open design gates: event retention after permitted deletion of a no-VendorOrder 
 ## LOG-910 — Accepted lifecycle-event retention semantics (2026-12-13)
 
 Owner accepted nullable `StoreLifecycleEvent.store` with `on_delete=SET_NULL` and an immutable Store identity snapshot preserving at least the historical Store PK. Lifecycle events therefore survive permitted deletion of a Store with no VendorOrder history. LOG-904-D1 remains unchanged: any Store with any VendorOrder cannot be physically deleted. Additional snapshot fields, actor retention, complete append-only enforcement, Admin bulk-rejection UX, and runtime PostgreSQL/lock-graph qualification remain open. Documentation only; no implementation/runtime action. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+### LOG-911 — Actor retention and append-only event design (proposal; 2026-12-13)
+
+- **Completed:** documentation proposal for actor FK retention and full ordinary-path append-only controls.
+- **Recommendation pending owner decision:** nullable actor FK with SET_NULL plus event-time actor PK and username/display-label snapshots; do not retain email/unrelated profile data; account deletion must not be blocked by audit history.
+- **Enforcement design:** lifecycle transition service is the supported event insertion path; block ordinary event mutation/deletion across instance/queryset/bulk/Admin/API paths; prohibit ordinary bulk_create bypasses. Carefully permit only Store/actor FK-to-NULL referential actions required by SET_NULL, without changing immutable facts/snapshots. Qualify runtime DB role separation and any PostgreSQL trigger design.
+- **Next gate:** owner accepts/revises LOG-911 recommendations; then complete Django 6.1.3 Admin bulk-delete rejection UX and the remaining transaction/isolation/lock-graph qualification. No implementation or runtime authorization is implied.
