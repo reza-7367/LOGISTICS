@@ -5933,7 +5933,7 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
                     waiter_pid["pid"], isolation = cursor.fetchone()
                 self._lock_graph_record["backend_pids"]["store_admin"] = waiter_pid["pid"]
                 self._lock_graph_record["isolation"]["store_admin"] = isolation
-            self.assertEqual(isolation, "read committed")
+                self.assertEqual(isolation, "read committed")
                 waiter_started.set()
                 store = Store.objects.get(pk=self.store.pk)
                 try:
@@ -5991,7 +5991,6 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
                     self._lock_graph_record["backend_pids"]["store_admin"] = holder_pid["pid"]
                     self._lock_graph_record["isolation"]["store_admin"] = isolation
                     self.assertEqual(isolation, "read committed")
-            self.assertEqual(isolation, "read committed")
                     self._lock_graph_record["timestamps"]["admin_store_lock_acquired"] = timezone.now().isoformat()
                     acquired.set()
                     if not release.wait(12):
@@ -6097,7 +6096,7 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
                     waiter_pid["pid"], isolation = cursor.fetchone()
                 self._lock_graph_record["backend_pids"]["authorization"] = waiter_pid["pid"]
                 self._lock_graph_record["isolation"]["authorization"] = isolation
-            self.assertEqual(isolation, "read committed")
+                self.assertEqual(isolation, "read committed")
                 waiter_started.set()
                 authorization = authorize_vendor_order_fulfillment(
                     actor=self.owner, vendor_order=existing_vo,
@@ -6156,7 +6155,7 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
                     holder_pid["pid"], isolation = cursor.fetchone()
                 self._lock_graph_record["backend_pids"]["authorization"] = holder_pid["pid"]
                 self._lock_graph_record["isolation"]["authorization"] = isolation
-            self.assertEqual(isolation, "read committed")
+                self.assertEqual(isolation, "read committed")
                 self._lock_graph_record["timestamps"]["authorization_store_lock_acquired"] = timezone.now().isoformat()
                 acquired.set()
                 if not release.wait(12):
