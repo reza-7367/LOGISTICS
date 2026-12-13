@@ -5930,8 +5930,10 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
             release.set()
         self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
         self.assertIn(("checkout", 302), results)
         self.assertIn(("admin", "history_rejected"), results)
         self.assertEqual(Order.objects.count(), 1)
