@@ -2332,3 +2332,10 @@ This is a documentation/design decision only. No app code, model, migration, tes
 ## LOG-908 — VendorOrder writer / PostgreSQL settings source audit (2026-12-13)
 
 LOG-908 narrowed the reviewed in-repository VendorOrder creation path to `orders/views.py:191` in `order_create`. Checkout currently creates optional UserAddress and parent Order inside `transaction.atomic()` before VendorOrder rows and does not acquire Store locks first. `FreshMarket/settings.py` declares one `default` PostGIS database, with no `DATABASE_ROUTERS`, `ATOMIC_REQUESTS`, or explicit isolation override. This does not prove the deployed server's effective isolation or external connection configuration. Next bounded gate: obtain separately authorized runtime/configuration evidence for effective PostgreSQL isolation, DB alias, transaction boundaries and FK semantics; complete the cross-path lock graph before any implementation proposal. No code, tests, SQL, Django command, DB connection or workflow run occurred. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-909 — Lifecycle-event and Admin deletion source review (2026-12-13)
+
+LOG-909 confirms the accepted lifecycle model is not implemented in the current source: Store still has only `is_active` and `is_open`, with no `lifecycle_status` or `StoreLifecycleEvent`. StoreAdmin still uses default single/bulk deletion (no `delete_model`/`delete_queryset` override). Existing `StoreOrderReadiness` has partial append-only guards, but its queryset does not block `bulk_update`/`bulk_create`; do not copy it unchanged as the LOG-907 audit-history implementation.
+
+Open design gates: event retention after permitted deletion of a no-VendorOrder Store (recommended SET_NULL plus immutable Store identity snapshot), actor FK/identity retention, exact Django 6.1.3 Admin rejection UX, and LOG-908 runtime qualification of PostgreSQL isolation/alias/transaction/FK behavior. No code, tests, SQL, Django commands, DB connections or workflows were run. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
