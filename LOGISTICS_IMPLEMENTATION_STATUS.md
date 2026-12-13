@@ -2319,3 +2319,9 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Static diagnosis: the concurrency test class inherited TestCase through CheckoutDeliveryBase, despite using independent worker connections. Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) was merged as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9`; it switches the class to TransactionTestCase, creates committed fixtures and improves worker-error diagnostics. No tests were run for the correction.
 - The first-run approval is consumed. A new exact-scope owner approval is required before another dispatch.
 - Evidence: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md).
+
+
+### LOG-918 — run 49125694733
+- The second approved run passed both Store/Admin real-path races with observed expected blockers, distinct backend PIDs and READ COMMITTED isolation; both existing lifecycle regression tests also passed.
+- Both Order-first authorization cases errored before exercising locks because make_order() was no longer inherited after the switch to TransactionTestCase. These two interleavings remain unqualified.
+- PR https://github.com/reza-7367/LOGISTICS/pull/63 restored the helper locally and merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only; no tests were run for this correction. New explicit owner approval is required before another workflow dispatch.
