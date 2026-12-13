@@ -95,8 +95,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          python - <<'PY'
+          evidence_complete=$(python - <<'PY'
           import glob, json, os, subprocess
+          expected_labels = [
+              "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_store_admin_delete_waits_and_is_rejected",
+              "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_store_admin_delete_lock_then_real_checkout_waits_and_fails_closed",
+              "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_order_first_authorization_waits",
+              "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_order_first_authorization_lock_then_real_checkout_waits",
+              "stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_order_writer_serializes_before_delete_history_check",
+              "stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump"
+          ]
           records = []
           for path in sorted(glob.glob("artifacts/lock_graph_records/*.json")):
               with open(path, encoding="utf-8") as stream:
@@ -107,29 +115,75 @@ jobs:
               env={**os.environ, "PGPASSWORD": os.environ["DB_PASSWORD"]},
               text=True,
           ).strip()
+          validation_errors = []
+          if len(records) != 4:
+              validation_errors.append(f"expected four real-path records, found {len(records)}")
+          required_fields = {
+              "test_label", "status", "transaction_roles", "backend_pids", "isolation",
+              "expected_blocker_pid", "observed_blocking_pids", "wait_event_type",
+              "wait_event", "waiting_query", "sqlstate", "timestamps", "outcomes", "invariants"
+          }
+          required_timestamps = {
+              "checkout_store_lock_acquired", "admin_store_lock_acquired",
+              "authorization_store_lock_acquired", "waiter_observed",
+              "barrier_release", "transactions_completed"
+          }
+          for record in records:
+              missing = sorted(required_fields - set(record))
+              if missing:
+                  validation_errors.append(f"{record.get('test_label', 'unknown')}: missing {missing}")
+                  continue
+              if record["status"] != "PASS":
+                  validation_errors.append(f"{record['test_label']}: status={record['status']}")
+              if len(set(record["backend_pids"].values())) != 2:
+                  validation_errors.append(f"{record['test_label']}: backend PIDs are not distinct")
+              if set(record["isolation"].values()) != {"read committed"}:
+                  validation_errors.append(f"{record['test_label']}: isolation is not exclusively READ COMMITTED")
+              if record["observed_blocking_pids"] != [record["expected_blocker_pid"]]:
+                  validation_errors.append(f"{record['test_label']}: blocker evidence is missing or unexpected")
+              if record["wait_event_type"] != "Lock" or not record["wait_event"] or not record["waiting_query"]:
+                  validation_errors.append(f"{record['test_label']}: wait evidence is incomplete")
+              if record["sqlstate"] is not None:
+                  validation_errors.append(f"{record['test_label']}: unexpected SQLSTATE {record['sqlstate']}")
+              if not record["outcomes"] or not record["invariants"]:
+                  validation_errors.append(f"{record['test_label']}: outcomes/invariants are missing")
+              missing_times = sorted(required_timestamps - set(record["timestamps"]))
+              if missing_times:
+                  validation_errors.append(f"{record['test_label']}: missing timestamps {missing_times}")
+          exit_path = "artifacts/test_exit_code.txt"
+          test_exit = open(exit_path, encoding="utf-8").read().strip() if os.path.exists(exit_path) else None
+          if test_exit != "0":
+              validation_errors.append(f"focused test command exit code is {test_exit!r}, not 0")
+          log_path = "artifacts/test.log"
+          if not os.path.exists(log_path):
+              validation_errors.append("test.log is missing")
+          else:
+              log_text = open(log_path, encoding="utf-8").read()
+              for label in expected_labels:
+                  method_name = label.rsplit(".", 1)[-1]
+                  if method_name not in log_text:
+                      validation_errors.append(f"test log does not contain {method_name}")
           payload = {
               "schema": "log-918.lock-graph/v1",
               "tested_commit": os.environ["GITHUB_SHA"],
               "workflow_run_id": os.environ["GITHUB_RUN_ID"],
               "test_scope": os.environ["LOG_918_TEST_SCOPE"],
-              "test_command_exit_code": open("artifacts/test_exit_code.txt", encoding="utf-8").read().strip() if os.path.exists("artifacts/test_exit_code.txt") else None,
+              "test_command_exit_code": test_exit,
               "expected_case_count": 6,
               "postgresql_server_version": version,
-              "expected_test_labels": [
-                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_store_admin_delete_waits_and_is_rejected",
-                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_store_admin_delete_lock_then_real_checkout_waits_and_fails_closed",
-                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_real_checkout_store_lock_then_order_first_authorization_waits",
-                  "orders.tests.CheckoutStoreLockGraphConcurrencyTests.test_order_first_authorization_lock_then_real_checkout_waits",
-                  "stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_order_writer_serializes_before_delete_history_check",
-                  "stores.tests_lifecycle.StoreOrderDeleteRaceTests.test_repeatable_read_stale_delete_fails_closed_after_store_row_version_bump"
-              ],
+              "expected_test_labels": expected_labels,
               "observed_real_path_records": records,
               "record_count": len(records),
+              "evidence_complete": not validation_errors,
+              "validation_errors": validation_errors,
           }
           with open("artifacts/lock_graph.json", "w", encoding="utf-8") as stream:
               json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
+          print("true" if not validation_errors else "false")
           PY
+          )
           find artifacts -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > artifacts/SHA256SUMS
+          test "$evidence_complete" = "true"
       - name: Upload LOG-918 evidence even after test failure
         if: always()
         uses: actions/upload-artifact@v4
