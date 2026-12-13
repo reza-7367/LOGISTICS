@@ -384,3 +384,8 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ### LOG-912 — StoreLifecycleEvent final model and enforcement
 
 - [LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md](LOG-912_STORE_LIFECYCLE_EVENT_FINAL_MODEL_AND_ENFORCEMENT_DESIGN.md) — consolidated proposed model fields, Store/actor identity snapshots, repository-specific privacy-safe actor label, transition matrix, append-only ORM/PostgreSQL boundaries, Django Collector SET_NULL nuance, StoreAdmin single/bulk deletion contract, lock/isolation gates and acceptance tests. Design only; no implementation/runtime authorization.
+
+
+### LOG-913 — PostgreSQL event security-boundary decisions
+
+- [LOG-913_POSTGRES_EVENT_SECURITY_BOUNDARY_DECISIONS.md](LOG-913_POSTGRES_EVENT_SECURITY_BOUNDARY_DECISIONS.md) — recommends the supported service-only insertion path with a non-owner runtime role (no SECURITY DEFINER insert boundary in this phase), and accepts narrowly scoped non-NULL→NULL updates to live Store/actor FKs. Explicitly documents residual risks: compromised runtime credentials can INSERT; same-role FK nulling cannot be proven Collector-originated. Recommendation only; owner acceptance and runtime qualification pending.
