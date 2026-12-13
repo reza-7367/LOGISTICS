@@ -79,6 +79,6 @@ Environment setup, PostGIS initialization and all migrations passed. The two exi
 
 Source review identified a test-harness mismatch: the new class inherited `CheckoutDeliveryBase` → `BaseCase(TestCase)`, despite using independent worker-thread database connections. Django `TestCase`'s outer transaction is inappropriate for this concurrency setup. The leading diagnosis is that these tests need committed fixtures under `TransactionTestCase`; the first run did not capture worker exceptions sufficiently to confirm every failing statement.
 
-Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) changes the class to `TransactionTestCase`, recreates committed Checkout fixtures, and improves worker-timeout diagnostics. It has static review only and remains open/unmerged. No tests or workflow were run while preparing the correction.
+Corrective PR [#62](https://github.com/reza-7367/LOGISTICS/pull/62) was merged to `main` as `a40ab3887293ff06aa5e6adc0061dc2d5b3791c9`. It changes the class to `TransactionTestCase`, recreates committed Checkout fixtures, and improves worker-timeout diagnostics. Static review only; no tests or workflow were run while preparing the correction. Runtime validation is still pending a new explicit owner approval.
 
 Detailed evidence and limits: [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md).
