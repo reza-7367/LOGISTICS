@@ -137,7 +137,9 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
         )
 
     def _admin_delete(self):
-        store_admin = StoreAdmin(Store, admin.site)
+        store_admin = admin.site._registry[Store]
+        if not isinstance(store_admin, StoreAdmin):
+            raise AssertionError('Store is not registered with the expected StoreAdmin class')
         store = Store.objects.get(pk=self.store.pk)
         store_admin.delete_model(None, store)
         return "deleted"
