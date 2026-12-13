@@ -2299,3 +2299,14 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Real-path cases target READ COMMITTED, the default in the disposable PostgreSQL workflow. The existing REPEATABLE READ stale-delete test remains a helper-level regression only; this proposal does not claim real-path REPEATABLE READ or production qualification.
 - Test implementation and the dedicated manual-only workflow are not created. No test, Django command, SQL, database connection, migration or workflow was executed/dispatched. Any eventual run requires separate explicit approval for the exact scope under `AGENTS.md` / LOG-857.
 - Full proposal: [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md). Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.
+
+
+## LOG-918 — Implementation merged; runtime evidence pending (2026-12-13)
+
+- PR [#61](https://github.com/reza-7367/LOGISTICS/pull/61) merged as `99f56d23152a82189f56d431551e2521f3ceb5c7`.
+- Four focused real-path concurrency tests now exist in `orders.tests.CheckoutStoreLockGraphConcurrencyTests`; the real paths are Checkout, StoreAdmin.delete_model/delete_stores, and `authorize_vendor_order_fulfillment`.
+- Dedicated `.github/workflows/log-918-checkout-store-lock-graph.yml` is `workflow_dispatch` only and accepts only `log-918-four-real-path-races`; its command is limited to the four new cases plus two existing StoreOrderDeleteRaceTests regression cases.
+- The workflow enforces disposable PostgreSQL 18/PostGIS, distinct backend PIDs, READ COMMITTED assertions, exact `pg_blocking_pids` blocker observations, final invariants, structured records, complete test log and SHA-256 manifest.
+- No test, Django command, migration, SQL, database connection or workflow dispatch has been executed. This is implementation, not runtime qualification.
+- Separate owner approval is required before dispatching the exact six-label workflow. Real-path isolation scope is READ COMMITTED only; helper-level REPEATABLE READ coverage remains separate. The full Admin HTTP confirmation flow and production settings/roles remain unqualified.
+- Details: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md). Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved slices.
