@@ -2325,3 +2325,10 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - The second approved run passed both Store/Admin real-path races with observed expected blockers, distinct backend PIDs and READ COMMITTED isolation; both existing lifecycle regression tests also passed.
 - Both Order-first authorization cases errored before exercising locks because make_order() was no longer inherited after the switch to TransactionTestCase. These two interleavings remain unqualified.
 - PR https://github.com/reza-7367/LOGISTICS/pull/63 restored the helper locally and merged as 92ae5641a22556d688f0033ba326fba44fe6fd1f. Static review only; no tests were run for this correction. New explicit owner approval is required before another workflow dispatch.
+
+
+### LOG-918 runtime qualification completed — run 49127283282
+- The owner-approved third run [49127283282](https://github.com/reza-7367/LOGISTICS/actions/runs/49127283282) passed all six allowlisted tests on main commit `531f60a6975c94f998af719732231470085db459` using disposable PostgreSQL 18.6/PostGIS.
+- All four real-path interleavings passed with distinct PIDs, READ COMMITTED isolation and the exact expected blocker observed through `pg_blocking_pids()`. No deadlock occurred. Both existing Store lifecycle regressions also passed; the REPEATABLE READ test remains helper-level.
+- This completes the bounded LOG-918 runtime qualification. It does not qualify real-path REPEATABLE READ, the full Admin HTTP confirmation UI, production roles/configuration or the exhaustive global lock graph. No architecture decision or global implementation authorization changes.
+- Artifact ID `16681910768`; SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. See `LOG-918_IMPLEMENTATION_STATUS.md` for the detailed case outcomes.
