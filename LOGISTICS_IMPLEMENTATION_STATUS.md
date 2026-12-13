@@ -2168,3 +2168,10 @@ No application code/model/migration/tests/SQL/Django commands/workflow/runtime a
 **Not established:** actual deployed `transaction_isolation`, database/role defaults, proxy/pool settings, actual connection alias, outer transaction boundaries, FK deferrability/validation, and full cross-path lock graph. No PostgreSQL connection or runtime query was made. See `LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md`.
 
 No application code/model/migration/test/SQL/Django command/database/workflow changed or ran. Implementation and runtime qualification remain separately gated. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-909 — StoreLifecycleEvent and Admin deletion source audit (2026-12-13)
+
+Current source remains pre-implementation: Store has no `lifecycle_status` or `StoreLifecycleEvent`; StoreAdmin has no custom `delete_model` or `delete_queryset`, so default single/bulk Collector paths remain. The existing StoreOrderReadiness event guard blocks ordinary update/delete paths but does not block QuerySet `bulk_update`/`bulk_create`, and is not sufficient as a complete append-only template. Recommended event retention direction for owner review: nullable Store FK with SET_NULL plus immutable Store identity snapshot, so lifecycle evidence can survive permitted deletion of a no-order Store. Actor retention and exact Admin failure/message handling under Django 6.1.3 remain open. Full audit: `LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md`.
+
+No application code/model/migration/test/SQL/Django command/database/workflow changed or ran. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
