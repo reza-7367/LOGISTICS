@@ -101,7 +101,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
         self.assertTrue(ready.wait(self.timeout_seconds), "worker did not open its database connection")
         return thread, state, errors
 
-    def _wait_for_blocker(self, waiter_pid, expected_blocker_pid):
+    def _wait_for_blocker(self, waiter_pid, expected_blocker_pid, query_fragment):
         deadline = time.monotonic() + self.timeout_seconds
         last = None
         while time.monotonic() < deadline:
@@ -121,6 +121,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                     sorted(int(pid) for pid in blockers) == [int(expected_blocker_pid)]
                     and wait_type == "Lock"
                     and wait_event
+                    and query_fragment in (query or "").lower()
                 ):
                     return {
                         "observed_blocking_pids": sorted(int(pid) for pid in blockers),
@@ -130,7 +131,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                     }
             time.sleep(0.05)
         self.fail(
-            f"backend {waiter_pid} did not wait on exactly {expected_blocker_pid}; "
+            f"backend {waiter_pid} did not wait on exactly {expected_blocker_pid} in {query_fragment}; "
             f"last pg_stat_activity observation={last!r}"
         )
 
@@ -173,10 +174,10 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
         started = time.monotonic()
         try:
             admin_thread, admin_state, admin_errors = self._start_worker(self._admin_delete)
-            admin_wait = self._wait_for_blocker(admin_state["pid"], barrier_state["pid"])
+            admin_wait = self._wait_for_blocker(admin_state["pid"], barrier_state["pid"], "stores_storemembership")
 
             member_thread, member_state, member_errors = self._start_worker(self._add_member)
-            member_wait = self._wait_for_blocker(member_state["pid"], admin_state["pid"])
+            member_wait = self._wait_for_blocker(member_state["pid"], admin_state["pid"], "stores_store")
             timestamps = {
                 "barrier_owner_row_acquired": started,
                 "admin_waiting_on_owner_membership": time.monotonic(),
@@ -239,10 +240,10 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
         member_thread = admin_thread = None
         try:
             member_thread, member_state, member_errors = self._start_worker(self._add_member)
-            member_wait = self._wait_for_blocker(member_state["pid"], barrier_state["pid"])
+            member_wait = self._wait_for_blocker(member_state["pid"], barrier_state["pid"], "stores_storemembership")
 
             admin_thread, admin_state, admin_errors = self._start_worker(self._admin_delete)
-            admin_wait = self._wait_for_blocker(admin_state["pid"], member_state["pid"])
+            admin_wait = self._wait_for_blocker(admin_state["pid"], member_state["pid"], "stores_store")
             timestamps = {
                 "membership_waiting_on_owner_row": time.monotonic(),
                 "admin_waiting_on_membership_store_lock": time.monotonic(),
