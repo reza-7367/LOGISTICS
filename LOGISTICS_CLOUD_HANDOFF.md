@@ -474,3 +474,10 @@ Read `LOG-908_VENDORORDER_CREATION_AND_POSTGRES_TRANSACTION_SETTINGS_AUDIT.md`. 
 Read `LOG-909_STORE_LIFECYCLE_EVENT_AND_ADMIN_DELETE_AUDIT.md`. Store still has no lifecycle field/event model. StoreAdmin has no custom `delete_model`/`delete_queryset`, so default single/bulk deletion remains. Existing StoreOrderReadiness append-only guards do not cover `bulk_update`/`bulk_create` and are not a complete template. LOG-909 recommends owner review of SET_NULL plus immutable Store identity snapshot for event retention after permitted no-order Store deletion; actor retention and exact Django 6.1.3 Admin rejection UX remain open.
 
 No code/tests/SQL/Django commands/database connections/workflow run. Continue static design only until owner decisions and separate implementation/runtime authorizations. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-910 handoff — accepted lifecycle-event retention semantics (2026-12-13)
+
+Owner accepted nullable `StoreLifecycleEvent.store` with `on_delete=SET_NULL` plus immutable Store identity snapshot preserving at least historical Store PK. Events survive permitted deletion of no-VendorOrder Stores; LOG-904-D1 still blocks deletion of any Store with VendorOrder history. See `LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md`.
+
+Still open: actor FK/identity retention, exact extra Store snapshot fields, complete append-only enforcement, Django 6.1.3 Admin bulk-delete rejection UX, and separately authorized runtime qualification of PostgreSQL isolation/alias/transaction/FK/lock-graph behavior. No code/tests/SQL/Django commands/database/workflow run. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
