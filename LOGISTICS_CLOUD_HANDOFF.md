@@ -481,3 +481,10 @@ No code/tests/SQL/Django commands/database connections/workflow run. Continue st
 Owner accepted nullable `StoreLifecycleEvent.store` with `on_delete=SET_NULL` plus immutable Store identity snapshot preserving at least historical Store PK. Events survive permitted deletion of no-VendorOrder Stores; LOG-904-D1 still blocks deletion of any Store with VendorOrder history. See `LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md`.
 
 Still open: actor FK/identity retention, exact extra Store snapshot fields, complete append-only enforcement, Django 6.1.3 Admin bulk-delete rejection UX, and separately authorized runtime qualification of PostgreSQL isolation/alias/transaction/FK/lock-graph behavior. No code/tests/SQL/Django commands/database/workflow run. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-911 handoff — actor retention and append-only event design (2026-12-13)
+
+LOG-911 documents a proposal, not an accepted owner policy: nullable `StoreLifecycleEvent.actor` FK with SET_NULL plus immutable event-time actor PK and username/display-label snapshots; no email/unrelated profile data; account deletion should not be blocked. The lifecycle transition service is the only supported event insertion path. Ordinary app/Admin/API paths must not edit/delete events, and bulk_create must not bypass transition validation. ORM/database controls must allow only the narrowly scoped Store/actor FK-to-NULL referential action required by SET_NULL while preserving immutable event facts/snapshots. Prefer distinct runtime and migration/table-owner roles where feasible; PostgreSQL trigger/permission semantics require qualification.
+
+Owner decision pending. Design file: [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md). No code, tests, SQL, Django commands, DB connections, workflows or runtime experiments were performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
