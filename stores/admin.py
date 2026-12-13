@@ -114,6 +114,7 @@ class StoreLifecycleTransitionForm(forms.Form):
         max_length=1000,
         label="دلیل تغییر وضعیت",
         widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="برای ثبت سابقه، دلیل روشن بنویسید؛ شماره تلفن، ایمیل، نشانی یا اطلاعات حساس اشخاص را وارد نکنید.",
     )
 
 

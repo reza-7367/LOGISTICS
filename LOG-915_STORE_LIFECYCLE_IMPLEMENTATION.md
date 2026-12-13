@@ -11,7 +11,7 @@ This implementation adds the owner-approved three-state Store lifecycle, append-
 - RETIRED: final in normal operation. Exceptional reactivation requires both stores.manage_store_lifecycle and stores.reactivate_retired_store, a reason, actor attribution, and a new event.
 - Existing rows receive ACTIVE through the additive field default. is_active=False is not interpreted as retired.
 
-change_store_lifecycle() is the supported application transition path. It locks Store first and writes the Store state and its event in one transaction. The event retains Store PK/name/slug and actor PK/display label at event time. The actor label uses get_full_name() or the neutral label "کاربر"; it never snapshots mobile, username, email, phone, address or unrelated profile data.
+change_store_lifecycle() is the supported application transition path. It locks Store first and writes the Store state and its event in one transaction. The event retains Store PK/name/slug and actor PK/display label at event time. The actor label uses get_full_name() or the neutral label "کاربر"; it never snapshots mobile, username, email, phone, address or unrelated profile data. The event's audit purpose is lifecycle accountability; access is limited to the view_storelifecycleevent permission. Account deletion nulls the live actor FK but preserves the event-time PK/label snapshot. A formal retention period and deletion schedule for the retained display label remain an explicit privacy-governance gate; no automatic purge is implemented.
 
 ## Event integrity
 
