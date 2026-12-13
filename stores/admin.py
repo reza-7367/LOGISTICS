@@ -1,13 +1,16 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils.html import format_html
+from django.http import HttpResponseRedirect
+from django.urls import reverse
 
 from .models import (
     Store, StoreCategory, StoreCourierNomination, StorePackageHandover, StorePackageNonHandoverAttestation, Product, Category,
-    MAX_STORE_CATEGORIES,
+    MAX_STORE_CATEGORIES, StoreLifecycleEvent,
 )
+from .lifecycle import delete_stores
 
 
 @admin.register(Category)
@@ -102,15 +105,94 @@ class StoreAdminForm(forms.ModelForm):
         return cleaned_data
 
 
+class StoreLifecycleTransitionForm(forms.Form):
+    lifecycle_status = forms.ChoiceField(
+        choices=Store.LifecycleStatus.choices,
+        label="وضعیت جدید",
+    )
+    reason = forms.CharField(
+        max_length=1000,
+        label="دلیل تغییر وضعیت",
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
+
+
 @admin.register(Store)
 class StoreAdmin(admin.ModelAdmin):
     form = StoreAdminForm
+    change_form_template = "admin/stores/store/change_form.html"
+    readonly_fields = ("lifecycle_status", "vendor_order_write_revision")
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<path:object_id>/lifecycle/",
+                self.admin_site.admin_view(self.lifecycle_view),
+                name="stores_store_lifecycle",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def lifecycle_view(self, request, object_id):
+        obj = self.get_object(request, object_id)
+        if obj is None:
+            raise Http404
+        if not self.has_change_permission(request, obj):
+            raise PermissionDenied
+        if not request.user.has_perm("stores.manage_store_lifecycle"):
+            raise PermissionDenied
+
+        if request.method == "POST":
+            form = StoreLifecycleTransitionForm(request.POST)
+            if form.is_valid():
+                try:
+                    change_store_lifecycle(
+                        actor=request.user,
+                        store_id=obj.pk,
+                        new_status=form.cleaned_data["lifecycle_status"],
+                        reason=form.cleaned_data["reason"],
+                    )
+                except (PermissionDenied, ValidationError) as exc:
+                    messages.error(request, " ".join(getattr(exc, "messages", [str(exc)])))
+                else:
+                    self.message_user(request, "وضعیت چرخهٔ عمر فروشگاه ثبت شد.", level=messages.SUCCESS)
+                    return redirect(reverse("admin:stores_store_change", args=[obj.pk]))
+        else:
+            form = StoreLifecycleTransitionForm(initial={"lifecycle_status": obj.lifecycle_status})
+
+        return render(request, "admin/stores/store/lifecycle.html", {
+            "form": form,
+            "opts": self.model._meta,
+            "original": obj,
+            "title": "تغییر چرخهٔ عمر فروشگاه",
+        })
+
+    def delete_model(self, request, obj):
+        delete_stores(store_ids=[obj.pk], using=obj._state.db)
+
+    def delete_queryset(self, request, queryset):
+        delete_stores(store_ids=list(queryset.values_list("pk", flat=True)), using=queryset.db)
+
+    def delete_view(self, request, object_id, extra_context=None):
+        try:
+            return super().delete_view(request, object_id, extra_context)
+        except ValidationError as exc:
+            self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
+
+    def response_action(self, request, queryset):
+        try:
+            return super().response_action(request, queryset)
+        except ValidationError as exc:
+            self.message_user(request, " ".join(exc.messages), level=messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:stores_store_changelist"))
 
     list_display = (
         "name",
         "owner_display",
         "neighborhood",
         "is_active",
+        "lifecycle_status",
         "is_open",
         "opening_time",
         "closing_time",
@@ -118,7 +200,7 @@ class StoreAdmin(admin.ModelAdmin):
     )
 
     list_editable = ("is_active",)
-    list_filter = ("is_active", "is_open", "neighborhood")
+    list_filter = ("is_active", "lifecycle_status", "is_open", "neighborhood")
 
     search_fields = (
         "name",
@@ -165,6 +247,8 @@ class StoreAdmin(admin.ModelAdmin):
 
         if object_id:
             extra_context["title"] = "فرم ویرایش فروشگاه"
+            if request.user.has_perm("stores.manage_store_lifecycle"):
+                extra_context["lifecycle_url"] = reverse("admin:stores_store_lifecycle", args=[object_id])
 
         return super().changeform_view(
             request,
@@ -405,8 +489,11 @@ class StoreCourierNominationAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm("stores.view_storelifecycleevent")
+
     def has_change_permission(self, request, obj=None):
-        return False
+        return self.has_view_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -451,6 +538,32 @@ class StorePackageNonHandoverAttestationAdmin(admin.ModelAdmin):
         "store", "fulfillment_authorization", "shipment_ref", "pickup_attempt_ref",
         "courier_principal_ref", "idempotency_key", "attested_by", "reason", "attested_at",
     )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+@admin.register(StoreLifecycleEvent)
+class StoreLifecycleEventAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "store_pk_snapshot", "store_name_snapshot",
+        "previous_status", "new_status", "actor_label_snapshot", "created_at",
+    )
+    list_filter = ("previous_status", "new_status", "created_at")
+    search_fields = ("store_pk_snapshot", "store_name_snapshot", "store_slug_snapshot", "reason")
+    readonly_fields = (
+        "store", "store_pk_snapshot", "store_name_snapshot", "store_slug_snapshot",
+        "previous_status", "new_status", "actor", "actor_pk_snapshot",
+        "actor_label_snapshot", "reason", "created_at",
+    )
+    ordering = ("-created_at", "-pk")
 
     def has_add_permission(self, request):
         return False

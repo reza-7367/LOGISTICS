@@ -401,3 +401,18 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-914 — PostgreSQL role / Collector / trigger qualification
 
 - [LOG-914_POSTGRES_ROLE_COLLECTOR_TRIGGER_QUALIFICATION.md](LOG-914_POSTGRES_ROLE_COLLECTOR_TRIGGER_QUALIFICATION.md) — read-only qualification of PostgreSQL runtime/migration roles, Django 6.1.3 SET_NULL Collector behavior, base-manager interaction, trigger contract, configuration gaps and the separately authorized validation matrix.
+
+
+## LOG-915 — Store lifecycle implementation slice (2026-12-13)
+
+- Implementation branch: cloud/log-915-store-lifecycle-implementation.
+- Adds Store.lifecycle_status (ACTIVE/SUSPENDED/RETIRED) while preserving is_active as admin approval.
+- Adds StoreLifecycleEvent with Store/actor SET_NULL links, historical identity snapshots, append-only ORM guards, and PostgreSQL BEFORE UPDATE protection.
+- Adds supported lifecycle transition service; RETIRED reactivation requires both lifecycle-management and exceptional-reactivation permissions plus a reason.
+- Adds Store-first Checkout locking, deterministic ascending-PK order, and vendor_order_write_revision row-version bump.
+- Adds all-or-nothing StoreAdmin single/bulk physical deletion guard for any VendorOrder history.
+- Public Store discovery and cart validation require ACTIVE.
+- Adds PostgreSQL runtime-role grant template; it is not applied to any database. Production DB_USER must be explicit and cannot be postgres when DEBUG=0.
+- Adds a dedicated PostgreSQL CI workflow for lifecycle/trigger/retention/race tests plus existing Store and Orders regressions.
+- Scope is limited to this approved implementation slice. Production deployment, live role provisioning, external VendorOrder writers and full Order/VendorOrder/Store lock graph remain gated.
+- Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.

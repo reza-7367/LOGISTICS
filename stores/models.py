@@ -68,6 +68,10 @@ class Vendor(models.Model):
 
 
 class Store(models.Model):
+  class LifecycleStatus(models.TextChoices):
+    ACTIVE = "ACTIVE", "فعال"
+    SUSPENDED = "SUSPENDED", "تعلیق‌شده"
+    RETIRED = "RETIRED", "بازنشسته"
   # فروشنده/کسب‌وکار صاحب فروشگاه
   vendor = models.ForeignKey(
     "Vendor",
@@ -99,7 +103,16 @@ class Store(models.Model):
 
   is_active = models.BooleanField(
       default=False, verbose_name="تایید شده توسط ادمین"
-  )  # این فیلد برای تایید فروشگاه است
+  )  # فقط تأیید/انتشار ادمین؛ مستقل از چرخهٔ عمر
+
+  lifecycle_status = models.CharField(
+      max_length=12, choices=LifecycleStatus.choices,
+      default=LifecycleStatus.ACTIVE, verbose_name="وضعیت چرخهٔ عمر",
+  )
+  # Row version used by every compliant VendorOrder writer under Store lock.
+  vendor_order_write_revision = models.PositiveBigIntegerField(
+      default=0, editable=False, verbose_name="نسخهٔ ثبت سفارش فروشگاهی",
+  )
 
   # تصاویر و وضعیت‌ها
   logo = models.ImageField(
@@ -192,9 +205,13 @@ class Store(models.Model):
 
 
 
-  class Meta:  # <--- این بخش اضافه شد تا نام انگلیسی Store در پنل ادمین فارسی شود
+  class Meta:
     verbose_name = "فروشگاه"
     verbose_name_plural = "فروشگاه‌ها"
+    permissions = [
+        ("manage_store_lifecycle", "Can manage Store lifecycle transitions"),
+        ("reactivate_retired_store", "Can exceptionally reactivate retired Stores"),
+    ]
     indexes = [GistIndex(fields=["location"], name="stores_store_location_gist")]
 
   def clean(self):
@@ -475,6 +492,77 @@ class Store(models.Model):
       labels = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
       label = f"{labels[nxt.weekday()]} {nxt:%H:%M}"
     return to_persian_digits(label)
+
+
+
+class StoreLifecycleEventQuerySet(models.QuerySet):
+    """Default application manager blocks ordinary mutation of lifecycle evidence."""
+
+    def update(self, **kwargs):
+        raise ValidationError("رویداد چرخهٔ عمر فروشگاه قابل ویرایش نیست.")
+
+    def delete(self):
+        raise ValidationError("رویداد چرخهٔ عمر فروشگاه قابل حذف نیست.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValidationError("ویرایش گروهی رویدادهای چرخهٔ عمر مجاز نیست.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValidationError("ثبت گروهی رویدادها مجاز نیست؛ از سرویس چرخهٔ عمر استفاده کنید.")
+
+
+StoreLifecycleEventManager = models.Manager.from_queryset(StoreLifecycleEventQuerySet)
+
+
+class StoreLifecycleEvent(models.Model):
+    """Append-only lifecycle evidence with durable, privacy-minimal identity snapshots."""
+
+    store = models.ForeignKey(
+        Store, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="lifecycle_events", verbose_name="فروشگاه",
+    )
+    store_pk_snapshot = models.CharField(max_length=64, verbose_name="شناسهٔ تاریخی فروشگاه")
+    store_name_snapshot = models.CharField(max_length=200, verbose_name="نام تاریخی فروشگاه")
+    store_slug_snapshot = models.CharField(max_length=255, verbose_name="شناسهٔ تاریخی فروشگاه")
+    previous_status = models.CharField(
+        max_length=12, choices=Store.LifecycleStatus.choices, verbose_name="وضعیت قبلی",
+    )
+    new_status = models.CharField(
+        max_length=12, choices=Store.LifecycleStatus.choices, verbose_name="وضعیت جدید",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="authored_store_lifecycle_events", verbose_name="عامل تغییر",
+    )
+    actor_pk_snapshot = models.CharField(max_length=64, verbose_name="شناسهٔ تاریخی عامل")
+    actor_label_snapshot = models.CharField(max_length=255, verbose_name="نام نمایشی هنگام ثبت")
+    reason = models.CharField(max_length=1000, verbose_name="دلیل تغییر")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ثبت")
+
+    # Django Collector uses the unfiltered base manager for SET_NULL updates.
+    # PostgreSQL trigger + runtime grants, not this manager, enforce immutable facts.
+    objects = StoreLifecycleEventManager()
+    collector_objects = models.Manager()
+
+    class Meta:
+        verbose_name = "رویداد چرخهٔ عمر فروشگاه"
+        verbose_name_plural = "رویدادهای چرخهٔ عمر فروشگاه"
+        ordering = ["id"]
+        default_manager_name = "objects"
+        base_manager_name = "collector_objects"
+        indexes = [
+            models.Index(fields=["store_pk_snapshot", "id"], name="store_lifecycle_hist_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("رویداد چرخهٔ عمر قابل ویرایش نیست؛ رویداد جبرانی ثبت کنید.")
+        if not self.reason or not self.reason.strip():
+            raise ValidationError({"reason": "ثبت دلیل تغییر وضعیت الزامی است."})
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("رویداد چرخهٔ عمر قابل حذف نیست.")
 
 
 class StoreWeeklyHours(models.Model):
