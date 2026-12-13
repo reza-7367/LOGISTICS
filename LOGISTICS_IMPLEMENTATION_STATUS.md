@@ -2182,3 +2182,10 @@ No application code/model/migration/test/SQL/Django command/database/workflow ch
 Accepted: nullable `StoreLifecycleEvent.store` FK with `on_delete=SET_NULL`, plus immutable Store identity snapshot preserving at least the historical Store PK. Events survive permitted deletion of no-VendorOrder Stores. LOG-904-D1 still prohibits physical deletion of any Store with VendorOrder history. Exact additional Store snapshot fields, actor FK/identity retention, full append-only enforcement, Django 6.1.3 Admin rejection UX, and runtime PostgreSQL/lock-graph qualification remain open. Full decision: `LOG-910_ACCEPT_STORE_LIFECYCLE_EVENT_RETENTION.md`.
 
 No application code/model/migration/test/SQL/Django command/database/workflow changed or ran. Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
+
+## LOG-911 — Actor retention / append-only design checkpoint (2026-12-13)
+
+**Status:** proposal documented; owner decision pending. Recommended actor relationship is nullable FK + SET_NULL with immutable event-time actor PK and username/display-label snapshot; no email or unrelated profile data. Account deletion should not be blocked by historical events. Lifecycle service is the sole supported event-insert path; ordinary app/Admin/API paths must not edit/delete events, and bulk_create must not bypass transition validation. ORM and database protections must account for the narrow FK-to-NULL operation required by Store/actor SET_NULL. Database-level claims remain conditional on qualified runtime/migration roles and PostgreSQL behavior.
+
+See [LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md](LOG-911_ACTOR_RETENTION_AND_APPEND_ONLY_DESIGN.md). No application code/model/migration/tests/SQL/Django commands/database connection/workflow/runtime experiment changed or run. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**.
