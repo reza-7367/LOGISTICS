@@ -5844,6 +5844,16 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
 
     def _prepare_authorization(self):
         order, vendor_order = self.make_order(paid=True)
+        Store.objects.filter(pk=self.store.pk).update(
+            courier_responsibility=Store.COURIER_RESPONSIBILITY_PINMARKET,
+            preparation_minutes=20,
+        )
+        for day in range(7):
+            StoreWeeklyHours.objects.update_or_create(
+                store=self.store,
+                day_of_week=day,
+                defaults={"status": StoreWeeklyHours.Status.OPEN_24H},
+            )
         changed, message = vendor_order.change_status("processing", by=self.owner)
         self.assertTrue(changed, message)
         vendor_order.refresh_from_db()
