@@ -437,3 +437,10 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 ## LOG-918 — Real Checkout / Store lock-graph runtime proposal
 
 - [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md) — defines four real-path concurrency cases, exact six-label scope, pg_blocking_pids evidence, READ COMMITTED boundary, artifact contract and manual-only workflow requirements. Proposal only; no tests or workflow dispatched.
+
+
+## LOG-918 — Real Checkout / Store lock-graph qualification
+
+- [LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md](LOG-918_CHECKOUT_STORE_LOCK_GRAPH_RUNTIME_PROPOSAL.md) — original four-race design, exact six-label scope, evidence contract and isolation limits.
+- [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md) — implementation PR/merge, test and workflow paths, artifact contract, explicit no-run status and next owner approval gate.
+- Implementation files: `orders/tests.py` (`CheckoutStoreLockGraphConcurrencyTests`) and `.github/workflows/log-918-checkout-store-lock-graph.yml` (manual-only, allowlisted scope).
