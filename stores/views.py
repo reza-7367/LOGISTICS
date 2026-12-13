@@ -406,7 +406,7 @@ def add_product(request):
 def product_detail(request, product_id):
   # نمایش صفحه جزئیات محصول (مورد نیاز برای سبد خرید)
   product = get_object_or_404(
-      Product, id=product_id, is_active=True, store__is_active=True
+      Product, id=product_id, is_active=True, store__is_active=True, store__lifecycle_status=Store.LifecycleStatus.ACTIVE
   )
   related_products = Product.objects.filter(
       store=product.store, is_active=True
