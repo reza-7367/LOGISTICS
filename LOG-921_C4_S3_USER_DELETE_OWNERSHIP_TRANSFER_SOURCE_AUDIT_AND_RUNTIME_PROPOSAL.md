@@ -4,7 +4,7 @@
 **Repository:** `reza-7367/LOGISTICS`  
 **Branch:** `main`  
 **Reviewed baseline:** `65cd0b932403e3be044983c508b7483b8510f52a`  
-**Scope:** bounded read-only source audit and preparation of a focused runtime proposal. No code, tests, SQL, Django commands, migrations, database connections, Actions workflow or production action was executed.
+**Scope:** bounded source audit followed by owner-approved implementation of the two focused tests and manual-only workflow. No tests, Django commands, SQL, migrations, database connections or workflow dispatch were executed.
 
 ## 1. Executive disposition
 
@@ -22,7 +22,7 @@ The source still supports a conditional Vendor/User cycle:
 This is not yet a proven lock graph. The exact Collector statement order and both reciprocal wait edges must be observed. No C4 remediation or lock-order change is recommended from source inspection alone.
 
 **Disposition:** C4/S.3 = SOURCE-SUPPORTED / CONDITIONAL TWO-CONNECTION CANDIDATE / RUNTIME OPEN.  
-**Next gate:** owner approval is required before implementing the focused tests/workflow; a separate exact approval is required before manually dispatching the workflow.
+**Next gate:** a separate exact owner approval is required before manually dispatching the implemented workflow.
 
 ## 2. Reviewed current source
 
@@ -81,7 +81,7 @@ Use one job-local disposable database. The target account N must satisfy all of 
 
 If the collector preview contains any protected dependant, unexpected model count, or historical business record, stop before deletion. Do not weaken PROTECT relationships or broaden the fixture to force deletion.
 
-## 5. Proposed focused runtime harness — not implemented or executed
+## 5. Focused runtime harness — implemented, not executed
 
 ### Real application paths
 
@@ -119,7 +119,7 @@ If implementation is approved, keep the test module and workflow dedicated to C4
 - Manual-only workflow: `.github/workflows/log-921-c4-user-delete-ownership-transfer.yml`
 - Exact allowlisted input: `log-921-c4-user-delete-ownership-transfer`
 
-These names are proposals only; no test module or workflow has been created. Workflow must accept only `workflow_dispatch`, pin the base/source manifest, use disposable PostgreSQL, validate structured evidence, and upload the evidence artifact even on failure.
+These exact labels and paths are now implemented on `cloud/log-921-c4-user-delete-ownership-transfer`. The workflow accepts only `workflow_dispatch`, is restricted to `main`, checks the audited source-file blob manifest, uses disposable PostgreSQL 18/PostGIS, validates structured evidence and the PostgreSQL server deadlock DETAIL, and uploads artifacts even after failure. The implementation has not been executed.
 
 ## 6. Acceptance and stop conditions
 
@@ -152,4 +152,23 @@ A timeout, a single wait edge, FK metadata, or a Collector preview alone is not 
 - Global Implementation Authorization: **NO-GO** outside separately approved narrow slices.
 - No tests, SQL, Django commands, migrations, database connections or workflow dispatches were run for LOG-921.
 
-**Decision requested:** approve or decline implementation of the two exact C4 test cases and manual-only workflow described above. Approval to implement does not authorize dispatch; the exact runtime run needs its own separate approval.
+**Implementation decision:** owner approval received. Implementation is complete on the branch named above and is submitted in [PR #66](https://github.com/reza-7367/LOGISTICS/pull/66). Approval to implement does not authorize dispatch; the exact runtime run needs its own separate approval.
+
+
+## 8. Owner-approved implementation checkpoint — 2026-12-13
+
+Implementation is present on branch `cloud/log-921-c4-user-delete-ownership-transfer`:
+
+- `accounts/tests_log921.py` — `UserAdminDeleteOwnershipTransferRaceTests`.
+- Race case: `test_useradmin_vendor_delete_vs_real_ownership_transfer`.
+- Negative control: `test_transfer_first_makes_target_vendor_protected`.
+- Workflow: `.github/workflows/log-921-c4-user-delete-ownership-transfer.yml`.
+- Exact workflow input: `log-921-c4-user-delete-ownership-transfer`.
+
+The race invokes the real registered UserAdmin delete-confirmation POST and the real ownership-transfer service on separate worker connections. The disposable-database-only gate is an `AFTER DELETE` trigger on the target Vendor: it pauses after the Vendor tuple has been deleted inside the still-uncommitted Collector transaction. A third observer connection holds/releases the advisory gate. The transfer worker must then be observed waiting at deferred FK commit; after gate release, the Admin worker must be observed waiting on the target User held by transfer. The test captures both `pg_blocking_pids()` edges, a `pg_locks` snapshot, READ COMMITTED, exact Collector/transfer SQL through PostgreSQL logs, SQLSTATE and final state. A deadlock is claimed only when exactly one worker receives `40P01`; the workflow separately validates verbose server-log DETAIL naming both PIDs and both reciprocal edges.
+
+The negative control commits transfer first and first verifies that the real service created the target OWNER membership. Because that membership's own User FK is also PROTECT, the test then removes only this test-generated membership row to isolate the independent `Store.vendor=PROTECT` edge. The registered UserAdmin delete endpoint must report the exact Store in its protected preview, remain on the protected confirmation page, and preserve User, Vendor and Store. The old owner's inactive membership history remains intact. This is a disposable-test fixture isolation step, not an application behavior or production-data operation.
+
+The workflow is manual-only and main-only, accepts only the exact allowlisted input, pins the source files audited in LOG-921 by Git blob SHA, uses disposable PostgreSQL 18/PostGIS, and uploads structured JSON, SQL/test/server logs and SHA-256 manifests.
+
+**Execution status:** implementation only. No tests, Django commands, SQL, migrations, database connections or Actions dispatches were run. C4/S.3 remains runtime-open. A separate exact owner approval is required before the manual workflow run. No production/staging data, schema or configuration is touched.
