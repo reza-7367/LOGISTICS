@@ -12,6 +12,7 @@ on:
       - "requirements.txt"
       - ".github/workflows/log-915-store-lifecycle-postgres-tests.yml"
   pull_request:
+    types: [opened, reopened]
     paths:
       - "stores/**"
       - "orders/**"
@@ -26,7 +27,7 @@ permissions:
 
 concurrency:
   group: log-915-store-lifecycle-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   store-lifecycle-postgres:
