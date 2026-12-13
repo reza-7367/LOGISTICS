@@ -6008,8 +6008,10 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
             release.set()
         self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
         self.assertIn(("admin", "deleted"), results)
         self.assertEqual(Order.objects.count(), 0)
         self.assertEqual(VendorOrder.objects.count(), 0)
@@ -6086,10 +6088,13 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
             release.set()
         self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
         self.assertIn(("checkout", 302), results)
         self.assertIn(("authorization", VendorOrderFulfillmentAuthorization.Status.ACTIVE), results)
+        self.assertEqual(Order.objects.count(), 2)
         self.assertEqual(VendorOrder.objects.filter(store=self.store).count(), 2)
         self.assertEqual(VendorOrderFulfillmentAuthorization.objects.filter(vendor_order=existing_vo, status="ACTIVE").count(), 1)
         self._lock_graph_record["status"] = "PASS"
@@ -6174,8 +6179,10 @@ class CheckoutStoreLockGraphConcurrencyTests(CheckoutDeliveryBase):
             self._lock_graph_record["expected_blocker_pid"] = holder_pid["pid"]
             self._wait_for_blocker(waiter_pid["pid"], holder_pid["pid"])
         finally:
+            self._lock_graph_record["timestamps"]["barrier_release"] = timezone.now().isoformat()
             release.set()
         self._assert_threads_finished([holder, waiter], errors)
+        self._lock_graph_record["timestamps"]["transactions_completed"] = timezone.now().isoformat()
         self.assertIn(("authorization", VendorOrderFulfillmentAuthorization.Status.ACTIVE), results)
         self.assertIn(("checkout", 302), results)
         self.assertEqual(Order.objects.count(), 2)
