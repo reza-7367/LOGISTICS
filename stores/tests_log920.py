@@ -72,7 +72,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
                 errors.append(exc)
                 acquired.set()
             finally:
-                close_old_connections()
+                connection.close()
 
         thread = threading.Thread(target=hold_owner_row, daemon=True)
         thread.start()
@@ -95,7 +95,7 @@ class StoreMembershipAdminDeleteRaceTests(TransactionTestCase):
             except Exception as exc:
                 errors.append(exc)
             finally:
-                close_old_connections()
+                connection.close()
 
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
