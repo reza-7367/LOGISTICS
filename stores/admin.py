@@ -10,7 +10,7 @@ from .models import (
     Store, StoreCategory, StoreCourierNomination, StorePackageHandover, StorePackageNonHandoverAttestation, Product, Category,
     MAX_STORE_CATEGORIES, StoreLifecycleEvent,
 )
-from .lifecycle import delete_stores
+from .lifecycle import change_store_lifecycle, delete_stores
 
 
 @admin.register(Category)

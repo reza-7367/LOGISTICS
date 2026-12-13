@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import connection, transaction
+from django.db import connection, transaction, DatabaseError
 from django.test import TestCase, TransactionTestCase
 
 from stores.lifecycle import change_store_lifecycle, delete_stores
@@ -205,3 +205,124 @@ class StoreOrderDeleteRaceTests(TransactionTestCase):
         self.assertEqual(deleted_result, ["blocked"])
         self.assertTrue(Store.objects.filter(pk=self.store.pk).exists())
         self.assertTrue(VendorOrder.objects.filter(store_id=self.store.pk).exists())
+
+
+
+class StoreLifecycleRuntimeRoleTests(TransactionTestCase):
+    """Exercise the actual column-grant + trigger boundary using a separate login."""
+
+    role_name = "pinmarket_runtime_ci"
+    role_password = "ci-runtime-only"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if connection.vendor != "postgresql":
+            raise RuntimeError("This privilege test requires PostgreSQL")
+        with connection.cursor() as cursor:
+            cursor.execute(f"DROP ROLE IF EXISTS {cls.role_name}")
+            cursor.execute(
+                f"CREATE ROLE {cls.role_name} LOGIN PASSWORD '{cls.role_password}'"
+            )
+            cursor.execute(
+                f"REVOKE ALL ON TABLE public.stores_storelifecycleevent FROM {cls.role_name}"
+            )
+            cursor.execute(
+                f"GRANT SELECT, INSERT ON TABLE public.stores_storelifecycleevent TO {cls.role_name}"
+            )
+            cursor.execute(
+                f"GRANT UPDATE (store_id, actor_id) ON TABLE public.stores_storelifecycleevent TO {cls.role_name}"
+            )
+            cursor.execute(
+                f"GRANT USAGE, SELECT ON SEQUENCE public.stores_storelifecycleevent_id_seq TO {cls.role_name}"
+            )
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"REVOKE ALL ON TABLE public.stores_storelifecycleevent FROM {cls.role_name}"
+                )
+                cursor.execute(
+                    f"REVOKE ALL ON SEQUENCE public.stores_storelifecycleevent_id_seq FROM {cls.role_name}"
+                )
+                cursor.execute(f"DROP ROLE IF EXISTS {cls.role_name}")
+        finally:
+            super().tearDownClass()
+
+    def setUp(self):
+        owner = User.objects.create_user("09123330001", password="pass12345!")
+        vendor = Vendor.objects.create(user=owner, name="Runtime role vendor")
+        self.store = Store.objects.create(
+            vendor=vendor, name="Runtime role store", slug="runtime-role-store",
+            neighborhood="test", address="test", phone_number="021",
+        )
+        self.other_store = Store.objects.create(
+            vendor=vendor, name="Other runtime store", slug="other-runtime-store",
+            neighborhood="test", address="test", phone_number="021",
+        )
+        self.actor = User.objects.create_user("09123330002", password="pass12345!")
+
+    def test_runtime_role_can_insert_and_null_live_fks_but_cannot_mutate_facts(self):
+        db = connection.Database.connect(
+            dbname=connection.settings_dict["NAME"],
+            user=self.role_name,
+            password=self.role_password,
+            host=connection.settings_dict["HOST"],
+            port=connection.settings_dict["PORT"],
+            options="-c search_path=public",
+        )
+        try:
+            with db.transaction():
+                with db.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO public.stores_storelifecycleevent
+                            (store_id, store_pk_snapshot, store_name_snapshot, store_slug_snapshot,
+                             previous_status, new_status, actor_id, actor_pk_snapshot,
+                             actor_label_snapshot, reason, created_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                        RETURNING id
+                        """,
+                        [
+                            self.store.pk, str(self.store.pk), self.store.name, self.store.slug,
+                            "ACTIVE", "SUSPENDED", self.actor.pk, str(self.actor.pk),
+                            "کاربر", "runtime privilege proof",
+                        ],
+                    )
+                    event_id = cursor.fetchone()[0]
+
+            denied_statements = [
+                ("UPDATE public.stores_storelifecycleevent SET reason = 'tampered' WHERE id = %s", [event_id]),
+                ("UPDATE public.stores_storelifecycleevent SET store_id = %s WHERE id = %s", [self.other_store.pk, event_id]),
+                ("DELETE FROM public.stores_storelifecycleevent WHERE id = %s", [event_id]),
+                ("TRUNCATE public.stores_storelifecycleevent", []),
+                ("ALTER TABLE public.stores_storelifecycleevent ADD COLUMN forbidden integer", []),
+                ("SET ROLE postgres", []),
+            ]
+            for statement, params in denied_statements:
+                with self.subTest(statement=statement):
+                    with self.assertRaises(Exception):
+                        with db.transaction():
+                            with db.cursor() as cursor:
+                                cursor.execute(statement, params)
+
+            with db.transaction():
+                with db.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE public.stores_storelifecycleevent SET store_id = NULL, actor_id = NULL WHERE id = %s",
+                        [event_id],
+                    )
+                    cursor.execute(
+                        "SELECT store_id, actor_id, store_pk_snapshot, actor_pk_snapshot "
+                        "FROM public.stores_storelifecycleevent WHERE id = %s",
+                        [event_id],
+                    )
+                    store_id, actor_id, store_snapshot, actor_snapshot = cursor.fetchone()
+            self.assertIsNone(store_id)
+            self.assertIsNone(actor_id)
+            self.assertEqual(store_snapshot, str(self.store.pk))
+            self.assertEqual(actor_snapshot, str(self.actor.pk))
+        finally:
+            db.close()
