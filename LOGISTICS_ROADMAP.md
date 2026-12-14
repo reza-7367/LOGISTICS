@@ -2563,3 +2563,24 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - The transfer-first negative control failed at accounts/tests_log921.py:559; only one of two expected evidence records was produced. Artifact ID 16726003608, SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047. Structured evidence is incomplete; the workflow remains red.
 - PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) corrects the negative-control membership assertion and concrete-model identity matching; merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6. Test-only change, not runtime-validated yet.
 - Next gate: separate explicit owner approval for a new manual run with input log-921-c4-user-delete-ownership-transfer. Do not dispatch automatically. Deadlock remediation remains a separate decision; Physical Design Freeze NO and Global Implementation Authorization NO-GO outside approved slices.
+
+
+## LOG-922 — Logistics-first scope and execution direction (2026-12-14)
+
+The owner has approved a Logistics-first focus. The remaining project plan is now explicitly centered on the Logistics business flow, not on redesigning PinMarket Accounts or Stores.
+
+**Scope boundary**
+- Accounts and Stores are treated as existing integration contracts. Read-only contract review and minimum integration fixes are in scope only when required by a Logistics acceptance criterion.
+- Broad Accounts/Stores lifecycle, ownership-transfer, user-deletion and internal concurrency remediation are deferred to future PinMarket work.
+- LOG-921 C4/S.3 remains a proven bounded deadlock finding, but its remediation is deferred. Reopen it inside LOGISTICS only if a reproducible direct blocker to a Logistics-owned flow is shown.
+- Continue to analyze lock behavior of Logistics-owned transactions and cross-domain interactions that directly affect Logistics correctness. Prefer a bounded adapter/contract/workflow response over redesigning another domain.
+
+**Execution sequence**
+1. Define and qualify the canonical order-to-delivery acceptance flow and its state transitions.
+2. Close the Logistics-owned concurrency and Recovery gaps that can violate that flow.
+3. Complete Pickup/Custody lineage and DeliveryProof/recipient confirmation.
+4. Integrate Geo, courier location and tracking into the same end-to-end flow.
+5. Implement returns, failed-delivery and other operational exception paths.
+6. Only after core acceptance, qualify staging, workers, observability, security, deployment and a limited pilot.
+
+This scope decision does not change architecture or production readiness gates. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved narrow slices. Tests, SQL, Django commands and Actions runs remain manual-only and require fresh exact-scope owner approval.

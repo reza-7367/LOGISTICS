@@ -3724,3 +3724,16 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - PostgreSQL logged a real reciprocal two-backend deadlock, SQLSTATE 40P01 (PID 146 ownership transfer; PID 145 UserAdmin Collector). C4/S.3 remains proven for the exact controlled READ COMMITTED schedule.
 - Artifact ID 16726003608, SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047; only one of two expected records, so evidence validation is incomplete.
 - PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6; it corrects the test-only negative-control assertion. Await a new exact-scope owner approval before manual rerun.
+
+
+## LOG-922 — Logistics-first project scope decision (2026-12-14)
+
+**Owner decision:** The LOGISTICS project is focused on delivering the logistics domain and its end-to-end operational flow. Structural redesign or remediation of the PinMarket Accounts and Stores domains is deferred to their future, separately scoped work.
+
+- Treat Accounts and Stores as existing external/domain contracts for LOGISTICS. Read-only inspection and narrowly bounded integration work remain permitted where required to validate Logistics behavior.
+- Do not expand LOGISTICS work into redesigning Accounts or Stores internals, their user lifecycle, store ownership lifecycle, or their general-purpose concurrency behavior.
+- Preserve LOG-921 C4/S.3 as a proven, bounded PostgreSQL deadlock finding for the tested UserAdmin deletion versus ownership-transfer schedule. Defer its remediation to future Accounts/Stores work; it is not a Logistics implementation task unless a concrete direct Logistics blocker is demonstrated.
+- This scope boundary does not exempt Logistics-owned transactions from lock-order, consistency, or concurrency analysis. If a cross-domain interaction directly blocks a Logistics flow, document the minimum reproducible dependency and propose a bounded integration-level response without broad Accounts/Stores redesign.
+- This decision changes project priority and scope only. It does not declare Accounts/Stores risk fixed, does not alter application behavior, and does not grant test, SQL, database, workflow-dispatch, production, or deployment authorization.
+
+**Priority order:** (1) establish the end-to-end order-to-delivery path; (2) close Recovery, Pickup/Custody and DeliveryProof integrity gaps; (3) complete Geo/tracking integration; (4) implement returns and operational exceptions; (5) qualify staging, deployment and a controlled pilot.
