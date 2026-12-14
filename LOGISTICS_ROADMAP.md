@@ -1,3 +1,15 @@
+## LOG-924 — End-to-End Logistics Acceptance Map (2026-12-15)
+
+**Deliverable:** `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`. This is a documentation-only decomposition of LOG-923 source findings into a single-VendorOrder-generation / single-Shipment acceptance contract. It defines stage ownership, evidence requirements, invariants, negative/recovery cases, caller/provider prerequisites and gates; it does not claim that the current implementation passes them.
+
+**Current core gap:** final recipient-bound DeliveryProof and the Orders `shipped → completed` proof guard remain absent from the LOG-923 audited source. Custody proves Courier possession, not customer receipt. Parent Order completion must wait for all required child VendorOrders/Shipments.
+
+**Next sequence:** (1) LOG-925 source/authority preflight for recipient snapshot, delegate grant, Identity/OTP, current Custody holder, Notification and Orders acknowledgement; (2) LOG-926 minimal DeliveryProof + Orders completion-guard design; (3) caller/provider wiring plan; (4) separately approved focused implementation and qualification. Do not start implementation before authoritative contracts are resolved and a separate design approval is recorded.
+
+**Boundaries:** this map is a working acceptance contract, not a new owner policy or implementation authorization. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved narrow slices. No tests, Django commands, SQL, database connections, migrations, Actions dispatches, production or deployment operations were performed.
+
+---
+
 ## LOG-923 — End-to-End Logistics Flow Audit (2026-12-14)
 
 **Baseline:** `main` at `323dfa7ce88df1924060820095ad8ef01cb3b815`. This is a read-only source audit; no tests, Django commands, SQL, database connections, migrations, Actions dispatches or application changes were performed.
