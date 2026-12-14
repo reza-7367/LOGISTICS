@@ -1,3 +1,13 @@
+## LOG-926 — Repository-Wide Logistics Status and Progress Audit (2026-12-15)
+
+- **New canonical audit:** LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
+- Records the current implementation stage, repository inventory, implemented Logistics core, operational and product gaps, test/CI evidence boundaries, governance gates and prioritized next sequence.
+- Clarifies that Logistics core implementation exists but the full end-to-end order-to-recipient-delivery vertical slice is incomplete.
+- Reconciles stale status overlays without discarding historical decisions or proof records.
+- No application code, schema or migration changed; no tests, CI, commands, SQL, database or production operations were run.
+
+---
+
 ## LOG-925 — DeliveryProof Source and Authority Preflight (2026-12-15)
 
 - **New canonical document:** `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
