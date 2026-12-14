@@ -14,7 +14,7 @@
 
 ---
 
-## LOG-925 — active Cloud handoff: DeliveryProof source/authority preflight (2026-12-15)
+## LOG-925 — historical focused DeliveryProof source/authority preflight (completed; superseded by LOG-926)
 
 **Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6` (LOG-924 merge). Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
 
@@ -22,11 +22,11 @@
 
 **Blocking source gaps:** Accounts has no verified-phone claim or OTP; no DelegateGrant model/service/source exists; no shared Notification app/provider or external owner route is evidenced; no Logistics DeliveryProof; no proof acknowledgement or `shipped → completed` guard in Orders. Parent aggregation also remains unqualified. Provider candidates from prior LOG-786 research are not selected or contracted.
 
-**Next:** resolve P0 authority/owner contracts before LOG-926 design. Do not start implementation or physical design while these are unresolved. No tests, commands, SQL, DB, migrations, Actions, provider calls or external outreach were performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
+**Disposition:** this was the focused source/authority preflight and it is complete. Its P0 dependencies remain prerequisites before any future DeliveryProof design or implementation. LOG-926 is the repository-wide Logistics status audit, not that design package. Do not treat this historical handoff as the active task. No tests, commands, SQL, DB, migrations, Actions, provider calls or external outreach were performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
 
 ---
 
-## LOG-924 — active Cloud handoff: end-to-end acceptance map (2026-12-15)
+## LOG-924 — historical Cloud handoff: end-to-end acceptance map (completed; superseded by LOG-926)
 
 **Baseline:** LOG-923 was merged as `ad449beecb403e0573cf86a64122d58227e9d8b7`. Acceptance map artifact: `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`.
 
@@ -34,13 +34,13 @@
 
 **Current source-derived gap:** no Logistics final DeliveryProof model/service/route and no Orders `shipped → completed` proof guard were found by LOG-923. This acceptance map does not prove implementation or runtime behavior.
 
-**Next task:** LOG-925 read-only source/authority preflight. Inspect only the minimum relevant existing contracts and identify authoritative sources/owners for: recipient snapshot, delegate grant, Identity/OTP challenge, recognized Custody holder, proof evidence/retention, Notification dependency and Orders completion acknowledgement. Deliver a source/owner matrix and unresolved questions. Do not modify application code, schemas or migrations during preflight.
+**Outcome:** the proposed read-only source/authority preflight was completed as LOG-925. The resulting source/owner matrix and unresolved prerequisites are retained in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`. This historical section no longer assigns the active task.
 
 **Restrictions:** no tests, Django commands, SQL, database connections, workflow dispatches, production or deployment operations without separate exact-scope owner approval. Implementation requires a later explicit bounded-scope approval after the source/authority preflight and design review. Keep Accounts and Stores as existing contracts; no broad redesign. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
 
 ---
 
-## LOG-923 — active Cloud handoff: read-only end-to-end Logistics audit (2026-12-14)
+## LOG-923 — historical Cloud handoff: read-only end-to-end Logistics audit (completed; superseded by LOG-924/925/926)
 
 **Owner-approved scope:** Logistics-first. Accounts and Stores remain existing contracts; no broad redesign of those domains. This task is a read-only audit of the canonical customer-order-to-delivery path.
 
