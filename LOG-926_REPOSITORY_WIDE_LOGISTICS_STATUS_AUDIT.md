@@ -136,8 +136,9 @@ These statuses are not contradictory. Earlier implementation approvals were boun
 - Qualify/configure the authoritative Courier eligibility provider and fail-closed behavior.
 
 ### Stage B — complete one primary vertical slice
-- Add only the necessary operational caller/API surface for the exact order-to-delivery journey.
-- Design and implement Logistics-owned recipient DeliveryProof using existing Shipment and Custody lineage; do not create an alternate Custody truth.
+- Before any DeliveryProof design or implementation, resolve the P0 source/authority prerequisites recorded in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`, confirm the Orders-owned completion acknowledgement contract and obtain the required source-owner/privacy/security dispositions. If these remain unresolved, keep final delivery fail-closed; do not create a placeholder proof path.
+- After those prerequisites and a separately reviewed design are approved, add only the necessary operational caller/API surface for the exact order-to-delivery journey.
+- Implement Logistics-owned recipient DeliveryProof using the existing Shipment and Custody lineage; do not create an alternate Custody truth.
 - Add the narrow Logistics-to-Orders proof acknowledgement and exact-generation shipped-to-completed guard.
 - Preserve parent Order aggregation as Orders-owned.
 - Add focused positive, negative, authorization, replay, race and UNKNOWN tests; run only after separate exact-scope approval.
