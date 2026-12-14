@@ -1,3 +1,19 @@
+## LOG-926 — Repository-wide current implementation status (2026-12-15)
+
+- **Baseline:** main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6.
+- **Overall position:** Logistics core implemented; end-to-end operational vertical slice incomplete; physical-design and production gates remain open.
+- **Implemented core:** Orders Authorization/Outbox/Inbox integration; immutable generation-scoped Shipment; Mission/sealed Manifest; fail-closed Eligibility validator; Offer/Assignment; Pickup arrival, Store handover, Courier receipt and Custody; bilateral Courier-to-Courier handoff with PostgreSQL guards; bounded Assignment closure/revocation recovery; Operations membership and permissions.
+- **P0 gaps:** unproven Publisher/worker/orchestration activation; missing configured Courier eligibility source; incomplete operational caller/API surface; no final recipient DeliveryProof; no exact-proof Orders shipped-to-completed guard; no full vertical-slice acceptance.
+- **P1 gaps:** Logistics return transport/Custody, full exception/failed-delivery operations, Logistics-owned delivery quote migration, Facility/FacilityHold implementation, Courier Finance earning/ledger/withdrawal implementation. Automated payout remains DISABLED/DEFERRED.
+- **Feature-gated:** Store-nominated Courier, GPS/live tracking and road ETA. Support remains deferred. Shop Accounting remains outside Logistics.
+- **Repository inventory:** 702 files total; 354 Python; 244 Markdown; 18 workflows; Logistics contains 65 files, 15 migrations and 13 test files. Counts do not establish behavior or test success.
+- **Tests/CI:** this audit ran none. Recent LOG-918/920/921 runs are bounded shared-domain concurrency proofs and are not Logistics end-to-end acceptance. OP-01..35, FH-C/FH-F and CF-01..20 remain open in their canonical proof registers.
+- **Gates:** PS-01 approved/closed; end-to-end acceptance incomplete; Contract Freeze NO-GO; Physical Design Freeze NO; Global Implementation Authorization NO-GO outside exact approved slices; production/pilot not verified.
+
+Canonical audit: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
+
+---
+
 ## LOG-925 — Current DeliveryProof source/authority overlay (2026-12-15)
 
 - **Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6`.
