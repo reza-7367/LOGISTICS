@@ -1,3 +1,15 @@
+## LOG-925 — active Cloud handoff: DeliveryProof source/authority preflight (2026-12-15)
+
+**Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6` (LOG-924 merge). Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
+
+**Result:** current Orders source supplies recipient name/contact/destination in an immutable VendorOrder-generation snapshot; Logistics persists it on Shipment. Current Courier Custody holder is derived from root ShipmentCustody or latest completed bilateral CourierCustodyTransfer. Existing logical policy remains LOG-784/787: one FINAL_DELIVERY challenge per Shipment/purpose, guest Recipient supported, explicit delegate grant required, OTP alone insufficient, authenticated physical Courier must match current Custody holder.
+
+**Blocking source gaps:** Accounts has no verified-phone claim or OTP; no DelegateGrant model/service/source exists; no shared Notification app/provider or external owner route is evidenced; no Logistics DeliveryProof; no proof acknowledgement or `shipped → completed` guard in Orders. Parent aggregation also remains unqualified. Provider candidates from prior LOG-786 research are not selected or contracted.
+
+**Next:** resolve P0 authority/owner contracts before LOG-926 design. Do not start implementation or physical design while these are unresolved. No tests, commands, SQL, DB, migrations, Actions, provider calls or external outreach were performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
+
+---
+
 ## LOG-924 — active Cloud handoff: end-to-end acceptance map (2026-12-15)
 
 **Baseline:** LOG-923 was merged as `ad449beecb403e0573cf86a64122d58227e9d8b7`. Acceptance map artifact: `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`.
