@@ -219,3 +219,12 @@ The passing race test again proves the controlled C4/S.3 deadlock. PostgreSQL 18
 Artifact ID 16726003608; GitHub artifact SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047. The archive contains only one of the two expected records; evidence_complete=false, and the final validator correctly failed. The negative-control test deliberately removes the transfer-created target OWNER membership to isolate Store.vendor=PROTECT, but its post-Admin assertion incorrectly expected that deliberately deleted membership to exist again. PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69), merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6, corrects that contradictory assertion, uses concrete-model identity labels and improves failure diagnostics. This is test-only; no production behavior, schema, migration or workflow changed. No tests were run while preparing PR #69.
 
 **Disposition:** C4/S.3 deadlock = PROVEN again for the exact controlled schedule. The race test now passes. The negative control and two-record evidence contract remain OPEN pending a new separately approved manual run. PR #69 is merged but not yet runtime-validated. No deadlock remediation has been implemented or authorized. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO outside approved narrow slices.
+
+
+## LOG-922 — disposition after Logistics-first scope decision (2026-12-14)
+
+The owner approved keeping the LOGISTICS project focused on Logistics. The LOG-921 C4/S.3 evidence remains valid for the exact controlled PostgreSQL 18.6 / READ COMMITTED UserAdmin deletion versus ownership-transfer schedule documented above. The evidence is preserved; no remediation is being implemented in this project now.
+
+**Current disposition:** defer Accounts/Stores user-deletion and ownership-transfer remediation to future PinMarket Accounts/Stores redesign. Do not treat the finding as fixed, resolved, or globally irrelevant. Reopen within LOGISTICS only if a concrete, reproducible effect on a Logistics-owned acceptance flow is demonstrated. Minimal read-only contract inspection and bounded integration work remain allowed; broad Accounts/Stores redesign does not.
+
+This is a project-scope decision only. No application behavior, schema, migration, workflow, test authorization, Physical Design Freeze, or global implementation authorization changes.
