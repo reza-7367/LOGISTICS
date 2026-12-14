@@ -1,3 +1,17 @@
+## LOG-926 — Repository-wide Logistics status and next execution sequence (2026-12-15)
+
+**Baseline:** main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6. Canonical report: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
+
+**Current stage:** Logistics core implemented; end-to-end operational vertical slice incomplete; physical-design and production gates open. The implemented core includes Orders fulfillment integration, Shipment resolution, Mission/Manifest, Eligibility validation, Offer/Assignment, Pickup/Custody, Courier handoff, bounded closure/recovery and Operations membership. This is not a full customer order-to-delivery acceptance.
+
+**P0 order:** map and wire the actual orchestration callers; configure authoritative Courier eligibility; expose/secure the required operational caller/API surface; implement exact-Shipment/generation recipient DeliveryProof and the Orders completion acknowledgement/guard; prove one complete vertical slice.
+
+**P1 after the primary slice:** returns/return Custody and failure/exception handling; Logistics-owned quote migration; Facility/FacilityHold; Courier Finance earning/ledger/withdrawal requests. Automated payout remains DISABLED/DEFERRED. GPS/live tracking, road ETA and Store-nominated Courier remain feature-gated. Support remains deferred.
+
+**Boundaries:** no broad Accounts/Stores/Orders/Geo redesign. Do not reopen PS-01. No tests or CI were run for this audit. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices; production/pilot not verified.
+
+---
+
 ## LOG-925 — DeliveryProof source/authority preflight (2026-12-15)
 
 **Disposition:** current source preflight complete; DeliveryProof implementation remains blocked. Orders has immutable checkout-time recipient/contact/destination facts in its generation-scoped fulfillment snapshot; Logistics preserves the snapshot and has initial Custody plus bilateral transfer lineage. The repository has no verified-phone/OTP source, DelegateGrant implementation, shared Notification service/provider, DeliveryProof or Orders completion acknowledgement/guard. The current Custody-holder rule exists inside handoff lineage and must be reused safely at proof time.
