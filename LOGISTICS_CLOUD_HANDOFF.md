@@ -12,6 +12,10 @@
 
 **Restrictions:** all 18 current workflows are manual-dispatch only; follow AGENTS.md and obtain exact-scope owner approval before any test/CI execution. No workflow dispatch, test, Django command, SQL, DB connection, migration, provider call, production or deployment was performed for LOG-926. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved bounded slices.
 
+
+**Handoff precedence:** this LOG-926 section is the sole active Cloud handoff. All older LOG-925/924/923 and earlier work-package sections below are historical records; their "next task" instructions have been completed or superseded unless explicitly restated here.
+
+
 ---
 
 ## LOG-925 — historical focused DeliveryProof source/authority preflight (completed; superseded by LOG-926)
