@@ -4,7 +4,7 @@
 
 **Current stage:** Logistics core implemented; end-to-end operational vertical slice incomplete; physical-design and production gates open. The implemented core includes Orders fulfillment integration, Shipment resolution, Mission/Manifest, Eligibility validation, Offer/Assignment, Pickup/Custody, Courier handoff, bounded closure/recovery and Operations membership. This is not a full customer order-to-delivery acceptance.
 
-**P0 order:** map and wire the actual orchestration callers; configure authoritative Courier eligibility; expose/secure the required operational caller/API surface; implement exact-Shipment/generation recipient DeliveryProof and the Orders completion acknowledgement/guard; prove one complete vertical slice.
+**P0 order:** (1) map the existing orchestration callers and decide the minimal activation model; (2) establish/configure an authoritative fail-closed Courier eligibility source; (3) define the secure caller/API surface for existing service paths; (4) resolve the Identity/OTP, delegate fallback, Notification, Custody-proof-time and Orders acknowledgement prerequisites in LOG-925; (5) only after those prerequisites and a separately reviewed design, implement exact-Shipment/generation DeliveryProof and the Orders completion guard; (6) prove one complete vertical slice.
 
 **P1 after the primary slice:** returns/return Custody and failure/exception handling; Logistics-owned quote migration; Facility/FacilityHold; Courier Finance earning/ledger/withdrawal requests. Automated payout remains DISABLED/DEFERRED. GPS/live tracking, road ETA and Store-nominated Courier remain feature-gated. Support remains deferred.
 
