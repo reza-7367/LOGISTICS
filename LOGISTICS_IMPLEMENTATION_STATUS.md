@@ -14,7 +14,7 @@ Canonical audit: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
 
 ---
 
-## LOG-925 — Current DeliveryProof source/authority overlay (2026-12-15)
+## LOG-925 — DeliveryProof source/authority preflight (completed; scope-specific, 2026-12-15)
 
 - **Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6`.
 - Orders checkout-time Recipient/contact/destination fields exist in the immutable VendorOrder-generation snapshot; Logistics persists the snapshot on the Shipment. Nested recipient authority/field validation is not yet a complete typed contract.
@@ -33,7 +33,7 @@ Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
 - Added `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`: stage/owner matrix for one VendorOrder generation and Shipment; target acceptance evidence; cross-domain invariants; positive and negative/recovery cases; operational caller/provider inventory; DeliveryProof preconditions; prioritized gates.
 - This is a documentation artifact based on LOG-923 source audit, not a fresh runtime or full-source re-audit. Current-source implementation status remains as described in LOG-923 until a focused recheck is performed.
 - Priority gap remains final recipient-bound DeliveryProof plus Orders completion guard; parent Order aggregation and exact-generation acknowledgement are explicit acceptance requirements.
-- Next bounded work: LOG-925 read-only source/authority preflight. No implementation or tests authorized by this document.
+- Next bounded work recorded at the time of LOG-924: perform the LOG-925 read-only source/authority preflight. That preflight is complete and recorded in the canonical LOG-925 report. No implementation or tests were authorized by LOG-924.
 - Tests/CI: none. Django/SQL/database/migrations/Actions/production/deployment: none.
 - Physical Design Freeze: NO. Global Implementation Authorization: NO-GO outside separately approved narrow slices.
 
