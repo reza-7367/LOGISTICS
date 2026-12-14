@@ -102,7 +102,7 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
         collector.collect([self.target])
         protected_identities = sorted(
             (
-                {"model": obj._meta.label_lower, "pk": str(obj.pk)}
+                {"model": obj._meta.concrete_model._meta.label_lower, "pk": str(obj.pk)}
                 for obj in collector.protected
             ),
             key=lambda item: (item["model"], item["pk"]),
@@ -533,6 +533,10 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             is_active=True,
         )
         created_target_membership.delete()
+        self.assertFalse(
+            StoreMembership.objects.filter(pk=created_target_membership.pk).exists(),
+            "test-generated target OWNER membership must be removed to isolate Store.vendor=PROTECT",
+        )
 
         preview = self._preview_user_delete()
         self.assertEqual(preview["perms_needed"], [])
@@ -541,12 +545,15 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             "UserAdmin Collector must report protected dependencies after ownership transfer",
         )
         store_protected = {
-            "model": Store._meta.label_lower,
+            "model": Store._meta.concrete_model._meta.label_lower,
             "pk": str(self.store.pk),
         } in preview["protected_identities"]
         self.assertTrue(
             store_protected,
-            "Collector preview must include the Store itself protected by Store.vendor=PROTECT",
+            f"Collector preview must include the Store itself protected by Store.vendor=PROTECT; "
+            f"observed identities={preview['protected_identities']!r}, "
+            f"expected model={Store._meta.concrete_model._meta.label_lower!r}, "
+            f"expected pk={str(self.store.pk)!r}",
         )
 
         confirmation = self.admin_client.get(self.delete_url)
@@ -556,13 +563,9 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
         self.assertTrue(User.objects.filter(pk=self.target.pk).exists())
         self.assertTrue(Vendor.objects.filter(pk=self.target_vendor.pk).exists())
         self.assertTrue(Store.objects.filter(pk=self.store.pk, vendor_id=self.target_vendor.pk).exists())
-        self.assertTrue(
-            StoreMembership.objects.filter(
-                store=self.store,
-                user=self.target,
-                role=StoreMembership.Role.OWNER,
-                is_active=True,
-            ).exists()
+        self.assertFalse(
+            StoreMembership.objects.filter(store=self.store, user=self.target).exists(),
+            "target membership was deliberately removed so this negative control isolates Store.vendor=PROTECT",
         )
         self.assertTrue(
             StoreMembership.objects.filter(
