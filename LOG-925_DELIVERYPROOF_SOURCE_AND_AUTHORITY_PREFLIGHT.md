@@ -91,7 +91,7 @@ Do not move commercial status ownership into Logistics and do not let an SMS pro
 
 These decisions remain historical/active inputs according to their recorded status. LOG-925 does not reopen owner policy, choose a provider, appoint an external owner, or freeze a contract.
 
-## 5. Blocking dependencies before LOG-926 design
+## 5. Blocking dependencies before any future DeliveryProof design
 
 | Priority | Required resolution | Required evidence / owner |
 |---|---|---|
@@ -108,7 +108,7 @@ These decisions remain historical/active inputs according to their recorded stat
 
 ## 6. Proposed next bounded step
 
-LOG-926 should be a design-only package after the P0 owner/source questions above are resolved. It should specify:
+The next focused DeliveryProof design must be a separately scoped task after the P0 owner/source questions above are resolved. LOG-926 is the repository-wide Logistics status audit, not the DeliveryProof design package. A future design must specify:
 1. the minimal Logistics DeliveryProof logical record and state transitions;
 2. the exact challenge issue/verify/consume contract and recipient/delegate authority input;
 3. atomic current-Custody-holder validation and handoff race behavior;
@@ -116,7 +116,7 @@ LOG-926 should be a design-only package after the P0 owner/source questions abov
 5. idempotency, replay, revocation, UNKNOWN and parent aggregation behavior;
 6. the focused test matrix, without executing it.
 
-If owner/source evidence is unavailable, LOG-926 must record the unresolved blocker and stop short of physical schema or implementation.
+If owner/source evidence is unavailable, that future design task must record the unresolved blocker and stop short of physical schema or implementation.
 
 ## 7. Source inventory (main at `61f0507f4504a7e62f4fc749844b6ddac0be17a6`)
 
