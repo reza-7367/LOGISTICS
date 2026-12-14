@@ -1,3 +1,15 @@
+## LOG-926 — Repository-wide Logistics status audit (2026-12-15; no new domain-policy decision)
+
+A repository-wide bounded audit was performed against main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6. The audit inventoried the full tree, reviewed all Python files under logistics/, all Logistics test files and migrations, the Logistics URL/settings integration points, all 18 workflow trigger definitions, and the canonical architecture/status/proof documents.
+
+Disposition: **Logistics core implemented; end-to-end operational vertical slice incomplete; physical-design and production gates open.** Implemented source includes Orders fulfillment integration, immutable generation-scoped Shipment, Mission/Manifest, Eligibility validation, Offer/Assignment, Pickup/Custody, bilateral Courier handoff, bounded closure/recovery and Operations membership. Major gaps are operational orchestration/caller mapping, configured Courier eligibility, limited HTTP surface, final recipient DeliveryProof, exact-generation Orders completion guard and complete vertical-slice acceptance. Returns, exceptions, quote ownership migration, Facility/FacilityHold and Courier Finance remain incomplete to differing degrees; Store-nominated Courier and tracking/routing remain feature-gated; automated payout remains disabled/deferred; Support is deferred.
+
+This is a current status/evidence reconciliation only. It creates no new owner policy, does not reopen PS-01, does not authorize upstream Accounts/Stores/Orders/Geo redesign, does not select providers, and does not grant Contract Freeze, Physical Design Freeze, blanket Implementation Authorization or Production Release Authorization. No code, tests, CI, Django commands, SQL, database connections, migrations, provider calls, external outreach, production or deployment operations were performed.
+
+The canonical report is LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md. Continue from its P0 vertical-slice sequence; do not restart generic architecture workshops or create duplicate proof registers.
+
+---
+
 ## LOG-925 — DeliveryProof source and authority preflight (2026-12-15; no new policy decision)
 
 A read-only recheck of current `main` at `61f0507f4504a7e62f4fc749844b6ddac0be17a6` reconciled the existing LOG-784/785/786/787/789/791..804/812 recipient, Identity, Notification, delegate and completion decisions with current Orders and Logistics source.
