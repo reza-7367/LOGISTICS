@@ -91,6 +91,26 @@ The two test-only corrections were merged in [PR #67](https://github.com/reza-73
 **Branch:** main  
 **Purpose:** single entry point for all Logistics architecture, owner decisions, implementation evidence, supporting specifications and Cloud handoff instructions.
 
+## 0. Start here — current working set
+
+Use these documents in this order; supporting LOG/session files below are evidence and detail, not competing current status pages.
+
+1. [README-LOGISTICS.md](README-LOGISTICS.md) — short project introduction, ownership boundaries, current stage and working rules.
+2. [LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md](LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md) — latest repository-wide assessment: what is implemented, what is missing and the recommended execution sequence.
+3. [LOGISTICS_ROADMAP.md](LOGISTICS_ROADMAP.md) — current work order and gates.
+4. [LOGISTICS_IMPLEMENTATION_STATUS.md](LOGISTICS_IMPLEMENTATION_STATUS.md) — current source/implementation status and the exact evidence recorded so far.
+5. [LOGISTICS_DECISION_LOG.md](LOGISTICS_DECISION_LOG.md) — binding owner decisions; this is not a substitute for source or runtime evidence.
+6. [LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md](LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md) and [LOG-923_END_TO_END_LOGISTICS_FLOW_AUDIT.md](LOG-923_END_TO_END_LOGISTICS_FLOW_AUDIT.md) — current end-to-end target and source-derived current flow.
+7. [LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md](LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md) — focused evidence/authority preflight for final delivery proof; a supporting slice of the wider Logistics project, not the whole roadmap.
+8. [LOGISTICS_ARCHITECTURE.md](LOGISTICS_ARCHITECTURE.md), [LOGISTICS_DATA_MODEL.md](LOGISTICS_DATA_MODEL.md), [LOGISTICS_INTEGRATION_CONTRACTS.md](LOGISTICS_INTEGRATION_CONTRACTS.md) and [LOGISTICS_PROJECT_STRUCTURE.md](LOGISTICS_PROJECT_STRUCTURE.md) — stable design authorities and ownership rules.
+9. [CANONICAL_PROOF_TRACEABILITY_INDEX.md](CANONICAL_PROOF_TRACEABILITY_INDEX.md), [LOGISTICS_V1_OPERATIONAL_PROOF_MATRIX.md](LOGISTICS_V1_OPERATIONAL_PROOF_MATRIX.md) and [PHYSICAL_DESIGN_READINESS_MATRIX.md](PHYSICAL_DESIGN_READINESS_MATRIX.md) — proof catalogues and readiness gates, not current work queues.
+10. [LOGISTICS_CLOUD_HANDOFF.md](LOGISTICS_CLOUD_HANDOFF.md) and [AGENTS.md](AGENTS.md) — mandatory execution rules and active handoff.
+
+**Authority rule:** if an older session or support record conflicts with current state, preserve it as historical evidence and follow the current Decision Log, Implementation Status and Roadmap. Do not silently rewrite old test results, owner decisions or proof IDs.
+
+**File-location rule:** retain current Logistics documentation at repository root as required by the existing root-only policy. Do not move or rename historical evidence simply to make the tree look smaller; update this index instead.
+
+
 ## 1. Canonical control documents
 
 - [LOG-923_END_TO_END_LOGISTICS_FLOW_AUDIT.md](LOG-923_END_TO_END_LOGISTICS_FLOW_AUDIT.md) — current read-only source map from Orders authorization through Shipment, Mission, Assignment, Pickup/Custody, and the missing final-delivery/Tracking/Return integration gates.
