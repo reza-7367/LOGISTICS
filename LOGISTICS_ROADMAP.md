@@ -10,6 +10,10 @@
 
 **Boundaries:** no broad Accounts/Stores/Orders/Geo redesign. Do not reopen PS-01. No tests or CI were run for this audit. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices; production/pilot not verified.
 
+
+**Historical-section rule:** entries below this LOG-926 overlay preserve the status and next action recorded at their original dates. Their historical "next" instructions are not the current queue unless restated in this latest LOG-926 section.
+
+
 ---
 
 ## LOG-925 — DeliveryProof source/authority preflight (completed; supporting audit, 2026-12-15)
