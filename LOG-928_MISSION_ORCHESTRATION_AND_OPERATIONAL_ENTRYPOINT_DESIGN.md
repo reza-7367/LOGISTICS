@@ -7,6 +7,8 @@
 - Evidence class: **source inference** from the files listed in §11. Nothing here is SQL-confirmed, catalog-confirmed or runtime-reproduced.
 - Status words: **Existing** = present in source at the base commit. **Proposed** = this document's recommendation, not yet approved. **Needs approval** = cannot be decided by Cloud (new cross-domain contract, schema, or ownership question). Nothing in this document is reported as implemented.
 
+**WP-A update (2026-12-15).** The architect's decisions on O-01..O-12 are recorded in §8.4, which is authoritative where it differs from earlier "Proposed" or "open decision" wording in §4. Each decision is classified as **DECIDED**, **DECIDED — design remaining** (a detail is deliberately left to a named work package), **DEFERRED — separate evaluation**, or **REQUIREMENT RECORDED — design pending**. Recording a decision is not implementation: nothing here is implemented, and WP-B..WP-E each still need their own review and authorization.
+
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization.
 
 ---
@@ -79,7 +81,7 @@ These are existing decisions this design must respect; none is reopened.
 2. Store readiness is a Stores contract; the Shipment alone never implies readiness.
 3. The existing Outbox/Inbox/consumer path is preserved as-is; no parallel infrastructure.
 4. Courier eligibility remains fail-closed while no provider is configured; this design does not configure or bypass it.
-5. Existing Offer and Acceptance paths are preserved unchanged.
+5. Existing Offer and Acceptance paths are preserved unchanged. **Recorded exception (O-12):** a future, separately designed readiness re-check at Offer issuance will change `issue_mission_offer`; until that package is designed and approved the Offer path stays unchanged.
 6. Mission membership is sealed and immutable once created; a Mission containing a revoked Shipment is cancelled, not edited.
 7. Acceptance of an Assignment is not Custody; Custody arises only from the approved release/receipt evidence model.
 8. Shipment-first lock order (ascending PK) is mandatory for any new Dispatch writer. No new cross-domain lock edge may be introduced without an explicit lock-graph review.
@@ -89,18 +91,18 @@ These are existing decisions this design must respect; none is reopened.
 
 ## 4. Proposed V1 design
 
-### 4.1 Decision summary (all Proposed; see §8 for approval status)
+### 4.1 Decision summary (proposals; final status of each underlying question is in §8.4)
 
 | ID | Proposal |
 |---|---|
 | P-01 | V1 Mission creation is an explicit, controlled action by an authorized Logistics operator over HTTP. It is not added to the Outbox/Inbox worker or consumer, and not scheduled. |
 | P-02 | A new thin orchestration function wraps the existing `create_mission_with_manifest`; domain logic (manifest, seal, digest, replay, active-conflict, revocation guard) is reused, not copied. |
 | P-03 | A Mission contains Shipments of exactly one Store. The Store is **derived** from the Shipments' `source_store_ref`, never accepted as an authority from the client. |
-| P-04 | Only Shipments whose latest Stores readiness revision for their exact authorization generation is `READY` (same Store) are admitted. Source of truth: Stores; access shape (port or direct read-only query) needs approval. |
+| P-04 | Only Shipments whose latest Stores readiness revision for their exact authorization generation is `READY` (same Store) are admitted. Source of truth: Stores, accessed through a Stores-owned read port (O-01 decided). |
 | P-05 | V1 endpoint creates **first-leg (pre-pickup)** Missions only: Shipments that already have `ShipmentCustody` are rejected here (next-leg Handoff Missions keep using the existing service path and are out of this endpoint's scope). |
 | P-06 | Creation does not call the Courier eligibility provider and does not issue Offers. Offer issuance stays a separate operator step on the existing endpoint. |
 | P-07 | Admission checks run after the Shipment locks and use **non-locking reads** of the Inbox revocation fact and the Stores readiness fact. |
-| P-08 | Operator attribution and the readiness evidence used for admission are recorded in a new append-only record (needs approval: schema). |
+| P-08 | Operator attribution and the readiness evidence used for admission are recorded in a new append-only record (approved in principle by O-02; schema and migration are designed and reviewed in WP-C). |
 | P-09 | A read-only operator candidate listing is part of the entry-point package, without destination or recipient data. |
 
 ### 4.2 Operational flow
@@ -130,9 +132,9 @@ Request (JSON object):
 | Field | Rule |
 |---|---|
 | `idempotency_key` | Required string, ≤128 chars, matches the existing service constraint. Recommended: client-generated UUID. |
-| `shipment_references` | Required non-empty list of unique UUID strings. Order is significant (it defines manifest positions). Upper bound: **open decision** (the service has none today; a V1 cap, e.g. 20, is recommended but not decided). |
+| `shipment_references` | Required non-empty list of unique UUID strings. Order is significant (it defines manifest positions). Upper bound: **20 Shipments per Mission by default (O-04 decided)**, enforced in the service layer (not only the endpoint), configurable and documented; the configuration mechanism is defined in WP-D. |
 
-The client does not send a Store, Courier, price, route, destination or readiness assertion. Unknown fields are ignored or rejected (open decision O-07).
+The client does not send a Store, Courier, price, route, destination or readiness assertion. **Unknown request fields are rejected** (O-07 decided) with a stable error code; they are never silently ignored. This applies to the new endpoint; the existing Offer endpoint is unchanged.
 
 Response on success: HTTP 201 when created, HTTP 200 on exact replay. Body (no destination, recipient or customer data):
 
@@ -149,22 +151,22 @@ On replay the body reflects the **current** Mission state (it may no longer be `
 
 Authorization: unauthenticated → 401; authenticated without active Membership holding `DISPATCH_MANAGE` → 403 (reusing the existing permission; **no new role or permission**). CSRF behaves as for the existing dispatch views.
 
-Error taxonomy (proposal; the existing endpoint maps everything to 400 and that is a decision point, O-06): malformed request → 400; business rejection (mixed Stores, not READY, revoked, already in an active Mission, Shipment in Custody, unknown Shipment, key reuse with a different manifest) → 400 or 409 with a stable machine-readable `code`; Stores readiness source unreadable/unavailable → 503 with no state change.
+Error contract (O-06 decided; applies to the new Mission endpoints, the existing Offer endpoint is unchanged): **400** for invalid input (malformed JSON, missing or invalid fields, unknown fields, non-UUID or duplicate references, more than the cap); **409** for state conflicts (a Shipment is not READY or has no readiness, is revoked, already belongs to an active Mission, is in Custody, or the idempotency key is reused with a different manifest); **503** when the Stores readiness source is unavailable (no state change, retryable). Every error carries a **stable machine-readable `code`**. The exact condition-to-status mapping for boundary cases (for example an unknown Shipment reference, or Shipments of different Stores) and the code catalog are fixed in WP-E, within these three classes.
 
-A `GET /logistics/dispatch/candidate-shipments/` listing (proposal P-09) returns, per Shipment, only: `shipment_reference`, `store_ref`, `source_generation`, `readiness_status` (latest Stores revision and status, or `NONE`), `revoked` (Inbox guard), `active_mission` (boolean), `in_custody` (boolean), `created_at`. Permission `DISPATCH_MANAGE` (read access for `AUDIT_READ` is an open decision). Paginated, filterable by `store_ref`. No address, recipient, phone, line item or price.
+A `GET /logistics/dispatch/candidate-shipments/` listing (proposal P-09) returns, per Shipment, only: `shipment_reference`, `store_ref`, `source_generation`, `readiness_status` (latest Stores revision and status, or `NONE`), `revoked` (Inbox guard), `active_mission` (boolean), `in_custody` (boolean), `created_at`. Permission `DISPATCH_MANAGE` (O-11 decided: the same `DISPATCH_MANAGE` permission protects the listing; no new permission, and an `AUDIT_READ`-only role does not gain access). Paginated, filterable by `store_ref`. No address, recipient, phone, line item or price.
 
 ### 4.4 Orchestration steps (service level)
 
 Wrapper function (name not final; candidate `plan_store_mission`) in a new Logistics module, inside one `transaction.atomic`:
 
-1. **A0-U / A0-M**: lock the authenticated Accounts User, then the actor's Operations Membership; re-read `is_active`, role and `DISPATCH_MANAGE`. (Whether A0-M applies to `MISSION_PLAN_CREATE` is ambiguous in LOG-846; see O-03.)
+1. **A0-U / A0-M**: lock the authenticated Accounts User, then the actor's Operations Membership; re-read `is_active`, role and `DISPATCH_MANAGE`. The Membership lock (A0-M) alongside A0-U is **required** (O-03 decided): authority and user state are re-checked inside the transaction before any Shipment lock.
 2. **B**: resolve the requested references to Shipment PKs, then lock the complete set with `select_for_update()` in **ascending PK** order; verify the exact set exists. Preserve the request order only for manifest positions.
 3. **Replay short-circuit**: if a Mission with this `idempotency_key` exists, delegate directly to the existing service (which compares the exact snapshot/digest) **without** applying the new admission gates, so a replay stays a no-op after readiness or revocation changes (this preserves the existing replay semantics).
 4. **New-creation admission checks (all must pass, fail-closed), evaluated after B is held:**
    - G-1 every Shipment has the same `source_store_ref`;
    - G-2 `assert_shipment_not_revoked` (existing, non-locking Inbox read);
    - G-3 no Shipment has `ShipmentCustody` (first-leg only, P-05);
-   - G-4 Stores readiness: the latest revision for each Shipment's exact authorization is `READY` and belongs to the same Store, obtained through the approved readiness access shape (O-01), non-locking;
+   - G-4 Stores readiness: the latest revision for each Shipment's exact authorization is `READY` and belongs to the same Store, obtained through the Stores-owned read port (O-01 decided), non-locking;
    - G-5 no conflicting active Mission membership (existing check inside the service, reused).
 5. **C1**: call the existing `create_mission_with_manifest` inside the same transaction. Its own `select_for_update` on rows already locked by the same transaction acquires no new lock, so it does not violate B ordering.
 6. Insert the planning/admission record (P-08, if approved), then return.
@@ -173,17 +175,17 @@ No external I/O, provider call or network access occurs while domain locks are h
 
 ### 4.5 Readiness evidence (the Stores contract)
 
-- **Source of truth is Stores.** Logistics only reads; it never writes readiness. Two access shapes are possible and the choice is an architect decision (O-01):
-  - **Option R1 — Stores-owned read port** (analogous to `orders/fulfillment_read_port.py`): a server-side, read-only function returning, for an exact authorization identity, the latest readiness revision (`revision`, `status`, `store_ref`, `recorded_at`, a stable evidence id). Cleaner ownership; **a new cross-domain contract** (project stop condition: needs approval).
-  - **Option R2 — direct read-only query following the Pickup precedent** (§2.4): Logistics queries `StoreOrderReadiness` for `fulfillment_authorization_id` and `store_id` and orders by `-revision`. No new module, but couples a second Logistics path to Stores ORM internals. This design recommends R1 for new code, while noting that R2 is consistent with existing practice.
-- Mapping: the Shipment carries `source_authorization_uuid_ref` (stable UUID) and `source_authorization_ref` (legacy integer-PK string). Existing Pickup already keys Stores evidence by the integer PK alias, so the alias is established practice; whether a new contract should prefer the stable UUID is O-05.
+- **Source of truth is Stores.** Logistics only reads; it never writes readiness. Two access shapes were considered; the architect selected R1 (O-01 decided, §8.4):
+  - **Option R1 — Stores-owned read port** (analogous to `orders/fulfillment_read_port.py`): a server-side, read-only function returning, for an exact authorization identity, the latest readiness revision (`revision`, `status`, `store_ref`, `recorded_at`, a stable evidence id). Cleaner ownership; **a new cross-domain contract** (project stop condition: needs approval). **Selected (O-01 decided).** Logistics does not own readiness data; the port's exact contract (shape, fields, behaviour when no readiness exists) is designed in WP-B.
+  - **Option R2 — direct read-only query following the Pickup precedent** (§2.4): Logistics queries `StoreOrderReadiness` for `fulfillment_authorization_id` and `store_id` and orders by `-revision`. No new module, but couples a second Logistics path to Stores ORM internals. R1 was selected; R2 is consistent with existing practice but was not chosen. **Not selected.** Pickup's existing direct read is not changed by this decision.
+- Mapping: the Shipment carries `source_authorization_uuid_ref` (stable UUID) and `source_authorization_ref` (legacy integer-PK string). Existing Pickup already keys Stores evidence by the integer PK alias, so the alias is established practice; whether a new contract should prefer the stable UUID is O-05. **O-05 decided:** the new contract uses the stable authorization UUID (`source_authorization_uuid_ref`) as the identity reference; the legacy PK alias is not used by the new port, and migrating Pickup is out of scope.
 - **Currency.** Readiness has no expiry in the Stores contract. READY at admission is a point-in-time fact. Mission creation is therefore an **admission gate**, not a guarantee of future readiness. The authoritative physical gate remains Pickup (`StorePackageHandover` validation in `record_courier_receipt`).
 - **Lock behaviour.** The read must be non-locking (plain MVCC read, no `select_for_update`). Pickup's handover read is a locking E2 read after Shipment/Mission/Assignment/PickupAttempt; a locking readiness read at Mission creation would instead sit before the Mission insert and outside the LOG-846 order (E2 follows C1/D), so it is not proposed.
 - **Fail-closed.** If the port cannot return a definite answer (error, missing authorization, store mismatch), the whole request is rejected with no state change.
 
 ### 4.6 Idempotency and duplicate requests
 
-- Identity: `Mission.idempotency_key` (existing, globally unique). The key is not scoped to the actor (existing behaviour); a different operator replaying the same key with the same manifest receives the same Mission (O-08).
+- Identity: `Mission.idempotency_key` (existing, globally unique). The key is not scoped to the actor (existing behaviour); a different operator replaying the same key with the same manifest receives the same Mission (O-08). **O-08 (decided — design remaining):** the architectural target is an actor-scoped key, but the current model constraint is global and **its behaviour stays unchanged** until a compatibility and migration review in WP-C/WP-D; the V1 behaviour described in this section is the current global-key behaviour.
 - Same key + same ordered Shipment references → HTTP 200 replay with the existing Mission; no second Mission, manifest or admission record.
 - Same key + a different set or a different order → rejected (the digest is order-sensitive, because manifest `position` follows request order).
 - Different key + Shipments already in an active Mission → rejected by the existing membership-conflict check.
@@ -205,18 +207,18 @@ The existing conflict rule (membership in a `PREPARED`/`OFFERED`/`ASSIGNED` Miss
 
 | Situation | Behaviour (proposed) | Existing mechanism used |
 |---|---|---|
-| Request rejected by validation or an admission gate | No state written; stable error `code`; nothing persisted (rejections are not stored). | Transaction rollback. |
+| Request rejected by validation or an admission gate | No state written; stable error `code`; the HTTP request writes no Mission state. Whether and where a rejected attempt is recorded for operational review is the O-10 recording mechanism (§8.4); a record written inside the rolled-back transaction would be lost, so it needs a separate design in WP-C. | Transaction rollback. |
 | Stores readiness cannot be determined | Reject, retryable, no state change. | None needed. |
 | Network/timeout/5xx after the commit may have happened | Client retries with the **same** key; replay returns the committed Mission. | Existing idempotency. |
 | Orders revocation raced with creation | Mission cancelled, or Inbox event `RECONCILIATION_REQUIRED`. | Existing consumer matrix; existing Operations recovery. |
 | Readiness regresses after the Mission exists | Not blocked at creation time. Surface it on the candidate/Mission read view as a derived flag; block at Pickup via the existing Store handover gate. | **Gap**: no operator Mission-cancel service exists (O-09). |
-| Ambiguous Shipment/Store identity (e.g. mismatched Store between Shipment and readiness) | Fail-closed rejection; if observed in persisted data it must be reported as a data-integrity case, not auto-fixed. | None; needs an operational referral procedure (O-10). |
+| Ambiguous Shipment/Store identity (e.g. mismatched Store between Shipment and readiness) | Reject fail-closed and record the case for operational review; **no automatic data correction** (O-10 decided; recording mechanism designed in WP-C). | Mechanism to be defined in WP-C. |
 
 "Referral to operational review" in V1 means: existing `RECONCILIATION_REQUIRED` records for Orders-event conflicts and Assignment conflicts, plus the read-only flag above. No new case-management subsystem is proposed.
 
 ### 4.10 Lock-order design (source-derived; not catalog-confirmed)
 
-Proposed acquisition order for the creation transaction: **A0-U → (A0-M) → B (ascending Shipment PK) → C1 (Mission insert)**, with two **non-locking** reads (Inbox revocation fact, Stores readiness) after B.
+Proposed acquisition order for the creation transaction: **A0-U → A0-M → B (ascending Shipment PK) → C1 (Mission insert)**, with two **non-locking** reads (Inbox revocation fact, Stores readiness) after B.
 
 Reasoning:
 
@@ -233,7 +235,7 @@ Reasoning:
 | Identity, active user | Accounts | Authenticated principal; active flag re-read under lock. |
 | Operations permission | Logistics (Operations Membership) | `DISPATCH_MANAGE` only. |
 | Commercial authorization, revocation | Orders | Source of `authorization.activated/revoked`; Logistics only reads the durable Inbox fact. |
-| Store readiness, nomination, handover | Stores | Readiness read through the approved access shape (O-01); nothing in Stores is written by Logistics. |
+| Store readiness, nomination, handover | Stores | Readiness read through the Stores-owned read port (O-01); nothing in Stores is written by Logistics. |
 | Shipment, Mission, manifest, planning record | Logistics | Created/validated here. |
 | Courier eligibility | External source behind the existing provider port | Not touched at Mission creation. |
 | Custody, Pickup, Handoff | Logistics | Unchanged; Mission creation precedes them and grants nothing. |
@@ -251,10 +253,10 @@ Reasoning:
 | # | Finding | Evidence | Consequence |
 |---|---|---|---|
 | D-01 | The service does not enforce a single Store. | `services.py` has no `source_store_ref` check. | P-03 requires a new check (wrapper or service). |
-| D-02 | No readiness check exists in Logistics. | No non-test, non-migration `logistics/` code references readiness. | P-04 needs a readiness read (port or direct query, O-01). |
+| D-02 | No readiness check exists in Logistics. | No non-test, non-migration `logistics/` code references readiness. | P-04 needs a readiness read through the Stores read port (O-01 decided; contract in WP-B). |
 | D-03 | Shipment lock query is unordered. | `Shipment.objects.select_for_update().filter(reference__in=refs)`. | Must be ordered; LOG-844 finding still open. |
 | D-04 | `Mission` has no actor attribution or Store field. | `missions/models.py`. | Operator attribution needs schema (P-08). |
-| D-05 | LOG-846 crosswalk lists `MISSION_PLAN_CREATE` as `A0-U → B → C1` with no A0-M; an operator action arguably needs Membership locking. | Architecture LOG-846. | Architect clarification O-03. |
+| D-05 | LOG-846 crosswalk lists `MISSION_PLAN_CREATE` as `A0-U → B → C1` with no A0-M; an operator action arguably needs Membership locking. | Architecture LOG-846. | Resolved by O-03: A0-M applies, so the crosswalk row becomes `A0-U → A0-M → B → C1`; `LOGISTICS_ARCHITECTURE.md` LOG-846 must be reconciled when WP-D is designed (recorded in the Decision Log; not edited here). |
 | D-06 | Existing permission check is unlocked. | `has_permission`. | Wrapper should use the locked recheck, otherwise diverges from the LOG-846 target and from the Offer endpoint. |
 | D-07 | The service allows Custody-bearing Shipments (next-leg). | Lineage exception in the conflict check. | The endpoint must add G-3 to keep V1 first-leg only. |
 | D-08 | The Outbox command exists; LOG-926 described activation as not established. | `common/management/commands/dispatch_orders_outbox.py`. | Documentation nuance; scheduling remains external and unchanged. |
@@ -279,16 +281,16 @@ To be authorized separately; each case would be a targeted test, not a Full Suit
 
 ---
 
-## 7. Proposed work-package sequence (each needs separate approval; none started)
+## 7. Work-package sequence (each needs its own review and authorization; only WP-A is in progress)
 
-| WP | Content | Gate |
+| WP | Content | Status |
 |---|---|---|
-| WP-A | Architect decision on §8 items: readiness access shape, planning-record schema, A0-M applicability, error taxonomy, shipment cap. | Architect approval. |
-| WP-B | Readiness access per the O-01 decision (Stores read port, or the direct read-only helper). | O-01 approved. |
-| WP-C | Planning record model/migration (if P-08 approved). | Migration review. |
-| WP-D | Orchestration service + ordered Shipment locking fix + focused tests. | WP-A..C; test authorization. |
-| WP-E | HTTP route(s) for Mission creation and the read-only candidate listing + focused tests. | WP-D. |
-| Separate | Courier eligibility provider configuration/qualification (LOG-927 line). | Independent of this design. |
+| WP-A | Decisions and documentation (this record, §8.4). | Current; documentation only. |
+| WP-B | Stores-owned readiness read-port contract (O-01, O-05). | Not started; needs authorization. |
+| WP-C | Planning Record model and migration (O-02); O-08 actor-scoped idempotency compatibility analysis; O-10 recording mechanism. | Not started; migration review required. |
+| WP-D | Orchestration service with A0-U → A0-M → B → C1 ordering, the ordered Shipment lock fix, the 20-Shipment cap, and focused tests. | Not started; test authorization required. |
+| WP-E | HTTP route(s), error contract, unknown-field rejection, Candidate Listing, and focused tests. | Not started. |
+| Separate | O-09 operator Mission cancellation evaluation; O-12 Offer-time readiness re-check design; Courier eligibility provider (LOG-927 line). | Not authorized; independent packages. |
 
 ---
 
@@ -298,26 +300,34 @@ To be authorized separately; each case would be a targeted test, not a Full Suit
 
 Logistics/Orders/Stores/Accounts ownership; the single Django app and modular packages; Shipment-first aggregate lock order; sealed immutable manifests; fail-closed eligibility; Assignment is not Custody; PinMarket-managed Courier operation as the V1 last-mile operator; Orders Outbox → Inbox → consumer as the only Orders integration path.
 
-### 8.2 Proposed (need architect approval)
+### 8.2 Proposals P-01..P-09
 
-P-01 through P-09 in §4.1.
+P-01..P-09 in §4.1 stand as the design baseline. Their dependent questions are settled in §8.4; P-08 is approved in principle and its schema is a WP-C deliverable.
 
-### 8.3 Open questions
+### 8.3 Questions as originally posed (historical)
 
-| ID | Question |
-|---|---|
-| O-01 | Choose the readiness access shape: R1 Stores-owned read port (new cross-domain contract: shape, key, fields, behaviour when no readiness exists) or R2 direct read-only query following the Pickup precedent. |
-| O-02 | Approve a new append-only planning/admission record (actor, Store, readiness evidence per Shipment) and its migration, or choose "no persistence in V1" and rely on logs plus the Pickup handover gate. |
-| O-03 | Does `MISSION_PLAN_CREATE` require A0-M (locked Membership) in addition to A0-U? The LOG-846 crosswalk row omits it. |
-| O-04 | Maximum Shipments per Mission in V1 and whether the cap belongs in the service or the endpoint. |
-| O-05 | Authorization key for any new readiness contract: stable UUID versus the legacy PK alias already used by Pickup. |
-| O-06 | Error taxonomy and status codes (all-400 as in the Offer endpoint, or 400/409/503 with stable codes). |
-| O-07 | Reject or ignore unknown request fields. |
-| O-08 | Should the idempotency key be scoped to the actor? |
-| O-09 | Operator Mission cancellation: needed in V1 for readiness regression? It would be a separate work package with its own lock-order review. |
-| O-10 | Operational procedure for ambiguous/mismatched Store identity found in persisted data. |
-| O-11 | Does the candidate listing need `AUDIT_READ` access, and is it in the same package as the POST. |
-| O-12 | Whether the readiness requirement should also be re-checked at Offer issuance (a possible later hardening, not proposed for V1). |
+The twelve questions O-01..O-12 asked in the 2026-12-15 first version are answered in §8.4. They are no longer open unless §8.4 marks a design detail as remaining.
+
+### 8.4 WP-A decision record (2026-12-15)
+
+Status classes: **DECIDED** = settled, nothing left that changes the decision; **DECIDED — design remaining** = the decision is settled but a named detail is still to be designed; **DEFERRED** = not decided and not authorized; **REQUIREMENT RECORDED** = an architectural obligation is recorded, the design is not.
+
+| ID | Subject | Decision | Status | Remaining / owner |
+|---|---|---|---|---|
+| O-01 | Stores readiness access | Stores-owned Read Port (R1). Logistics does not own Store readiness data. R2 (direct read) is not selected. | DECIDED — design remaining | Port contract (shape, fields, behaviour when no readiness exists, non-locking behaviour): WP-B. |
+| O-02 | Planning Record | An independent, append-only record of each Mission-creation decision: actor, Store, and the readiness evidence of every Shipment. | DECIDED — design remaining | Fields, relations, migration, and whether the record is also written for rejected attempts (see O-10): WP-C. |
+| O-03 | Membership lock | Lock the Operations Membership (A0-M) together with the Accounts User (A0-U) and re-check authority and user state inside the transaction. (The instruction was titled "Store Lock"; its content concerns the Operations Membership, not a Store.) | DECIDED | LOG-846 crosswalk row for `MISSION_PLAN_CREATE` changes to `A0-U → A0-M → B → C1`; reconcile `LOGISTICS_ARCHITECTURE.md` in WP-D. |
+| O-04 | Batch limit | 20 Shipments per Mission by default, enforced in the service layer; configurable and documented. | DECIDED — design remaining | Configuration mechanism and documentation location: WP-D. |
+| O-05 | Authorization identity | The stable authorization UUID is the identity reference of the new contract. | DECIDED | Pickup's existing PK-alias use is unchanged and out of scope. |
+| O-06 | Error contract | 400 invalid input, 409 state conflict, 503 readiness source unavailable; stable error codes. | DECIDED — design remaining | Code catalog and boundary-case mapping within the three classes: WP-E. Applies to the new endpoints only. |
+| O-07 | Unknown fields | Unknown request fields are rejected, never silently accepted. | DECIDED | Stable code assigned in WP-E. |
+| O-08 | Idempotency scope | Architectural target: actor-scoped key. The current global key stays unchanged until compatibility and migration are reviewed. | DECIDED (target) — design remaining | Compatibility analysis (existing global unique constraint, replay across actors, existing tests, migration): WP-C/WP-D. No behaviour change before that review. |
+| O-09 | Operator Mission cancellation | To be evaluated as an independent capability. Not authorized, not part of WP-A..WP-E. | DEFERRED | Separate evaluation with its own lock-order review. Until then, readiness regression after Mission creation has no operator remedy in V1; the Pickup Store-handover gate remains the physical control. |
+| O-10 | Ambiguous data | Ambiguous or inconsistent data is rejected and recorded for operational review; automatic correction is forbidden. | DECIDED — design remaining | Recording mechanism: a record written inside a rolled-back transaction is lost, so rejected-attempt recording needs a separate design (WP-C). |
+| O-11 | Candidate Listing | Protected by the same `DISPATCH_MANAGE` permission. | DECIDED | Built in WP-E with the POST. |
+| O-12 | Readiness re-check at Offer issuance | Required: current Stores readiness must also be checked before an Offer is issued. | REQUIREMENT RECORDED — design pending | Separate package: Stores contract use, lock order, interplay with the eligibility provider call and replay semantics, and the change to `issue_mission_offer` (an exception to the "Offer path unchanged" constraint, §3). Not part of WP-A..WP-E. |
+
+Effects of these decisions on earlier text: §4.3, §4.4, §4.5, §4.6, §4.9 and §5 (D-05) were updated accordingly; §3 item 5 carries the O-12 exception; no earlier approved architectural decision was reversed. Dependencies: WP-B precedes WP-D; WP-C precedes WP-D; WP-D precedes WP-E.
 
 ---
 

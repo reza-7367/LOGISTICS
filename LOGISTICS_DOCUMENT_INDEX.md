@@ -1,3 +1,11 @@
+## LOG-928 WP-A — Decision Record for Mission Creation Entry Point (2026-12-15)
+
+- **Updated canonical document:** `LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md` (§8.4 decision record, §7 work-package sequence).
+- Classifies O-01..O-12 as decided, decided with design remaining, deferred, or requirement recorded; amends the LOG-846 lock-phase target for `MISSION_PLAN_CREATE` (reconciliation pending in WP-D).
+- Documentation only; nothing implemented. No code, schema, migration, test, CI, command, SQL, workflow or production action.
+
+---
+
 ## LOG-928 — Mission Orchestration and Operational Entry-Point Design (2026-12-15)
 
 - **New canonical document:** `LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md`.
