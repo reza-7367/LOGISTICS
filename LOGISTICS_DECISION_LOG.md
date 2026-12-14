@@ -1,3 +1,13 @@
+## LOG-925 — DeliveryProof source and authority preflight (2026-12-15; no new policy decision)
+
+A read-only recheck of current `main` at `61f0507f4504a7e62f4fc749844b6ddac0be17a6` reconciled the existing LOG-784/785/786/787/789/791..804/812 recipient, Identity, Notification, delegate and completion decisions with current Orders and Logistics source.
+
+Findings: Orders has checkout-time Recipient/contact/destination facts in its immutable VendorOrder-generation snapshot; Logistics persists that snapshot with the Shipment. Accounts currently has password-login mobile identity but no verified-phone claim or OTP source. No DelegateGrant implementation/source or shared Notification service/provider is present in this repository. Logistics has initial Custody and bilateral handoff lineage from which the current Courier holder is derived, but no DeliveryProof path consumes it. Orders still has no recipient-bound proof acknowledgement/guard for `shipped → completed`; parent completion aggregation is not demonstrated.
+
+This is a work/evidence record, not a new owner policy, owner appointment, provider selection, Contract Freeze, Physical Design Freeze or implementation authorization. Provider candidates remain uncontracted. Next bounded gate is to resolve P0 source/owner dependencies in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md` before LOG-926 design. No code, tests, CI, Django commands, SQL, DB, migrations, provider calls or external outreach were performed.
+
+---
+
 ## LOG-924 — End-to-End Logistics acceptance map recorded (2026-12-15)
 
 **Work record (not a new domain-policy decision):** The owner agreed to proceed with a documentation-only acceptance map following LOG-923. The resulting `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md` decomposes the source-derived single-VendorOrder-generation / single-Shipment journey into stages, owners, evidence, invariants, failure/recovery cases, operational callers and preconditions for DeliveryProof.
