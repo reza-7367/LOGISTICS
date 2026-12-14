@@ -1,3 +1,19 @@
+## LOG-926 — Active Cloud handoff: repository-wide Logistics status and next work (2026-12-15)
+
+**Baseline:** main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6. Canonical audit: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
+
+**Project stage:** Logistics core implemented; the end-to-end operational vertical slice is incomplete. Do not restart architecture or PS-01. Keep work Logistics-first and use Orders, Stores, Accounts and Geo only through their source-owned contracts; no broad upstream-domain redesign.
+
+**Implemented:** Orders fulfillment integration, immutable Shipment resolution, Mission/Manifest, Eligibility validation, Offer/Assignment, Pickup/Custody, bilateral Courier handoff, bounded closure/recovery and Operations membership.
+
+**Next P0 sequence:** (1) map operational callers and Publisher/worker activation; (2) configure authoritative fail-closed Courier eligibility; (3) define secure caller/API surface for existing service paths; (4) implement recipient DeliveryProof and exact-generation Orders completion guard; (5) qualify one complete VendorOrder-generation-to-delivery vertical slice.
+
+**After the vertical slice:** returns/return Custody and exception handling; Logistics-owned delivery quote migration; Facility/FacilityHold; Courier Finance earning/ledger/withdrawal request. Automated payout stays disabled/deferred. GPS/road ETA and Store-nominated Courier remain feature-gated; Support stays deferred.
+
+**Restrictions:** all 18 current workflows are manual-dispatch only; follow AGENTS.md and obtain exact-scope owner approval before any test/CI execution. No workflow dispatch, test, Django command, SQL, DB connection, migration, provider call, production or deployment was performed for LOG-926. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved bounded slices.
+
+---
+
 ## LOG-925 — active Cloud handoff: DeliveryProof source/authority preflight (2026-12-15)
 
 **Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6` (LOG-924 merge). Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
