@@ -12,11 +12,11 @@
 
 ---
 
-## LOG-925 — DeliveryProof source/authority preflight (2026-12-15)
+## LOG-925 — DeliveryProof source/authority preflight (completed; supporting audit, 2026-12-15)
 
 **Disposition:** current source preflight complete; DeliveryProof implementation remains blocked. Orders has immutable checkout-time recipient/contact/destination facts in its generation-scoped fulfillment snapshot; Logistics preserves the snapshot and has initial Custody plus bilateral transfer lineage. The repository has no verified-phone/OTP source, DelegateGrant implementation, shared Notification service/provider, DeliveryProof or Orders completion acknowledgement/guard. The current Custody-holder rule exists inside handoff lineage and must be reused safely at proof time.
 
-**Next gate:** resolve P0 owner/source dependencies in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md` before LOG-926 design. Do not invent a local OTP/SMS sender, delegate authority or proof bypass. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved narrow slices. No code/tests/CI/DB/provider operations were performed.
+**Next gate:** resolve P0 owner/source dependencies in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md` before any separately scoped DeliveryProof design or implementation package; LOG-926 is the repository-wide Logistics status audit. Do not invent a local OTP/SMS sender, delegate authority or proof bypass. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved narrow slices. No code/tests/CI/DB/provider operations were performed.
 
 ---
 
@@ -26,7 +26,7 @@
 
 **Current core gap:** final recipient-bound DeliveryProof and the Orders `shipped → completed` proof guard remain absent from the LOG-923 audited source. Custody proves Courier possession, not customer receipt. Parent Order completion must wait for all required child VendorOrders/Shipments.
 
-**Next sequence:** (1) LOG-925 source/authority preflight for recipient snapshot, delegate grant, Identity/OTP, current Custody holder, Notification and Orders acknowledgement; (2) LOG-926 minimal DeliveryProof + Orders completion-guard design; (3) caller/provider wiring plan; (4) separately approved focused implementation and qualification. Do not start implementation before authoritative contracts are resolved and a separate design approval is recorded.
+**Historical next sequence at the time of LOG-924 (superseded):** LOG-925 source/authority preflight was completed and recorded. The proposed LOG-926 DeliveryProof design was superseded by the broader repository-wide LOG-926 audit. Any future DeliveryProof design remains a separate task and must first resolve the P0 source/authority dependencies; implementation and qualification require their own exact-scope approvals.
 
 **Boundaries:** this map is a working acceptance contract, not a new owner policy or implementation authorization. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved narrow slices. No tests, Django commands, SQL, database connections, migrations, Actions dispatches, production or deployment operations were performed.
 
