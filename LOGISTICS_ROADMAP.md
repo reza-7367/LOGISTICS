@@ -2528,3 +2528,12 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - This resolves the two previously unqualified Order-first authorization interleavings as well as the two StoreAdmin/Checkout interleavings. Both existing lifecycle regressions passed; REPEATABLE READ remains helper-level only.
 - Artifact ID `16681910768`; ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. Full details: [LOG-918_IMPLEMENTATION_STATUS.md](LOG-918_IMPLEMENTATION_STATUS.md) and [LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md](LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md).
 - Bounded LOG-918 runtime qualification is complete for the exact six labels. This does not change Physical Design Freeze NO or Global Implementation Authorization NO-GO outside separately approved slices; production roles/configuration, full Admin HTTP UI and real-path REPEATABLE READ remain unqualified.
+
+
+## LOG-921 — second runtime result and test-only correction (2026-12-14)
+
+- Owner-run [run 49233228242](https://github.com/reza-7367/LOGISTICS/actions/runs/49233228242) executed on main commit 2e3f406232684f5965cd89a1e18424a4e833ea95; source manifest, environment, migrations and artifact upload passed.
+- The real UserAdmin-delete vs ownership-transfer test passed. PostgreSQL 18.6 independently logged a two-backend reciprocal wait cycle and SQLSTATE 40P01 (PID 146 ownership transfer; PID 145 UserAdmin Collector). C4/S.3 is again PROVEN for this exact controlled READ COMMITTED schedule.
+- The transfer-first negative control failed at accounts/tests_log921.py:559; only one of two expected evidence records was produced. Artifact ID 16726003608, SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047. Structured evidence is incomplete; the workflow remains red.
+- PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) corrects the negative-control membership assertion and concrete-model identity matching; merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6. Test-only change, not runtime-validated yet.
+- Next gate: separate explicit owner approval for a new manual run with input log-921-c4-user-delete-ownership-transfer. Do not dispatch automatically. Deadlock remediation remains a separate decision; Physical Design Freeze NO and Global Implementation Authorization NO-GO outside approved slices.

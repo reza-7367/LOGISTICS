@@ -3690,3 +3690,11 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - Both existing Store lifecycle regressions passed, including the helper-level REPEATABLE READ case. The latter does not extend REPEATABLE READ qualification to the four real paths.
 - Artifact ID `16681910768`, ZIP SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`; consolidated evidence is complete and contains four PASS records.
 - Bounded LOG-918 runtime qualification is complete. This is not a global lock-graph proof or production qualification; Physical Design Freeze remains NO and Global Implementation Authorization remains NO-GO outside separately approved slices.
+
+
+## LOG-921 — second runtime result and harness correction
+
+- [Run 49233228242](https://github.com/reza-7367/LOGISTICS/actions/runs/49233228242): real race test PASS; negative-control test FAIL at accounts/tests_log921.py:559; focused command exit code 1.
+- PostgreSQL logged a real reciprocal two-backend deadlock, SQLSTATE 40P01 (PID 146 ownership transfer; PID 145 UserAdmin Collector). C4/S.3 remains proven for the exact controlled READ COMMITTED schedule.
+- Artifact ID 16726003608, SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047; only one of two expected records, so evidence validation is incomplete.
+- PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6; it corrects the test-only negative-control assertion. Await a new exact-scope owner approval before manual rerun.

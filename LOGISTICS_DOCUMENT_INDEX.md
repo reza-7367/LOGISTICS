@@ -494,3 +494,10 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - Both existing Store lifecycle regressions passed. REPEATABLE READ remains helper-level; StoreAdmin's full HTTP confirmation UI and production DB roles/configuration remain outside scope.
 - Artifact ID `16681910768`, SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. See `LOG-918_IMPLEMENTATION_STATUS.md` and `LOG-918_RUNTIME_RUN_49099715834_ANALYSIS.md`.
 - The bounded LOG-918 run is complete. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved slices. No production DB/config/deployment access occurred.
+
+
+## LOG-921 — second runtime result and next validation gate
+
+- [Run 49233228242](https://github.com/reza-7367/LOGISTICS/actions/runs/49233228242) — race test passed and PostgreSQL proved the C4/S.3 two-backend deadlock (40P01); negative control failed, leaving the artifact incomplete.
+- Artifact ID 16726003608; SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047.
+- Test-only PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6. New manual execution requires separate exact-scope owner approval.

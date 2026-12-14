@@ -643,3 +643,12 @@ The two test-only corrections were merged in [PR #67](https://github.com/reza-73
 **Disposition:** C4/S.3 deadlock = PROVEN for the exact observed controlled schedule. Test harness / structured artifact validation = OPEN pending a new separately approved manual run. The prior run is historical proof, not a passing workflow. No remediation has been implemented or authorized by this test-only correction. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO outside approved narrow slices.
 
 **Current next action:** review PR for the two test-only corrections. After merge, request explicit owner approval for the exact manual workflow input `log-921-c4-user-delete-ownership-transfer`; do not run it automatically.
+
+
+## LOG-921 latest runtime handoff — run 49233228242
+
+Run [49233228242](https://github.com/reza-7367/LOGISTICS/actions/runs/49233228242) completed on main commit 2e3f406232684f5965cd89a1e18424a4e833ea95 with workflow conclusion FAILURE. Setup, source-manifest verification, migrations and artifact upload passed. The race case passed and PostgreSQL 18.6 logged a reciprocal two-backend deadlock with SQLSTATE 40P01 (PID 146 ownership transfer; PID 145 real UserAdmin Collector delete). This is a second independent runtime proof for the exact controlled READ COMMITTED schedule.
+
+The transfer-first negative control failed at accounts/tests_log921.py:559. The test removes the target OWNER membership to isolate Store.vendor=PROTECT, but then incorrectly asserted that this removed membership existed after the Admin POST. The Collector identity assertion also failed. Artifact ID 16726003608, SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047; one of two expected records was present and evidence_complete=false.
+
+PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) has been merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6. It fixes the contradictory membership expectation, compares concrete-model identity labels and adds diagnostic context. Test-only change; not yet runtime-validated. Do not dispatch another run until a new explicit owner approval is received for the exact input log-921-c4-user-delete-ownership-transfer. No production remediation has been implemented. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved slices.
