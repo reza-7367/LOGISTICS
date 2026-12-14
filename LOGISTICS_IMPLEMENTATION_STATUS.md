@@ -2353,3 +2353,10 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - All four real-path interleavings passed with distinct PIDs, READ COMMITTED isolation and the exact expected blocker observed through `pg_blocking_pids()`. No deadlock occurred. Both existing Store lifecycle regressions also passed; the REPEATABLE READ test remains helper-level.
 - This completes the bounded LOG-918 runtime qualification. It does not qualify real-path REPEATABLE READ, the full Admin HTTP confirmation UI, production roles/configuration or the exhaustive global lock graph. No architecture decision or global implementation authorization changes.
 - Artifact ID `16681910768`; SHA-256 `8dd32387039875b139b55bf1495e81dc0264c864cc9f7a211473baf0b62cbf69`. See `LOG-918_IMPLEMENTATION_STATUS.md` for the detailed case outcomes.
+
+
+## LOG-921 — second runtime attempt (run 49233228242)
+
+The second owner-run workflow [49233228242](https://github.com/reza-7367/LOGISTICS/actions/runs/49233228242) ran on main commit 2e3f406232684f5965cd89a1e18424a4e833ea95. Source-manifest validation, environment setup, PostGIS, migrations and artifact upload passed. The real race test passed and PostgreSQL again proved a two-process deadlock (SQLSTATE 40P01; PID 146 ownership transfer, PID 145 UserAdmin Collector). The transfer-first negative control failed at line 559, leaving one of two evidence records and a failed validator. Artifact ID 16726003608; SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047.
+
+PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6. It fixes the contradictory assertion for the deliberately removed target membership and uses concrete-model identity labels; it is a test-only correction and has not yet been runtime-validated. C4/S.3 remains proven for the observed schedule; the complete negative-control/evidence workflow remains open. A new exact-scope owner approval is required before another manual dispatch. No production remediation or global authorization follows from this evidence.
