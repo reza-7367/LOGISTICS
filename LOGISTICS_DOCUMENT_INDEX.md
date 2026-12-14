@@ -527,3 +527,12 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - [Run 49233228242](https://github.com/reza-7367/LOGISTICS/actions/runs/49233228242) — race test passed and PostgreSQL proved the C4/S.3 two-backend deadlock (40P01); negative control failed, leaving the artifact incomplete.
 - Artifact ID 16726003608; SHA-256 b21c9b2693495410c32afd121f6f2c9669b130b1ed88aaefa985645103ebf047.
 - Test-only PR [#69](https://github.com/reza-7367/LOGISTICS/pull/69) merged as 6a91ac7aa7ba331fb7e7d2744f94cfda2960a7a6. New manual execution requires separate exact-scope owner approval.
+
+
+## LOG-922 — Logistics-first scope decision (2026-12-14)
+
+- Record the owner-approved project boundary: LOGISTICS prioritizes the logistics domain and its end-to-end order-to-delivery flow. Accounts and Stores are treated as existing integration contracts.
+- Accounts/Stores structural redesign and broad user/store lifecycle or internal concurrency remediation are deferred to future PinMarket work. Only read-only contract review and minimal integration work required by a Logistics acceptance criterion remain in scope.
+- LOG-921 C4/S.3 is a proven bounded deadlock result; remediation is deferred unless a direct, reproducible Logistics blocker is demonstrated.
+- Keep Logistics-owned concurrency, Recovery, Pickup/Custody, DeliveryProof, Geo/tracking, returns/exceptions and eventual staging/pilot qualification in the active roadmap.
+- See the matching LOG-922 sections in the Decision Log, Roadmap, Implementation Status, Cloud Handoff, and LOG-921 evidence proposal for the scope boundary and execution order.
