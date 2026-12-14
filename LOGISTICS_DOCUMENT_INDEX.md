@@ -65,6 +65,8 @@ The two test-only corrections were merged in [PR #67](https://github.com/reza-73
 
 ## 1. Canonical control documents
 
+- [LOG-923_END_TO_END_LOGISTICS_FLOW_AUDIT.md](LOG-923_END_TO_END_LOGISTICS_FLOW_AUDIT.md) — current read-only source map from Orders authorization through Shipment, Mission, Assignment, Pickup/Custody, and the missing final-delivery/Tracking/Return integration gates.
+
 - [LOG-920_C3_POST_REMEDIATION_MEMBERSHIP_LOCK_QUALIFICATION_PLAN.md](LOG-920_C3_POST_REMEDIATION_MEMBERSHIP_LOCK_QUALIFICATION_PLAN.md) — C3 source audit, implemented two-direction real-path membership/Admin race harness, manual-only workflow and remaining runtime gate.
 - [LOG-921_C4_S3_USER_DELETE_OWNERSHIP_TRANSFER_SOURCE_AUDIT_AND_RUNTIME_PROPOSAL.md](LOG-921_C4_S3_USER_DELETE_OWNERSHIP_TRANSFER_SOURCE_AUDIT_AND_RUNTIME_PROPOSAL.md) — post-C3 bounded C4 source audit, UserAdmin/ownership-transfer lock hypothesis, strict fixture exclusions, real-path runtime proposal and owner-approval gates.
 - `accounts/tests_log921.py` — two focused C4 tests: real registered UserAdmin delete endpoint versus real ownership-transfer service, and the transfer-first PROTECT negative control.
