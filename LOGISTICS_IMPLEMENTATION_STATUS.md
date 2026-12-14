@@ -12,6 +12,10 @@
 
 Canonical audit: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
 
+
+**Historical-section rule:** all older LOG/session entries below preserve their recorded point-in-time status and evidence. Their historical "next bounded work" statements are not the current task queue unless repeated in this latest LOG-926 section.
+
+
 ---
 
 ## LOG-925 — DeliveryProof source/authority preflight (completed; scope-specific, 2026-12-15)
