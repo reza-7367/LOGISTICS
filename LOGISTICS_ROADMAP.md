@@ -1,3 +1,11 @@
+## LOG-925 — DeliveryProof source/authority preflight (2026-12-15)
+
+**Disposition:** current source preflight complete; DeliveryProof implementation remains blocked. Orders has immutable checkout-time recipient/contact/destination facts in its generation-scoped fulfillment snapshot; Logistics preserves the snapshot and has initial Custody plus bilateral transfer lineage. The repository has no verified-phone/OTP source, DelegateGrant implementation, shared Notification service/provider, DeliveryProof or Orders completion acknowledgement/guard. The current Custody-holder rule exists inside handoff lineage and must be reused safely at proof time.
+
+**Next gate:** resolve P0 owner/source dependencies in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md` before LOG-926 design. Do not invent a local OTP/SMS sender, delegate authority or proof bypass. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved narrow slices. No code/tests/CI/DB/provider operations were performed.
+
+---
+
 ## LOG-924 — End-to-End Logistics Acceptance Map (2026-12-15)
 
 **Deliverable:** `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`. This is a documentation-only decomposition of LOG-923 source findings into a single-VendorOrder-generation / single-Shipment acceptance contract. It defines stage ownership, evidence requirements, invariants, negative/recovery cases, caller/provider prerequisites and gates; it does not claim that the current implementation passes them.
