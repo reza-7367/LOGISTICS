@@ -1,3 +1,7 @@
+> **CURRENT IMPLEMENTATION / PROOF OVERLAY — LOG-926 (2026-12-15):** This file remains the detailed specification for the existing operation-level proofs, not a current work queue or test report. Current Logistics core code exists for Shipment, Mission/Assignment, Pickup/Custody, handoff and bounded recovery; selected focused tests exist. The broad OP scenarios remain unqualified until exact evidence is linked to their existing IDs. OP-01..OP-35 remain NOT EXECUTED as a complete catalogue; do not infer closure from module tests. Use `LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md` for current project state and priority order.
+
+---
+
 > **CURRENT STATUS OVERLAY — LOG-672 / Session 04.26 (2026-11-30):** This artifact remains a supporting specification/checklist, not the current task queue. The current gate dispositions and the only approved closure sequence are in [Session 04.26](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md) and [Document Control Index](LOGISTICS_REPOSITORY_DOCUMENT_CONTROL_INDEX.md). Do not repeat earlier repository-only audits or create new proof/evidence IDs. PS-01 is approved logical-only; Contract/Physical Design Freeze are NO-GO; Implementation Authorization is NOT APPROVED. Historical status statements below remain point-in-time records.
 
 # Logistics V1 — Cross-Domain Operational Proof Matrix
