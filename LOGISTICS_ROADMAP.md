@@ -1,3 +1,29 @@
+## LOG-923 — End-to-End Logistics Flow Audit (2026-12-14)
+
+**Baseline:** `main` at `323dfa7ce88df1924060820095ad8ef01cb3b815`. This is a read-only source audit; no tests, Django commands, SQL, database connections, migrations, Actions dispatches or application changes were performed.
+
+**Finding:** the repository contains a meaningful Logistics service/model core (Orders authorization → Shipment → Mission/Manifest → Offer/Assignment → Pickup/Custody and Courier-to-Courier Custody handoff). It does not yet demonstrate a complete customer order-to-delivery journey. In particular, a Logistics-owned final DeliveryProof model/service/API and a matching Orders `shipped → completed` proof guard were not found in the reviewed source. The canonical Cloud handoff already records that the completion guard is missing.
+
+**Source-derived stage map:**
+- Orders authorization and Outbox/Inbox integration: source ports, durable event records, synchronous consumer and dispatch adapter exist. Automatic Publisher/worker/scheduler activation is not established by this source audit.
+- Shipment: immutable, generation-scoped, idempotent resolver exists and consumes the exact Orders-owned authorization snapshot.
+- Mission/Manifest: idempotent Mission creation and sealed manifest persistence exist.
+- Eligibility / Offer / Assignment: fail-closed eligibility snapshot validation and offer/acceptance services exist. The HTTP dispatch view expects `LOGISTICS_COURIER_ELIGIBILITY_PROVIDER`; no such setting was found in tracked `FreshMarket/settings.py`, so the default path is unavailable until an authoritative provider is configured.
+- Pickup/Custody: Courier arrival, matching Store handover, Courier receipt and Shipment Custody services/models exist. Custody is separate from Assignment.
+- Courier-to-Courier handoff and bounded Orders-revocation recovery: service/model paths exist; broader exception recovery is not thereby complete.
+- Final DeliveryProof/recipient challenge: no corresponding Logistics package/model/service/route was found. Orders allows `shipped → completed`; the reviewed `VendorOrder.change_status()` enforces Logistics Custody for `shipped`, but no final DeliveryProof check for `completed` was found.
+- Tracking/GPS: no Logistics tracking package or Courier location ingestion model was found. `geo.routing` provides a straight-line reference provider with no duration/ETA, not live GPS or road routing.
+- Returns: Stores-side receipt/inspection evidence exists; a complete Logistics return-transport/Custody lifecycle was not found.
+- Pricing: current Checkout view still imports `stores.delivery.compute_delivery`, while the accepted integration boundary assigns delivery quote calculation to Logistics. This is a migration gap to address in a separately scoped Logistics pricing slice.
+
+**HTTP surface:** `FreshMarket/urls.py` mounts Logistics at `/logistics/`; `logistics/urls.py` currently exposes only offer listing/creation and offer acceptance. Shipment resolution, Mission creation, Pickup/Custody, handoff and recovery are service-layer paths without routes in this URL module. Do not equate service presence with an operational user journey.
+
+**Recommended next bounded work:** produce the canonical acceptance map and a traceable acceptance matrix for one Shipment from Orders authorization through final recipient proof, including actors, state dimensions, service entry points, domain owners, idempotency/replay, failure/UNKNOWN handling and evidence. Then prepare a separately reviewed DeliveryProof/Orders completion-guard design against the already approved recipient policy and source-owner gates. Do not begin code, tests or runtime work until the exact slice and required approvals are established.
+
+**Gates unchanged:** Physical Design Freeze = NO; Global Implementation Authorization = NO-GO outside separately approved narrow slices. CI remains manual-only and every run requires exact-scope owner approval.
+
+---
+
 ## LOG-921 C4/S.3 — fifth runtime result: complete evidence contract PASS — 2026-12-14
 
 Owner-approved manual run [49374729750](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750) completed successfully on `main` commit `e2802a4ae93b89cb83e54f8589c099a9bee7507c`; job [151956809710](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750/job/151956809710) completed SUCCESS. The exact two approved focused tests passed (2/2; command exit code 0). The summary reports `evidence_complete=true`, two expected/two observed records, and an empty `validation_errors` list. The transfer-first negative control is PASS: Admin confirmation and POST returned 200, Store protection was reported, Store remained with the target Vendor, neither target User nor Vendor was deleted, and prior owner membership history was preserved. The race record is `DEADLOCK_PROVEN`; all recorded invariants passed, including three distinct worker/observer PIDs, READ COMMITTED isolation, reciprocal waits, exactly one 40P01 victim, final-state consistency, and closed worker backends.
