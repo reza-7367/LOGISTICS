@@ -1,3 +1,14 @@
+## LOG-924 — Acceptance-map documentation status (2026-12-15)
+
+- Added `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`: stage/owner matrix for one VendorOrder generation and Shipment; target acceptance evidence; cross-domain invariants; positive and negative/recovery cases; operational caller/provider inventory; DeliveryProof preconditions; prioritized gates.
+- This is a documentation artifact based on LOG-923 source audit, not a fresh runtime or full-source re-audit. Current-source implementation status remains as described in LOG-923 until a focused recheck is performed.
+- Priority gap remains final recipient-bound DeliveryProof plus Orders completion guard; parent Order aggregation and exact-generation acknowledgement are explicit acceptance requirements.
+- Next bounded work: LOG-925 read-only source/authority preflight. No implementation or tests authorized by this document.
+- Tests/CI: none. Django/SQL/database/migrations/Actions/production/deployment: none.
+- Physical Design Freeze: NO. Global Implementation Authorization: NO-GO outside separately approved narrow slices.
+
+---
+
 ## LOG-923 — Current source-audit overlay (2026-12-14)
 
 - **Audited baseline:** `main` commit `323dfa7ce88df1924060820095ad8ef01cb3b815`.
