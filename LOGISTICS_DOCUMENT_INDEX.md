@@ -1,3 +1,11 @@
+## LOG-928 — Mission Orchestration and Operational Entry-Point Design (2026-12-15)
+
+- **New canonical document:** `LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md`.
+- Design proposal for the operator-triggered V1 Mission creation path, with verified current-state findings, design/code discrepancies, lock-order reasoning, a not-executed test specification and open architect questions.
+- Proposals only; nothing implemented. No application code, schema or migration changed; no tests, CI, commands, SQL, database or production operations were run.
+
+---
+
 ## LOG-926 — Repository-Wide Logistics Status and Progress Audit (2026-12-15)
 
 - **New canonical audit:** LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.

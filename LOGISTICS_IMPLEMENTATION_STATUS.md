@@ -1,3 +1,13 @@
+## LOG-928 — Mission creation entry point: design status (2026-12-15)
+
+- **Baseline:** main HEAD 6e06576bb9e7d85adbc79f9153896b9284ecf52b.
+- **Implemented status unchanged:** no new capability is implemented; Mission creation remains service-layer only with no route or caller.
+- Design-only proposal for the operator-triggered V1 Mission creation entry point (P0 items 1 and 3 of LOG-926), built on the existing `create_mission_with_manifest`, Offer/Acceptance and Outbox/Inbox/consumer paths. Source findings: Mission creation has no production caller or route; the service enforces neither a single Store nor Stores readiness (a Shipment alone is not readiness); its Shipment lock query is unordered; `Mission` has no actor attribution; an Outbox one-shot command exists (scheduling external); Pickup already reads Stores handover evidence directly. Proposals P-01..P-09 (single-Store, Stores-READY-gated, first-leg-only, operator HTTP action, non-locking Inbox/readiness reads after the ascending-PK Shipment lock, no eligibility call, no Outbox/worker coupling) and open questions O-01..O-12 await architect approval; nothing is implemented, no code, schema, migration, SQL, test, CI or workflow was run, and the Eligibility provider remains fail-closed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
+
+Canonical design: LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md.
+
+---
+
 ## LOG-926 — Repository-wide current implementation status (2026-12-15)
 
 - **Baseline:** main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6.

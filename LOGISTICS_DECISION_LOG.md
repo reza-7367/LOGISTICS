@@ -1,3 +1,11 @@
+## LOG-928 — Mission orchestration entry-point design (2026-12-15; proposals only, no decision approved)
+
+Design-only proposal for the operator-triggered V1 Mission creation entry point (P0 items 1 and 3 of LOG-926), built on the existing `create_mission_with_manifest`, Offer/Acceptance and Outbox/Inbox/consumer paths. Source findings: Mission creation has no production caller or route; the service enforces neither a single Store nor Stores readiness (a Shipment alone is not readiness); its Shipment lock query is unordered; `Mission` has no actor attribution; an Outbox one-shot command exists (scheduling external); Pickup already reads Stores handover evidence directly. Proposals P-01..P-09 (single-Store, Stores-READY-gated, first-leg-only, operator HTTP action, non-locking Inbox/readiness reads after the ascending-PK Shipment lock, no eligibility call, no Outbox/worker coupling) and open questions O-01..O-12 await architect approval; nothing is implemented, no code, schema, migration, SQL, test, CI or workflow was run, and the Eligibility provider remains fail-closed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
+
+This records a design proposal, not an approved decision. It creates no owner policy, does not reopen PS-01, and changes no domain ownership. Canonical design: LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md.
+
+---
+
 ## LOG-926 — Repository-wide Logistics status audit (2026-12-15; no new domain-policy decision)
 
 A repository-wide bounded audit was performed against main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6. The audit inventoried the full tree, reviewed all Python files under logistics/, all Logistics test files and migrations, the Logistics URL/settings integration points, all 18 workflow trigger definitions, and the canonical architecture/status/proof documents.
