@@ -2,7 +2,7 @@
 
 ---
 
-> **CURRENT EXECUTION STATUS — Session 04.26 / LOG-672:** This remains the canonical inventory of existing proof identifiers; it is not evidence that they ran. Current disposition is OP-01..OP-35 **NOT EXECUTED**, FH-C/FH-F **NOT RUN**, CF-01..CF-20 **NOT EXECUTED**. Reuse these identifiers and existing specifications; do not create a duplicate proof register. The current evidence and one-time execution sequence are in [Session 04.26](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md).
+> **HISTORICAL PROOF DISPOSITION — Session 04.26 / LOG-672 (reconciled by the LOG-926 overlay below):** This remains the canonical inventory of existing proof identifiers; it is not evidence that they ran. Current disposition is OP-01..OP-35 **NOT EXECUTED**, FH-C/FH-F **NOT RUN**, CF-01..CF-20 **NOT EXECUTED**. Reuse these identifiers and existing specifications; do not create a duplicate proof register. The current evidence and one-time execution sequence are in [Session 04.26](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md).
 
 # LOG-471 — Canonical Proof Traceability and Coverage Index
 
