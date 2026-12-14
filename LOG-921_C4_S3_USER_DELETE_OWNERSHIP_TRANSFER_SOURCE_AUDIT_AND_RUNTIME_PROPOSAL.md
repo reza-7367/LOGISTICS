@@ -172,3 +172,12 @@ The negative control commits transfer first and first verifies that the real ser
 The workflow is manual-only and main-only, accepts only the exact allowlisted input, pins the source files audited in LOG-921 by Git blob SHA, uses disposable PostgreSQL 18/PostGIS, and uploads structured JSON, SQL/test/server logs and SHA-256 manifests.
 
 **Execution status:** implementation only. No tests, Django commands, SQL, migrations, database connections or Actions dispatches were run. C4/S.3 remains runtime-open. A separate exact owner approval is required before the manual workflow run. No production/staging data, schema or configuration is touched.
+
+
+## LOG-921 runtime evidence review and harness correction — 2026-12-14
+
+The first owner-run manual workflow, [run 49157009578](https://github.com/reza-7367/LOGISTICS/actions/runs/49157009578), reproduced a real PostgreSQL two-backend deadlock: SQLSTATE `40P01`; UserAdmin/Django Collector backend PID 164 and ownership-transfer backend PID 165 formed reciprocal transaction-lock waits. This establishes the C4/S.3 deadlock for the controlled disposable PostgreSQL 18.6 / READ COMMITTED schedule. The workflow itself was red and its evidence package was incomplete because both focused test methods failed in post-schedule harness assertions; therefore the two-test workflow/evidence contract is not yet qualified.
+
+Two test-only corrections are proposed in PR review: (1) worker cleanup now checks only the two worker backend PIDs; the observer PID is the still-open test-runner connection and must not be required to close before TransactionTestCase teardown; (2) the negative control identifies the protected Store by its Django model label and primary key from raw `NestedObjects.protected` instances, rather than comparing localized/display-formatted strings. Production Admin, service, model, migration, schema and workflow scope are unchanged. No test, Django command, SQL, database connection or Actions workflow was run while preparing this correction.
+
+**Disposition:** C4/S.3 deadlock = PROVEN for the exact observed controlled schedule. Test harness / structured artifact validation = OPEN pending a new separately approved manual run. The prior run is historical proof, not a passing workflow. No remediation has been implemented or authorized by this test-only correction. Physical Design Freeze = NO; Global Implementation Authorization = NO-GO outside approved narrow slices.
