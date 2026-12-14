@@ -1,3 +1,12 @@
+## LOG-925 — DeliveryProof Source and Authority Preflight (2026-12-15)
+
+- **New canonical document:** `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
+- Reconciles current source with prior recipient/Identity/OTP/Notification decisions and maps authority for recipient snapshot, delegate grant, current Custody holder, Notification, DeliveryProof and Orders completion acknowledgement.
+- Confirms key source gaps and P0 owner/source prerequisites before LOG-926 design; no implementation or test authorization is implied.
+- Read-only documentation/source audit; no tests, CI, application code or schema changed.
+
+---
+
 ## LOG-924 — End-to-End Logistics Acceptance Map (2026-12-15)
 
 - **New canonical document:** `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`.
