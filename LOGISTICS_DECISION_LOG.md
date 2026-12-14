@@ -1,3 +1,23 @@
+## LOG-928 WP-A — Mission creation entry-point decisions O-01..O-12 recorded (2026-12-15)
+
+Recorded on the architect's instruction. Canonical record: LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md §8.4.
+
+**DECIDED:** O-01 Stores-owned Read Port for readiness (Logistics does not own readiness data); O-03 lock the Operations Membership (A0-M) with A0-U and re-check authority inside the transaction; O-05 stable authorization UUID as identity reference; O-07 unknown request fields rejected; O-11 Candidate Listing protected by `DISPATCH_MANAGE`. **DECIDED — design remaining:** O-02 independent append-only Planning Record (actor, Store, per-Shipment readiness evidence; schema/migration in WP-C); O-04 default 20 Shipments per Mission enforced in the service layer, configurable and documented (WP-D); O-06 errors 400/409/503 with stable codes (catalog in WP-E); O-08 target actor-scoped idempotency, current global key unchanged until a compatibility/migration review (WP-C/D); O-10 ambiguous data rejected and recorded for operational review with no auto-correction (recording mechanism in WP-C). **DEFERRED:** O-09 operator Mission cancellation, a separate capability, not authorized. **REQUIREMENT RECORDED — design pending:** O-12 current Stores readiness must also be checked before Offer issuance; this needs its own package (Stores contract, lock order, provider interplay) and will change `issue_mission_offer`, an exception to the earlier "Offer path unchanged" constraint.
+
+Effects: the LOG-846 crosswalk row for `MISSION_PLAN_CREATE` becomes `A0-U → A0-M → B → C1` and `LOGISTICS_ARCHITECTURE.md` remains unchanged until the WP-D design stage, where the effect of the lock-order change must be reviewed and reconciled; no earlier approved decision is otherwise reversed. Sequence: WP-A (this record) → WP-B Read Port contract → WP-C Planning Record and migration → WP-D orchestration service, lock order and focused tests → WP-E API, Candidate Listing and focused tests; each needs its own review and authorization. Nothing is implemented; no code, migration, SQL, test, CI, workflow or production action was performed. This supersedes the earlier "no decision approved" wording of the first LOG-928 entry. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
+
+---
+
+## LOG-928 — Mission orchestration entry-point design (2026-12-15 — initial design stage; decisions superseded by WP-A)
+
+**Historical status note (reconciled 2026-12-15, WP-A):** this is the initial design-stage entry. Wording below that treats the proposals or the O-01..O-12 questions as awaiting architect approval is historical; the LOG-928 WP-A section above (and §8.4 of the design) is the current authority. WP-A was documentation only; nothing is implemented.
+
+Design-only proposal for the operator-triggered V1 Mission creation entry point (P0 items 1 and 3 of LOG-926), built on the existing `create_mission_with_manifest`, Offer/Acceptance and Outbox/Inbox/consumer paths. Source findings: Mission creation has no production caller or route; the service enforces neither a single Store nor Stores readiness (a Shipment alone is not readiness); its Shipment lock query is unordered; `Mission` has no actor attribution; an Outbox one-shot command exists (scheduling external); Pickup already reads Stores handover evidence directly. Proposals P-01..P-09 (single-Store, Stores-READY-gated, first-leg-only, operator HTTP action, non-locking Inbox/readiness reads after the ascending-PK Shipment lock, no eligibility call, no Outbox/worker coupling) and open questions O-01..O-12 await architect approval; nothing is implemented, no code, schema, migration, SQL, test, CI or workflow was run, and the Eligibility provider remains fail-closed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
+
+This recorded a design proposal, not an approved decision, at the initial stage (decisions were later recorded in WP-A). It creates no owner policy, does not reopen PS-01, and changes no domain ownership. Canonical design: LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md.
+
+---
+
 ## LOG-926 — Repository-wide Logistics status audit (2026-12-15; no new domain-policy decision)
 
 A repository-wide bounded audit was performed against main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6. The audit inventoried the full tree, reviewed all Python files under logistics/, all Logistics test files and migrations, the Logistics URL/settings integration points, all 18 workflow trigger definitions, and the canonical architecture/status/proof documents.
