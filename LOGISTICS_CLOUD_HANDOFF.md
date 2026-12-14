@@ -1,3 +1,17 @@
+## LOG-923 — active Cloud handoff: read-only end-to-end Logistics audit (2026-12-14)
+
+**Owner-approved scope:** Logistics-first. Accounts and Stores remain existing contracts; no broad redesign of those domains. This task is a read-only audit of the canonical customer-order-to-delivery path.
+
+**Baseline:** `main` commit `323dfa7ce88df1924060820095ad8ef01cb3b815`.
+
+**Result:** source code contains Orders authorization/Outbox-Inbox integration, immutable Shipment resolution, Mission/Manifest, fail-closed eligibility, Offer/Assignment, Pickup/Custody, Courier-to-Courier handoff and bounded revocation recovery. The chain is not end-to-end complete: final DeliveryProof and the Orders completion guard are missing from reviewed source; GPS/tracking, full Logistics return transport and deployment/pilot remain open. The offer view requires `LOGISTICS_COURIER_ELIGIBILITY_PROVIDER`, not configured in tracked settings. Logistics URLconf currently exposes only offer list/create and acceptance. Checkout still calls Stores-owned `compute_delivery`, contrary to the approved Logistics-owned quote boundary.
+
+**Next action:** maintain the canonical flow/acceptance map and propose a narrow DeliveryProof + Orders completion-guard design, including recipient authority, recognized Custody holder, immutable evidence, idempotency, UNKNOWN/replay behavior and cross-domain owner prerequisites. Do not implement or test until a separate exact-scope slice is approved.
+
+**Restrictions:** no tests, Django commands, SQL, database connections, migrations, workflow dispatches, production or deployment operations without separate exact-scope owner approval. Do not repeat completed lock/deadlock audits absent a direct Logistics blocker. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved narrow slices.
+
+---
+
 ## LOG-921 C4/S.3 — fifth runtime result: complete evidence contract PASS — 2026-12-14
 
 Owner-approved manual run [49374729750](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750) completed successfully on `main` commit `e2802a4ae93b89cb83e54f8589c099a9bee7507c`; job [151956809710](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750/job/151956809710) completed SUCCESS. The exact two approved focused tests passed (2/2; command exit code 0). The summary reports `evidence_complete=true`, two expected/two observed records, and an empty `validation_errors` list. The transfer-first negative control is PASS: Admin confirmation and POST returned 200, Store protection was reported, Store remained with the target Vendor, neither target User nor Vendor was deleted, and prior owner membership history was preserved. The race record is `DEADLOCK_PROVEN`; all recorded invariants passed, including three distinct worker/observer PIDs, READ COMMITTED isolation, reciprocal waits, exactly one 40P01 victim, final-state consistency, and closed worker backends.
