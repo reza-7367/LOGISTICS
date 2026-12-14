@@ -2,7 +2,7 @@
 
 ---
 
-> **CURRENT STATUS OVERLAY — LOG-672 / Session 04.26 (2026-11-30):** This artifact remains a supporting specification/checklist, not the current task queue. The current gate dispositions and the only approved closure sequence are in [Session 04.26](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md) and [Document Control Index](LOGISTICS_REPOSITORY_DOCUMENT_CONTROL_INDEX.md). Do not repeat earlier repository-only audits or create new proof/evidence IDs. PS-01 is approved logical-only; Contract/Physical Design Freeze are NO-GO; Implementation Authorization is NOT APPROVED. Historical status statements below remain point-in-time records.
+> **HISTORICAL STATUS OVERLAY — LOG-672 / Session 04.26 (2026-11-30; current authorization interpretation is in LOG-926):** This artifact remains a supporting specification/checklist, not the current task queue. The current gate dispositions and the only approved closure sequence are in [Session 04.26](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md) and [Document Control Index](LOGISTICS_REPOSITORY_DOCUMENT_CONTROL_INDEX.md). Do not repeat earlier repository-only audits or create new proof/evidence IDs. PS-01 is approved logical-only; Contract/Physical Design Freeze are NO-GO; Implementation Authorization is NOT APPROVED. Historical status statements below remain point-in-time records.
 
 # LOG-505 — Logistics Implementation Entry Criteria
 
