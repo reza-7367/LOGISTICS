@@ -1,3 +1,21 @@
+## LOG-924 — End-to-End Logistics acceptance map recorded (2026-12-15)
+
+**Work record (not a new domain-policy decision):** The owner agreed to proceed with a documentation-only acceptance map following LOG-923. The resulting `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md` decomposes the source-derived single-VendorOrder-generation / single-Shipment journey into stages, owners, evidence, invariants, failure/recovery cases, operational callers and preconditions for DeliveryProof.
+
+Key acceptance rules made explicit:
+- Shipment identity and every downstream operation remain bound to the exact Orders authorization and VendorOrder generation.
+- Assignment acceptance is not Custody; Custody is not final customer delivery.
+- Only a recipient-authorized, immutable Logistics DeliveryProof for the exact Shipment/generation may support the Orders completion acknowledgement.
+- Parent Order completion waits for all required child VendorOrders/Shipments.
+- UNKNOWN/replayed physical or external outcomes require bounded reconciliation; they are not treated as success.
+- Orders, Stores, Accounts, Geo and Logistics retain their established ownership boundaries.
+
+This record does **not** declare these rules newly approved domain policy, does not alter application behavior, and does not authorize implementation, tests, SQL, database access, Actions dispatch, production or deployment. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside approved narrow slices.
+
+**Next proposed package:** LOG-925 read-only source/authority preflight for recipient authority, delegate grant, Identity/OTP, Custody-holder source, Notification dependency and Orders acknowledgement contract.
+
+---
+
 ## LOG-921 C4/S.3 — fifth runtime result: complete evidence contract PASS — 2026-12-14
 
 Owner-approved manual run [49374729750](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750) completed successfully on `main` commit `e2802a4ae93b89cb83e54f8589c099a9bee7507c`; job [151956809710](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750/job/151956809710) completed SUCCESS. The exact two approved focused tests passed (2/2; command exit code 0). The summary reports `evidence_complete=true`, two expected/two observed records, and an empty `validation_errors` list. The transfer-first negative control is PASS: Admin confirmation and POST returned 200, Store protection was reported, Store remained with the target Vendor, neither target User nor Vendor was deleted, and prior owner membership history was preserved. The race record is `DEADLOCK_PROVEN`; all recorded invariants passed, including three distinct worker/observer PIDs, READ COMMITTED isolation, reciprocal waits, exactly one 40P01 victim, final-state consistency, and closed worker backends.

@@ -1,3 +1,12 @@
+## LOG-924 — End-to-End Logistics Acceptance Map (2026-12-15)
+
+- **New canonical document:** `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`.
+- Defines the single-VendorOrder-generation / single-Shipment acceptance unit, stage and domain-owner matrix, evidence requirements, invariants, negative/recovery cases, caller/provider prerequisites and prioritized work packages.
+- Follow-up: LOG-925 source/authority preflight for DeliveryProof dependencies; no implementation or test authorization is implied.
+- Documentation-only; no tests, CI, application code or schema changed.
+
+---
+
 ## LOG-921 C4/S.3 — fifth runtime result: complete evidence contract PASS — 2026-12-14
 
 Owner-approved manual run [49374729750](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750) completed successfully on `main` commit `e2802a4ae93b89cb83e54f8589c099a9bee7507c`; job [151956809710](https://github.com/reza-7367/LOGISTICS/actions/runs/49374729750/job/151956809710) completed SUCCESS. The exact two approved focused tests passed (2/2; command exit code 0). The summary reports `evidence_complete=true`, two expected/two observed records, and an empty `validation_errors` list. The transfer-first negative control is PASS: Admin confirmation and POST returned 200, Store protection was reported, Store remained with the target Vendor, neither target User nor Vendor was deleted, and prior owner membership history was preserved. The race record is `DEADLOCK_PROVEN`; all recorded invariants passed, including three distinct worker/observer PIDs, READ COMMITTED isolation, reciprocal waits, exactly one 40P01 victim, final-state consistency, and closed worker backends.
