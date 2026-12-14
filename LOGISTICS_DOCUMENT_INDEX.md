@@ -8,6 +8,8 @@
 
 ## LOG-928 — Mission Orchestration and Operational Entry-Point Design (2026-12-15)
 
+**Historical status note (reconciled 2026-12-15, WP-A):** this is the initial design-stage entry. Wording below that treats the proposals or the O-01..O-12 questions as awaiting architect approval is historical; the LOG-928 WP-A section above (and §8.4 of the design) is the current authority. WP-A was documentation only; nothing is implemented.
+
 - **New canonical document:** `LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md`.
 - Design proposal for the operator-triggered V1 Mission creation path, with verified current-state findings, design/code discrepancies, lock-order reasoning, a not-executed test specification and open architect questions.
 - Proposals only; nothing implemented. No application code, schema or migration changed; no tests, CI, commands, SQL, database or production operations were run.
