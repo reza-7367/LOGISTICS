@@ -1,3 +1,7 @@
+> **CURRENT PROOF EXECUTION OVERLAY — LOG-926 (2026-12-15):** This remains the canonical inventory of broad proof identifiers. Its OP-01..OP-35, FH-C/FH-F and CF-01..CF-20 dispositions remain NOT EXECUTED / NOT RUN unless a specific later evidence record explicitly closes a named scope. The current Logistics source contains 13 test files, and selected bounded tests/runs exist; neither test-file presence nor LOG-918/920/921 shared-domain concurrency passes automatically closes these operation-level proofs. Reuse existing identifiers; do not create a duplicate proof register. Current implementation and next work: `LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md`.
+
+---
+
 > **CURRENT EXECUTION STATUS — Session 04.26 / LOG-672:** This remains the canonical inventory of existing proof identifiers; it is not evidence that they ran. Current disposition is OP-01..OP-35 **NOT EXECUTED**, FH-C/FH-F **NOT RUN**, CF-01..CF-20 **NOT EXECUTED**. Reuse these identifiers and existing specifications; do not create a duplicate proof register. The current evidence and one-time execution sequence are in [Session 04.26](LOGISTICS_V1_SESSION_04_26_ONE_TIME_CLOSURE_EXECUTION_PLAN.md).
 
 # LOG-471 — Canonical Proof Traceability and Coverage Index
