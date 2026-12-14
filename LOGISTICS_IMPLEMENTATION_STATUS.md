@@ -43,7 +43,7 @@ Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
 
 ---
 
-## LOG-923 — Current source-audit overlay (2026-12-14)
+## LOG-923 — Historical source-audit overlay (baseline 2026-12-14; superseded by LOG-925/926 for current status)
 
 - **Audited baseline:** `main` commit `323dfa7ce88df1924060820095ad8ef01cb3b815`.
 - **Audit type:** read-only source/tree/contract inspection. No tests, Django commands, SQL, database connections, migrations, Actions dispatches or application changes were performed.
