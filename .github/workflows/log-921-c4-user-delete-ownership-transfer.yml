@@ -243,11 +243,11 @@ jobs:
                   ]
                   vendor_delete_positions = [
                       i for i, line in enumerate(admin_lines)
-                      if re.search(r'delete\\s+from\\s+"stores_vendor"\\b', line, re.IGNORECASE)
+                      if 'delete from "stores_vendor"' in line.lower()
                   ]
                   user_delete_positions = [
                       i for i, line in enumerate(admin_lines)
-                      if re.search(r'delete\\s+from\\s+"accounts_user"\\b', line, re.IGNORECASE)
+                      if 'delete from "accounts_user"' in line.lower()
                   ]
                   if not vendor_delete_positions or not user_delete_positions:
                       errors.append("server log does not show both Collector DELETE statements for the Admin PID")
