@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.admin.utils import NestedObjects
 from django.db import close_old_connections, connection
 from django.test import Client, TransactionTestCase
 from django.urls import reverse
@@ -94,11 +95,24 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
         deletable_objects, model_count, perms_needed, protected = (
             self.user_admin.get_deleted_objects([self.target], request)
         )
+        # Keep the Admin's user-facing preview, but also capture the raw
+        # protected model instances from the same Django NestedObjects
+        # Collector semantics. Display strings are presentation, not identity.
+        collector = NestedObjects(using=self.target._state.db, origin=[self.target])
+        collector.collect([self.target])
+        protected_identities = sorted(
+            (
+                {"model": obj._meta.label_lower, "pk": str(obj.pk)}
+                for obj in collector.protected
+            ),
+            key=lambda item: (item["model"], item["pk"]),
+        )
         return {
             "deletable_objects": deletable_objects,
             "model_count": model_count,
             "perms_needed": sorted(str(item) for item in perms_needed),
             "protected": [str(item) for item in protected],
+            "protected_identities": protected_identities,
         }
 
     def _configure_worker_connection(self, role):
@@ -389,8 +403,10 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             self._join_workers([admin_thread, transfer_thread])
             self._drop_vendor_delete_gate()
 
+        # The observer is the test-runner connection and intentionally
+        # remains open until TransactionTestCase teardown. Only worker PIDs
+        # must have closed their backend connections.
         self._assert_worker_backends_closed(
-            observer_pid,
             admin_state["pid"],
             transfer_state["pid"],
         )
@@ -524,7 +540,10 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             preview["protected"],
             "UserAdmin Collector must report protected dependencies after ownership transfer",
         )
-        store_protected = str(self.store) in preview["protected"]
+        store_protected = {
+            "model": Store._meta.label_lower,
+            "pk": str(self.store.pk),
+        } in preview["protected_identities"]
         self.assertTrue(
             store_protected,
             "Collector preview must include the Store itself protected by Store.vendor=PROTECT",
