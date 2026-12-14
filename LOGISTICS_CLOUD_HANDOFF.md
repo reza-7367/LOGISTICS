@@ -1,3 +1,17 @@
+## LOG-924 — active Cloud handoff: end-to-end acceptance map (2026-12-15)
+
+**Baseline:** LOG-923 was merged as `ad449beecb403e0573cf86a64122d58227e9d8b7`. Acceptance map artifact: `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`.
+
+**Current deliverable:** documentation-only stage/owner/evidence matrix for one exact VendorOrder fulfillment generation and Shipment. It distinguishes Assignment, Custody and final delivery; defines idempotency, single-holder, parent-order aggregation, UNKNOWN/replay and cross-domain ownership invariants; lists negative/recovery cases and caller/provider gaps.
+
+**Current source-derived gap:** no Logistics final DeliveryProof model/service/route and no Orders `shipped → completed` proof guard were found by LOG-923. This acceptance map does not prove implementation or runtime behavior.
+
+**Next task:** LOG-925 read-only source/authority preflight. Inspect only the minimum relevant existing contracts and identify authoritative sources/owners for: recipient snapshot, delegate grant, Identity/OTP challenge, recognized Custody holder, proof evidence/retention, Notification dependency and Orders completion acknowledgement. Deliver a source/owner matrix and unresolved questions. Do not modify application code, schemas or migrations during preflight.
+
+**Restrictions:** no tests, Django commands, SQL, database connections, workflow dispatches, production or deployment operations without separate exact-scope owner approval. Implementation requires a later explicit bounded-scope approval after the source/authority preflight and design review. Keep Accounts and Stores as existing contracts; no broad redesign. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
+
+---
+
 ## LOG-923 — active Cloud handoff: read-only end-to-end Logistics audit (2026-12-14)
 
 **Owner-approved scope:** Logistics-first. Accounts and Stores remain existing contracts; no broad redesign of those domains. This task is a read-only audit of the canonical customer-order-to-delivery path.
