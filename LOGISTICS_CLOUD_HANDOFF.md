@@ -6,7 +6,7 @@
 
 **Implemented:** Orders fulfillment integration, immutable Shipment resolution, Mission/Manifest, Eligibility validation, Offer/Assignment, Pickup/Custody, bilateral Courier handoff, bounded closure/recovery and Operations membership.
 
-**Next P0 sequence:** (1) map operational callers and Publisher/worker activation; (2) configure authoritative fail-closed Courier eligibility; (3) define secure caller/API surface for existing service paths; (4) implement recipient DeliveryProof and exact-generation Orders completion guard; (5) qualify one complete VendorOrder-generation-to-delivery vertical slice.
+**Next P0 sequence:** (1) map operational callers and choose the minimal approved orchestration/activation path; (2) establish and configure authoritative fail-closed Courier eligibility; (3) define the secure caller/API surface for existing services; (4) resolve all P0 source/authority dependencies in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`; (5) only after those dependencies and a separately reviewed design are approved, implement recipient DeliveryProof and the exact-generation Orders completion guard; (6) qualify one complete VendorOrder-generation-to-delivery vertical slice.
 
 **After the vertical slice:** returns/return Custody and exception handling; Logistics-owned delivery quote migration; Facility/FacilityHold; Courier Finance earning/ledger/withdrawal request. Automated payout stays disabled/deferred. GPS/road ETA and Store-nominated Courier remain feature-gated; Support stays deferred.
 
