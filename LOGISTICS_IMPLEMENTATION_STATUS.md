@@ -1,3 +1,17 @@
+## LOG-925 — Current DeliveryProof source/authority overlay (2026-12-15)
+
+- **Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6`.
+- Orders checkout-time Recipient/contact/destination fields exist in the immutable VendorOrder-generation snapshot; Logistics persists the snapshot on the Shipment. Nested recipient authority/field validation is not yet a complete typed contract.
+- Accounts User.mobile is password-login identity, not verified-phone proof. No OTP/verified-phone workflow or DelegateGrant source was found in the current repository.
+- The current Courier holder can be derived from initial ShipmentCustody plus latest completed bilateral CourierCustodyTransfer; no DeliveryProof path currently consumes that lineage.
+- No shared Notification service/provider, Logistics DeliveryProof, Logistics→Orders proof acknowledgement, or Orders `shipped → completed` proof guard exists. Parent Order completion aggregation is not demonstrated.
+- Existing LOG-784/785/786/787/789/812 decisions/audits were reconciled, not reopened. Provider candidates are not selected/contracted.
+- Tests/CI/commands/SQL/DB/migrations/provider calls/external outreach: none. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
+
+Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
+
+---
+
 ## LOG-924 — Acceptance-map documentation status (2026-12-15)
 
 - Added `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`: stage/owner matrix for one VendorOrder generation and Shipment; target acceptance evidence; cross-domain invariants; positive and negative/recovery cases; operational caller/provider inventory; DeliveryProof preconditions; prioritized gates.
