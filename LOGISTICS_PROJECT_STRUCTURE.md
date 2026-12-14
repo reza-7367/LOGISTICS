@@ -1,10 +1,14 @@
+> **CURRENT IMPLEMENTATION MAP — LOG-926 (2026-12-15):** The approved structure remains one Django app, `logistics`, with internal packages. Actual current source packages are `shipments/`, `missions/`, `eligibility/`, `pickup/`, `integrations/`, and `operations/`; `logistics/models.py` explicitly registers their nested models. The older target tree below is a capability map, not a requirement to create every listed package. Do not create placeholder `couriers/`, `custody/`, `tracking/`, `pricing/`, `finance/`, `returns/` or separate Django apps merely to mirror the drawing. Add an internal package only when an approved implementation slice needs it. Current status and ordered work are in `LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md`.
+
+---
+
 # Logistics Project Structure
 
 **Status:** Owner-approved target structure for the bounded Logistics implementation  
 **Decision:** LOG-717  
 **Repository:** `reza-7367/LOGISTICS` / `main`  
 **Django application boundary:** one app, `logistics`  
-**Latest implementation boundary — LOG-857:** no new Django app or internal package was introduced; LOG-855/LOG-856 changes remain within existing Logistics and Orders modules. The current lock-graph work does not authorize a structure change.
+**Historical implementation checkpoint — LOG-857:** no new Django app or internal package was introduced; LOG-855/LOG-856 changes remain within existing Logistics and Orders modules. The current lock-graph work does not authorize a structure change.
 
 ## 1. Binding structure decision
 

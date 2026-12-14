@@ -1,4 +1,36 @@
-## LOG-924 — active Cloud handoff: end-to-end acceptance map (2026-12-15)
+## LOG-926 — Active Cloud handoff: repository-wide Logistics status and next work (2026-12-15)
+
+**Baseline:** main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6. Canonical audit: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
+
+**Project stage:** Logistics core implemented; the end-to-end operational vertical slice is incomplete. Do not restart architecture or PS-01. Keep work Logistics-first and use Orders, Stores, Accounts and Geo only through their source-owned contracts; no broad upstream-domain redesign.
+
+**Implemented:** Orders fulfillment integration, immutable Shipment resolution, Mission/Manifest, Eligibility validation, Offer/Assignment, Pickup/Custody, bilateral Courier handoff, bounded closure/recovery and Operations membership.
+
+**Next P0 sequence:** (1) map operational callers and choose the minimal approved orchestration/activation path; (2) establish and configure authoritative fail-closed Courier eligibility; (3) define the secure caller/API surface for existing services; (4) resolve all P0 source/authority dependencies in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`; (5) only after those dependencies and a separately reviewed design are approved, implement recipient DeliveryProof and the exact-generation Orders completion guard; (6) qualify one complete VendorOrder-generation-to-delivery vertical slice.
+
+**After the vertical slice:** returns/return Custody and exception handling; Logistics-owned delivery quote migration; Facility/FacilityHold; Courier Finance earning/ledger/withdrawal request. Automated payout stays disabled/deferred. GPS/road ETA and Store-nominated Courier remain feature-gated; Support stays deferred.
+
+**Restrictions:** all 18 current workflows are manual-dispatch only; follow AGENTS.md and obtain exact-scope owner approval before any test/CI execution. No workflow dispatch, test, Django command, SQL, DB connection, migration, provider call, production or deployment was performed for LOG-926. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved bounded slices.
+
+
+**Handoff precedence:** this LOG-926 section is the sole active Cloud handoff. All older LOG-925/924/923 and earlier work-package sections below are historical records; their "next task" instructions have been completed or superseded unless explicitly restated here.
+
+
+---
+
+## LOG-925 — historical focused DeliveryProof source/authority preflight (completed; superseded by LOG-926)
+
+**Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6` (LOG-924 merge). Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
+
+**Result:** current Orders source supplies recipient name/contact/destination in an immutable VendorOrder-generation snapshot; Logistics persists it on Shipment. Current Courier Custody holder is derived from root ShipmentCustody or latest completed bilateral CourierCustodyTransfer. Existing logical policy remains LOG-784/787: one FINAL_DELIVERY challenge per Shipment/purpose, guest Recipient supported, explicit delegate grant required, OTP alone insufficient, authenticated physical Courier must match current Custody holder.
+
+**Blocking source gaps:** Accounts has no verified-phone claim or OTP; no DelegateGrant model/service/source exists; no shared Notification app/provider or external owner route is evidenced; no Logistics DeliveryProof; no proof acknowledgement or `shipped → completed` guard in Orders. Parent aggregation also remains unqualified. Provider candidates from prior LOG-786 research are not selected or contracted.
+
+**Disposition:** this was the focused source/authority preflight and it is complete. Its P0 dependencies remain prerequisites before any future DeliveryProof design or implementation. LOG-926 is the repository-wide Logistics status audit, not that design package. Do not treat this historical handoff as the active task. No tests, commands, SQL, DB, migrations, Actions, provider calls or external outreach were performed. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
+
+---
+
+## LOG-924 — historical Cloud handoff: end-to-end acceptance map (completed; superseded by LOG-926)
 
 **Baseline:** LOG-923 was merged as `ad449beecb403e0573cf86a64122d58227e9d8b7`. Acceptance map artifact: `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`.
 
@@ -6,13 +38,13 @@
 
 **Current source-derived gap:** no Logistics final DeliveryProof model/service/route and no Orders `shipped → completed` proof guard were found by LOG-923. This acceptance map does not prove implementation or runtime behavior.
 
-**Next task:** LOG-925 read-only source/authority preflight. Inspect only the minimum relevant existing contracts and identify authoritative sources/owners for: recipient snapshot, delegate grant, Identity/OTP challenge, recognized Custody holder, proof evidence/retention, Notification dependency and Orders completion acknowledgement. Deliver a source/owner matrix and unresolved questions. Do not modify application code, schemas or migrations during preflight.
+**Outcome:** the proposed read-only source/authority preflight was completed as LOG-925. The resulting source/owner matrix and unresolved prerequisites are retained in `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`. This historical section no longer assigns the active task.
 
 **Restrictions:** no tests, Django commands, SQL, database connections, workflow dispatches, production or deployment operations without separate exact-scope owner approval. Implementation requires a later explicit bounded-scope approval after the source/authority preflight and design review. Keep Accounts and Stores as existing contracts; no broad redesign. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
 
 ---
 
-## LOG-923 — active Cloud handoff: read-only end-to-end Logistics audit (2026-12-14)
+## LOG-923 — historical Cloud handoff: read-only end-to-end Logistics audit (completed; superseded by LOG-924/925/926)
 
 **Owner-approved scope:** Logistics-first. Accounts and Stores remain existing contracts; no broad redesign of those domains. This task is a read-only audit of the canonical customer-order-to-delivery path.
 

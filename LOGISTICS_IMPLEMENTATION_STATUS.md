@@ -1,15 +1,49 @@
+## LOG-926 — Repository-wide current implementation status (2026-12-15)
+
+- **Baseline:** main HEAD 61f0507f4504a7e62f4fc749844b6ddac0be17a6.
+- **Overall position:** Logistics core implemented; end-to-end operational vertical slice incomplete; physical-design and production gates remain open.
+- **Implemented core:** Orders Authorization/Outbox/Inbox integration; immutable generation-scoped Shipment; Mission/sealed Manifest; fail-closed Eligibility validator; Offer/Assignment; Pickup arrival, Store handover, Courier receipt and Custody; bilateral Courier-to-Courier handoff with PostgreSQL guards; bounded Assignment closure/revocation recovery; Operations membership and permissions.
+- **P0 gaps:** unproven Publisher/worker/orchestration activation; missing configured Courier eligibility source; incomplete operational caller/API surface; no final recipient DeliveryProof; no exact-proof Orders shipped-to-completed guard; no full vertical-slice acceptance.
+- **P1 gaps:** Logistics return transport/Custody, full exception/failed-delivery operations, Logistics-owned delivery quote migration, Facility/FacilityHold implementation, Courier Finance earning/ledger/withdrawal implementation. Automated payout remains DISABLED/DEFERRED.
+- **Feature-gated:** Store-nominated Courier, GPS/live tracking and road ETA. Support remains deferred. Shop Accounting remains outside Logistics.
+- **Repository inventory:** 702 files total; 354 Python; 244 Markdown; 18 workflows; Logistics contains 65 files, 15 migrations and 13 test files. Counts do not establish behavior or test success.
+- **Tests/CI:** this audit ran none. Recent LOG-918/920/921 runs are bounded shared-domain concurrency proofs and are not Logistics end-to-end acceptance. OP-01..35, FH-C/FH-F and CF-01..20 remain open in their canonical proof registers.
+- **Gates:** PS-01 approved/closed; end-to-end acceptance incomplete; Contract Freeze NO-GO; Physical Design Freeze NO; Global Implementation Authorization NO-GO outside exact approved slices; production/pilot not verified.
+
+Canonical audit: LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md.
+
+
+**Historical-section rule:** all older LOG/session entries below preserve their recorded point-in-time status and evidence. Their historical "next bounded work" statements are not the current task queue unless repeated in this latest LOG-926 section.
+
+
+---
+
+## LOG-925 — DeliveryProof source/authority preflight (completed; scope-specific, 2026-12-15)
+
+- **Baseline:** main `61f0507f4504a7e62f4fc749844b6ddac0be17a6`.
+- Orders checkout-time Recipient/contact/destination fields exist in the immutable VendorOrder-generation snapshot; Logistics persists the snapshot on the Shipment. Nested recipient authority/field validation is not yet a complete typed contract.
+- Accounts User.mobile is password-login identity, not verified-phone proof. No OTP/verified-phone workflow or DelegateGrant source was found in the current repository.
+- The current Courier holder can be derived from initial ShipmentCustody plus latest completed bilateral CourierCustodyTransfer; no DeliveryProof path currently consumes that lineage.
+- No shared Notification service/provider, Logistics DeliveryProof, Logistics→Orders proof acknowledgement, or Orders `shipped → completed` proof guard exists. Parent Order completion aggregation is not demonstrated.
+- Existing LOG-784/785/786/787/789/812 decisions/audits were reconciled, not reopened. Provider candidates are not selected/contracted.
+- Tests/CI/commands/SQL/DB/migrations/provider calls/external outreach: none. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside approved slices.
+
+Canonical report: `LOG-925_DELIVERYPROOF_SOURCE_AND_AUTHORITY_PREFLIGHT.md`.
+
+---
+
 ## LOG-924 — Acceptance-map documentation status (2026-12-15)
 
 - Added `LOG-924_END_TO_END_LOGISTICS_ACCEPTANCE_MAP.md`: stage/owner matrix for one VendorOrder generation and Shipment; target acceptance evidence; cross-domain invariants; positive and negative/recovery cases; operational caller/provider inventory; DeliveryProof preconditions; prioritized gates.
 - This is a documentation artifact based on LOG-923 source audit, not a fresh runtime or full-source re-audit. Current-source implementation status remains as described in LOG-923 until a focused recheck is performed.
 - Priority gap remains final recipient-bound DeliveryProof plus Orders completion guard; parent Order aggregation and exact-generation acknowledgement are explicit acceptance requirements.
-- Next bounded work: LOG-925 read-only source/authority preflight. No implementation or tests authorized by this document.
+- Next bounded work recorded at the time of LOG-924: perform the LOG-925 read-only source/authority preflight. That preflight is complete and recorded in the canonical LOG-925 report. No implementation or tests were authorized by LOG-924.
 - Tests/CI: none. Django/SQL/database/migrations/Actions/production/deployment: none.
 - Physical Design Freeze: NO. Global Implementation Authorization: NO-GO outside separately approved narrow slices.
 
 ---
 
-## LOG-923 — Current source-audit overlay (2026-12-14)
+## LOG-923 — Historical source-audit overlay (baseline 2026-12-14; superseded by LOG-925/926 for current status)
 
 - **Audited baseline:** `main` commit `323dfa7ce88df1924060820095ad8ef01cb3b815`.
 - **Audit type:** read-only source/tree/contract inspection. No tests, Django commands, SQL, database connections, migrations, Actions dispatches or application changes were performed.

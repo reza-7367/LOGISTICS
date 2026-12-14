@@ -10,12 +10,13 @@
 
 - [راهنمای مستقل لجستیک](README-LOGISTICS.md) — نقطه ورود جاری برای محدوده، مرز مالکیت، وضعیت و قواعد ادامه کار.
 - [فهرست اسناد Canonical](LOGISTICS_DOCUMENT_INDEX.md) — مرجع نقش و ترتیب مطالعه اسناد.
-- [نقشه راه و Work Packageهای Cloud](LOGISTICS_ROADMAP.md) — وضعیت جاری، ترتیب Gateها و بسته‌های اجرایی WP-00..WP-15.
+- [گزارش جامع LOG-926](LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md) — مرحلهٔ فعلی پروژه، کارهای انجام‌شده، شکاف‌ها و ترتیب ادامه.
+- [نقشه راه](LOGISTICS_ROADMAP.md) — ترتیب فعلی کارها و Gateها.
 - [وضعیت پیاده‌سازی](LOGISTICS_IMPLEMENTATION_STATUS.md) — شواهد واقعی، شکاف‌های پیاده‌سازی و readiness.
 - [دفتر تصمیمات](LOGISTICS_DECISION_LOG.md) — تصمیمات binding و Current Decision Disposition Register.
-- [دستورالعمل Cloud Agent](LOGISTICS_CLOUD_HANDOFF.md) — اولین وظیفه مجاز WP-01 و محدودیت‌های اجرای آن.
+- [دستورالعمل Cloud Agent](LOGISTICS_CLOUD_HANDOFF.md) — محدودهٔ فعال و قواعد ادامهٔ کار.
 
-> وضعیت مهندسی جاری Logistics در LOG-857 و اسناد Canonical ثبت می‌شود. برای شواهد تکمیل‌شده PostgreSQL 18.6 و SQL مسیرهای Orders به سند LOG-856_CURRENT_EVIDENCE_RECONCILIATION.md مراجعه کنید. تاریخچه Sessionها و اسناد منسوخ در آرشیو نگهداری می‌شوند و در README عمومی تکرار نمی‌شوند.
+> وضعیت مهندسی جاری Logistics از ۱۵ دسامبر ۲۰۲۶ در LOG-926 و اسناد Canonical ثبت می‌شود. برای نقشهٔ وضعیت، کارهای انجام‌شده و ترتیب ادامه، ابتدا LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md را بخوانید؛ LOG-857 و گزارش‌های قدیمی‌تر صرفاً تاریخچه و شواهد زمان خودشان هستند.
 
 ### اسناد معماری Procurement و زنجیره تأمین
 
