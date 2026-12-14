@@ -532,9 +532,10 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             role=StoreMembership.Role.OWNER,
             is_active=True,
         )
+        created_target_membership_pk = created_target_membership.pk
         created_target_membership.delete()
         self.assertFalse(
-            StoreMembership.objects.filter(pk=created_target_membership.pk).exists(),
+            StoreMembership.objects.filter(pk=created_target_membership_pk).exists(),
             "test-generated target OWNER membership must be removed to isolate Store.vendor=PROTECT",
         )
 
@@ -592,13 +593,13 @@ class UserAdminDeleteOwnershipTransferRaceTests(TransactionTestCase):
             },
             "admin_confirmation_status_code": confirmation.status_code,
             "admin_post_status_code": response.status_code,
-            "target_owner_membership_created_by_transfer": created_target_membership.pk,
+            "target_owner_membership_created_by_transfer": created_target_membership_pk,
             "invariants": {
                 "collector_reports_store_protection": store_protected,
                 "admin_does_not_delete_target_user": User.objects.filter(pk=self.target.pk).exists(),
                 "admin_does_not_delete_target_vendor": Vendor.objects.filter(pk=self.target_vendor.pk).exists(),
                 "store_remains_with_target_vendor": Store.objects.filter(pk=self.store.pk, vendor_id=self.target_vendor.pk).exists(),
-                "transfer_created_target_owner_membership_before_isolation": created_target_membership.pk is not None,
+                "transfer_created_target_owner_membership_before_isolation": created_target_membership_pk is not None,
                 "test_generated_membership_removed_to_isolate_vendor_protect": not StoreMembership.objects.filter(store=self.store, user=self.target).exists(),
                 "old_owner_membership_history_preserved": StoreMembership.objects.filter(store=self.store, user=self.owner, role=StoreMembership.Role.OWNER, is_active=False).exists(),
             },
