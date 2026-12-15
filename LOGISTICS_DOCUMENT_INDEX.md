@@ -1,3 +1,11 @@
+## LOG-930 — Mission Planning Record and Rejection Audit Design (2026-12-15)
+
+- **Canonical document:** `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (WP-C design preflight; proposal, nothing implemented).
+- Covers the Planning Record/Evidence schema, O-10 rejection persistence, O-08 compatibility analysis, append-only limits, migration `0016` plan, lock-order risks and open questions Q-1..Q-11.
+- Documentation only; no code, migration, SQL, test, CI or workflow ran.
+
+---
+
 ## LOG-929 — Read Port Contract Design: decisions recorded (2026-12-15)
 
 - **Updated canonical document:** `LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md` (§14.4 decision record, §14.5 deferred requirements).
