@@ -2,6 +2,8 @@
 
 Status: **DESIGN ONLY — proposal for architecture review.** Date: 2026-12-15.
 Base: `main` @ `7f0eadc673c2e8eb9bbe3cb481c2049a305a84cd` (verified; PRs #77 and #78 merged).
+> **Length correction (2026-12-15):** `readiness_evaluation` is `CharField(40)`; longest allowed value `AFFECTED_BY_SOURCE_INCONSISTENCY` = 32 characters (not 24). Other enum lengths checked against their fields: `outcome` ≤ 18 (field 24), `readiness_outcome` ≤ 24 (field 32), `rejection_reason_code`/`diagnostic_code` ≤ 37 (field 64), `actor_role` ≤ 19 (field 32).
+
 > **Architecture review corrections (2026-12-15, applied to this document):** (1) former check SI-1 removed as an invalid identity invariant (§5.4); (2) SI-3 redefined against the actual snapshot schema (§5.4); (3) `AFFECTED_BY_SOURCE_FAILURE` renamed `AFFECTED_BY_SOURCE_INCONSISTENCY` (§3.2, §3.3); (4) diagnostic code and mismatch field names separated (§3.2); (5) reverse-migration risk made explicit (§9). Earlier wording is superseded, not silently deleted.
 
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices.
@@ -75,7 +77,7 @@ Constraints:
 | `shipment_store_ref` | CharField(64) | Shipment's **own** immutable `source_store_ref`. Never replaced by a Stores value. |
 | `generation` | PositiveInteger ≥ 1 | Shipment's `source_generation`; sent to the port as `expected_generation`. |
 | `shipment_source_snapshot_sha256` | CharField(64) | Shipment's `source_snapshot_sha256` only; the snapshot itself is **not** copied. |
-| `readiness_evaluation` | CharField(24): `EVALUATED`, `NOT_EVALUATED`, `AFFECTED_BY_SOURCE_INCONSISTENCY` | Distinguishes real results from missing ones (§3.3). The name deliberately refers to source-data **inconsistency** (`ReadinessSourceInconsistent`, auditable), never to infrastructure unavailability (`ReadinessSourceUnavailable`, not an O-10 case and never recorded as evidence). *(Supersedes the earlier name `AFFECTED_BY_SOURCE_FAILURE`.)* |
+| `readiness_evaluation` | CharField(**40**) *(supersedes the earlier `CharField(24)`, too short for `AFFECTED_BY_SOURCE_INCONSISTENCY`, which is 32 characters)*: `EVALUATED`, `NOT_EVALUATED`, `AFFECTED_BY_SOURCE_INCONSISTENCY` | Distinguishes real results from missing ones (§3.3). The name deliberately refers to source-data **inconsistency** (`ReadinessSourceInconsistent`, auditable), never to infrastructure unavailability (`ReadinessSourceUnavailable`, not an O-10 case and never recorded as evidence). *(Supersedes the earlier name `AFFECTED_BY_SOURCE_FAILURE`.)* |
 | `readiness_outcome` | CharField(32), `null=True` | One of the six port outcomes; `NULL` unless `EVALUATED`. |
 | `readiness_revision` | PositiveInteger, `null=True` | From the port result only. |
 | `readiness_recorded_at` | DateTime, `null=True` | From the port result only (audit metadata, U-6). |
