@@ -1,4 +1,16 @@
+## LOG-929 WP-B — Read Port contract: architecture decisions recorded (2026-12-15)
+
+Canonical record: LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md §14.4–§14.5.
+
+**Approved decisions (architecture review):** U-1 `AUTHORIZATION_NOT_ACTIVE` preserved (Orders owns the Authorization lifecycle; Stores only inspects its active state). U-2 `READY` means only that the latest committed Stores readiness assertion is READY and the Authorization is active; it does not imply Store active status, payment completion, current VendorOrder validity or courier responsibility, and Pickup/Handover stays an independent final gate. U-3 no per-request revision-gap detection; the unique (authorization, revision) constraint plus latest-revision lookup suffice, and sequential revision generation is application behaviour, not a database-enforced guarantee. U-4 maximum batch 100. U-5 module `stores/readiness_read_port.py`. U-6 `recorded_at` kept as audit/evidence metadata. U-7 scalar references must be canonical positive decimal strings, otherwise rejected. U-9 read-only, non-locking, no own transaction or savepoint, no outer transaction required. **Clarifications:** `NOT_RECORDED` has `revision=None`, `recorded_at=None` and `store_ref` only after identity validation; `ReadinessSourceUnavailable` is an infrastructure failure and is never converted to `NOT_READY`. **Open:** U-8 isolation-level decision (no stronger consistency is claimed than the implementation or database guarantees). **Deferred requirement (WP-D):** before Mission creation, Store active status (Stores) and current VendorOrder operational status (Orders) must each be validated independently through their owning domains; the Read Port's READY is not widened to cover them. Implementation status: **nothing is implemented**; no code, migration, SQL, test, CI, workflow or deployment was run. WP-C, WP-D, WP-E, O-09 and O-12 are not started; `LOGISTICS_ARCHITECTURE.md` is unchanged. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
+
+**Next gate:** separate authorization for any implementation or later package (WP-C, WP-D, WP-E); U-8 stays open.
+
+---
+
 ## LOG-929 WP-B — Stores readiness Read Port contract design (2026-12-15)
+
+**Historical status note (reconciled 2026-12-15):** the entry below is the initial proposal. Its wording that the contract, U-1..U-9 or the open questions await architecture review is historical; the section above (and §14.4 of the design) is the current authority.
 
 Base: `main` at 63ea99c2e9fd063b2b21954026dadd4a1db64ad1 (merge of PR #77). Canonical design: LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md.
 

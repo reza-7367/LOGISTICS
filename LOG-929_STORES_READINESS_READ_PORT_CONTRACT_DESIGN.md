@@ -6,7 +6,9 @@
 - Work package: WP-B of LOG-928 (decisions O-01 and O-05)
 - Nature: **documentation-only contract design.** No Python, model, migration, SQL, Django command, test, CI or workflow was changed or run. The port is **not implemented**.
 - Evidence class: **source inference** from the files in §2.5, plus general PostgreSQL documented behaviour where stated. Nothing here is SQL-confirmed, catalog-confirmed or runtime-reproduced.
-- Status words: **Existing** = present in source at the base commit. **Proposed** = this document's contract proposal, awaiting architecture review. **Open** = listed in §14.
+- Status words: **Existing** = present in source at the base commit. **Proposed** = this document's contract proposal, awaiting architecture review. **Open** = undecided (only U-8 remains; §14.4).
+
+**Architecture review resolution (2026-12-15).** The architect reviewed this proposal and resolved U-1..U-9 and two additional clarifications; they are recorded in §14.4, which is authoritative wherever earlier wording in this document differs (superseded wording is marked "superseded" or "(U-n decided)" in place). The contract remains a **design**: nothing is implemented. Approved architectural decisions are in §14.4; implementation details such as field and exception names stay proposed until the implementation package is authorized; U-8 remains open; requirements for later packages are listed in §14.5.
 
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization. WP-C, WP-D and WP-E are not started; O-09 and O-12 are not designed here.
 
@@ -37,7 +39,7 @@ All statements were read from the files at the base commit (blob SHAs in §2.5).
 
 - Lock order inside the writer: `Order → VendorOrder → Store → exact Authorization`, all `select_for_update`, then Store membership check. Idempotency replay uses `select_for_update` on the `(store, idempotency_key)` row.
 - Preconditions to append a row: authorization `ACTIVE`; authorization's VendorOrder is the locked VendorOrder; the VendorOrder belongs to the Store; Order paid; Store active; VendorOrder status `processing`.
-- The new revision is `Max(revision) + 1` for the authorization, computed **after** the authorization row lock, so revisions per authorization are serialized and contiguous (source inference).
+- The new revision is `Max(revision) + 1` for the authorization, computed by application code **after** the authorization row lock. The database enforces only uniqueness of `(authorization, revision)`; it does **not** enforce that revisions are sequential or gap-free, and this document does not rely on that (U-3 decided).
 - A later `NOT_READY` is a new row with a higher revision; nothing is overwritten.
 
 ### 2.3 Existing consumers of "latest readiness"
@@ -85,7 +87,7 @@ Dependency direction: **Logistics → Stores** (a read call). Stores must not im
 
 ## 4. Proposed public contract
 
-Module and names are proposals (open question U-5). Types are described, not implemented.
+The module location `stores/readiness_read_port.py` is approved (U-5); type and exception names below are proposed details. Types are described, not implemented.
 
 ### 4.1 Typed input
 
@@ -99,7 +101,7 @@ ReadinessQuery  (frozen, slotted)
 get_latest_store_readiness(queries: Sequence[ReadinessQuery]) -> tuple[StoreReadinessResult, ...]
 ```
 
-- **Batch-capable, bounded** (resolves question A): 1..`MAX_BATCH` queries per call (proposal: 100; U-4). Results are returned **in input order**, exactly one per query, so per-authorization outcomes are exact and independent.
+- **Batch-capable, bounded** (resolves question A): 1..`MAX_BATCH` queries per call (`MAX_BATCH` = 100, approved; U-4). Results are returned **in input order**, exactly one per query, so per-authorization outcomes are exact and independent.
 - Input is rejected as a caller error (`ReadinessPortInputError`, §8) if: the sequence is empty or over the bound; an entry is not a `ReadinessQuery`; a UUID is not a `uuid.UUID`; the same authorization UUID appears twice; a ref is not a canonical positive-decimal string (`^[1-9][0-9]*$`, ASCII); the generation is not an `int` ≥ 1 (booleans rejected). Nothing is coerced or auto-corrected.
 - The `expected_*` values are the **caller's claim** about the Shipment's source identity. They make exact-generation validation (§6) a Stores-side check instead of a convention each consumer must remember. They are never trusted as facts and are never returned in a way that reveals other Stores' data.
 - The legacy integer authorization PK is **not** part of the contract.
@@ -114,16 +116,16 @@ ReadinessOutcome (str enum, normal results)
 StoreReadinessResult  (frozen, slotted; no model instance, no QuerySet)
     authorization_uuid_ref : uuid.UUID          # echo of the query identity
     outcome                : ReadinessOutcome
-    store_ref              : str | None         # set for READY / NOT_READY / NOT_RECORDED
+    store_ref              : str | None         # persisted, identity-verified Store; set for READY / NOT_READY / NOT_RECORDED only after §5 step 2 passed
     revision               : int | None         # set for READY / NOT_READY
     recorded_at            : datetime | None    # set for READY / NOT_READY (audit only)
     mismatch               : tuple[str, ...]    # only for IDENTITY_MISMATCH: field names, no values
 ```
 
-- `READY` / `NOT_READY` carry the latest revision. `NOT_RECORDED` means the identity is valid and active but Stores has recorded nothing.
+- `READY` / `NOT_READY` carry the latest revision. `NOT_RECORDED` means the identity is valid and the authorization is active but Stores has recorded nothing; for it `revision` and `recorded_at` are always `None` (clarification A). `store_ref` is the **persisted** Store reference and is returned only after the identity checks of §5 step 2 have passed; an unverified or caller-supplied Store identity is never returned in a normal result, and `UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH` and `AUTHORIZATION_NOT_ACTIVE` carry `store_ref=None`.
 - The evidence identity for a downstream audit record is the pair `(authorization_uuid_ref, revision)`: unique by constraint, stable, and free of internal primary keys.
-- `recorded_at` is **not** needed to decide admission and has no expiry meaning (readiness has no TTL in Stores). It is exposed solely so a later audit record can state what moment of Stores' history was observed (answers question B; U-6).
-- `AUTHORIZATION_NOT_ACTIVE` is returned whenever the persisted authorization is `REVOKED`, regardless of readiness history, so a stale `READY` under a revoked generation is never reported as ready (U-1).
+- `recorded_at` is **not** needed to decide admission and has no expiry meaning (readiness has no TTL in Stores). It is exposed solely so a later audit record can state what moment of Stores' history was observed (answers question B; preserved as audit/evidence metadata, U-6).
+- `AUTHORIZATION_NOT_ACTIVE` is returned whenever the persisted authorization is `REVOKED`, regardless of readiness history, so a stale `READY` under a revoked generation is never reported as ready (U-1 decided: Orders owns the Authorization lifecycle; Stores only inspects its active state).
 - `mismatch` lists which of `vendor_order`, `store`, `generation` disagreed; it never includes the persisted values.
 
 ### 4.3 Examples (illustrative, not tests)
@@ -132,7 +134,7 @@ StoreReadinessResult  (frozen, slotted; no model instance, no QuerySet)
 |---|---|
 | Latest revision 3 is `READY`, identity matches, authorization `ACTIVE` | `outcome=READY, store_ref="12", revision=3, recorded_at=…` |
 | Revisions 1 `READY`, 2 `NOT_READY` | `outcome=NOT_READY, revision=2` (the earlier `READY` is never returned) |
-| Valid active authorization, no rows | `outcome=NOT_RECORDED, store_ref="12", revision=None` |
+| Valid active authorization, no rows | `outcome=NOT_RECORDED, store_ref="12" (verified), revision=None, recorded_at=None` |
 | UUID not found | `outcome=UNKNOWN_AUTHORIZATION, store_ref=None` |
 | Persisted Store differs from `expected_store_ref` | `outcome=IDENTITY_MISMATCH, mismatch=("store",)`, no readiness data |
 | Authorization is `REVOKED` | `outcome=AUTHORIZATION_NOT_ACTIVE`, no readiness data |
@@ -168,7 +170,7 @@ The UUID alone selects one authorization row, hence one generation. The contract
 | Selected readiness row's `store_id` equals the authorization's Store | readiness row vs persisted relations | exception `ReadinessSourceInconsistent` |
 | Selected row's `status` is `READY` or `NOT_READY`; `revision` ≥ 1 | readiness row | exception `ReadinessSourceInconsistent` |
 | No duplicate latest revision | guaranteed by the unique `(authorization, revision)` constraint; checked defensively | exception if more than one row has the maximum revision |
-| Revision history is contiguous (`max(revision)` equals the row count for the authorization) | writer serialization (§2.2) | exception — recommended hardening, U-3 |
+| ~~Revision history is contiguous~~ — **superseded (U-3 decided):** not checked per request; the unique `(authorization, revision)` constraint and the latest-revision lookup are sufficient for this contract. A deeper gap audit is a separate bounded task. | — | — |
 
 Rules that follow: a mismatch between the caller's claim and Stores' persisted truth is a **normal typed outcome** (the caller learns its Shipment's identity disagrees and treats it as an ambiguous-data case under O-10); an inconsistency **inside** Stores' own data is an **exceptional failure**. Neither is auto-corrected. The port performs no write and does not repair rows. The **recording** of a rejected or ambiguous attempt for operational review remains a WP-C design concern (O-10) and is not part of this contract.
 
@@ -201,7 +203,7 @@ Rules that follow: a mismatch between the caller's claim and Stores' persisted t
 Rules:
 
 - **Only `READY` admits.** Every other result or exception means "not admitted". An unavailable source is never mapped to a typed outcome, and in particular never to `READY`.
-- The port never catches a database error and turns it into a typed result. Because a PostgreSQL error aborts the surrounding transaction, `ReadinessSourceUnavailable` means the caller must roll back and retry from the start; the port does not use a savepoint to hide this.
+- **Infrastructure failures are never business results (clarification B).** `ReadinessSourceUnavailable` is an infrastructure-level failure: a database or source availability failure is never converted into `NOT_READY` (nor `NOT_RECORDED` or any other typed outcome), and consumers must distinguish ordinary readiness outcomes from source failures by type, not by inspecting messages. The port never catches a database error and turns it into a typed result. Because a PostgreSQL error aborts the surrounding transaction, `ReadinessSourceUnavailable` means the caller must roll back and retry from the start; the port does not use a savepoint to hide this.
 - The port has no retry, cache or fallback.
 - Exception classes are Stores-owned types distinct from Django `ValidationError`, so callers can tell "your input is wrong" from "the source is broken" from "the source is down". **HTTP status mapping is not defined here**; it belongs to WP-E.
 - The port never raises for ordinary business outcomes.
@@ -258,7 +260,7 @@ A future, separately authorized implementation work package should be accepted o
 
 1. **Contract shape:** public function, frozen slotted DTOs and the exception types exactly as in §4 and §8 (or as amended by the architect in §14); no Django model, QuerySet or manager leaves the module; the module imports nothing from `logistics`.
 2. **Outcome matrix:** targeted tests cover `READY`, `NOT_READY` after an earlier `READY`, `NOT_RECORDED`, `UNKNOWN_AUTHORIZATION`, each `IDENTITY_MISMATCH` field, `AUTHORIZATION_NOT_ACTIVE` (including a `READY` history under a revoked generation), and input-order preservation in a mixed batch.
-3. **Integrity cases:** a row with a Store differing from its authorization's Store, an unsupported status, and a non-contiguous history each raise `ReadinessSourceInconsistent` and abort the whole batch; no data is changed.
+3. **Integrity cases:** a row with a Store differing from its authorization's Store, and an unsupported status each raise `ReadinessSourceInconsistent` and abort the whole batch; no data is changed.
 4. **Input validation:** empty, oversized, duplicate, wrong-type, non-canonical ref, non-positive or boolean generation inputs raise `ReadinessPortInputError`.
 5. **Non-locking and read-only:** captured SQL (via a statement wrapper that records without changing behaviour) contains no `FOR UPDATE`/`FOR SHARE`, no write statement, and a constant statement count independent of batch size; the port opens no atomic block or savepoint.
 6. **Failure semantics:** a simulated database error surfaces as `ReadinessSourceUnavailable` and is never converted to a typed outcome; a consumer harness proves that only `READY` admits.
@@ -275,7 +277,7 @@ A future, separately authorized implementation work package should be accepted o
 
 No implementation of the port; no model or migration change; no change to Accounts, Orders, Stores, Pickup or Logistics behaviour; no Planning Record (WP-C); no orchestration service or lock-order implementation (WP-D); no HTTP contract, status mapping or Candidate Listing (WP-E); no O-09 or O-12 design; no cache; no history API; no change to `LOGISTICS_ARCHITECTURE.md`.
 
-### 14.2 Resolved by this proposal (pending architecture review)
+### 14.2 How the original questions A–G were answered (as reviewed)
 
 | Question | Proposal |
 |---|---|
@@ -287,7 +289,7 @@ No implementation of the port; no model or migration change; no change to Accoun
 | F. Failure semantics | Typed results for business outcomes; three exception classes for input, inconsistency and unavailability; only `READY` admits. |
 | G. Ownership | As §3. |
 
-### 14.3 Open questions for the architect
+### 14.3 Questions as originally posed (historical; resolved in §14.4 except U-8)
 
 | ID | Question |
 |---|---|
@@ -303,16 +305,45 @@ No implementation of the port; no model or migration change; no change to Accoun
 
 ---
 
+### 14.4 Architecture review decisions (2026-12-15)
+
+Classes: **Approved decision** = settled by the architect; **Open** = deliberately undecided; the contract's implementation details (names, field layout, exception hierarchy shape) stay **proposed** until the implementation package is authorized.
+
+| ID | Decision | Class |
+|---|---|---|
+| U-1 | `AUTHORIZATION_NOT_ACTIVE` is preserved. Orders owns the Authorization lifecycle. Stores may inspect the active state when interpreting readiness but does not assume ownership of that lifecycle. | Approved decision |
+| U-2 | `READY` means **only** that the latest committed Stores readiness assertion is `READY` **and** the relevant Authorization is active. It does not imply Store active status, payment completion, current VendorOrder validity or courier responsibility; the Read Port's `READY` is not widened to absorb those checks. Pickup/Handover remains an independent final operational gate. The checks that are not part of `READY` are carried as WP-D requirements (§14.5). | Approved decision |
+| U-3 | Per-request revision-gap detection is **not** required. The unique `(authorization, revision)` constraint and the latest-revision lookup are sufficient for this contract. A deeper gap audit is a separate, bounded task. Sequential revision generation is application behaviour (`Max + 1` under the authorization lock), **not** a database-enforced guarantee, and no document may describe it as one. | Approved decision |
+| U-4 | Maximum batch size: **100**. | Approved decision |
+| U-5 | Module location: `stores/readiness_read_port.py`. | Approved decision |
+| U-6 | `recorded_at` is preserved as audit/evidence metadata only; it has no expiry or decision meaning. | Approved decision |
+| U-7 | Scalar references must be **canonical positive decimal strings** (ASCII, no sign, no leading zero, no whitespace, value ≥ 1). Non-canonical, malformed or non-positive values are rejected as input errors, never coerced. (The generation remains a positive integer, booleans rejected.) | Approved decision |
+| U-8 | The exact isolation-level decision is **left open**. The contract does not claim stronger consistency than the implementation or the database guarantees; §9 states only what a single statement or snapshot delivers, and the effective deployed isolation level remains unqualified (LOG-908). | **Open** |
+| U-9 | The Read Port is read-only and non-locking, creates no transaction or savepoint, and does not require an outer transaction. | Approved decision |
+
+Additional clarifications:
+
+- **A — `NOT_RECORDED`:** `revision` is `None`; `recorded_at` is `None`; `store_ref` is returned only after the relevant identity has been validated; an unverified Store identity is never exposed in a normal result (see §4.2).
+- **B — Infrastructure failure:** `ReadinessSourceUnavailable` is defined and preserved as an infrastructure-level failure and is never downgraded to `NOT_READY` or any business outcome (see §8).
+
+### 14.5 Requirements deferred to later packages (recorded, not designed or implemented here)
+
+- **WP-D requirement:** before Mission creation, **Store active status** (Stores domain) and the **current VendorOrder operational status** (Orders domain) must each be validated independently through their respective owning domains. This is a requirement on the orchestration design, not part of the Read Port, and the mechanism (including whether it needs a new cross-domain contract that would itself need approval) is a WP-D design question. The Read Port's `READY` must not be expanded to cover it.
+- **WP-D/WP-E:** the Logistics-side use of the Read Port results (admit only `READY`; treat every other outcome and every exception as not admitted; route `UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH` and inconsistency to the O-10 recording mechanism designed in WP-C); the HTTP status mapping.
+- **Separate packages:** the readiness re-check at Offer issuance (O-12); operator Mission cancellation (O-09); an optional revision-gap audit (U-3).
+
 ## 15. Recommendation and decision summary
 
-**Recommendation:** adopt the contract in §4–§9 as the WP-B design: a Stores-owned, read-only, non-locking, batch-capable function keyed by the stable authorization UUID, returning frozen typed results in input order, with latest-revision-wins semantics, exact-identity verification, typed business outcomes, three fail-closed exception classes, and no new lock edge. Answer the open questions in §14.3 before any implementation work package is authorized.
+**Recommendation (as reviewed):** adopt the contract in §4–§9 as the WP-B design: a Stores-owned, read-only, non-locking, batch-capable function keyed by the stable authorization UUID, returning frozen typed results in input order, with latest-revision-wins semantics, exact-identity verification, typed business outcomes, three fail-closed exception classes, and no new lock edge. U-8 remains open; no implementation work package is authorized by this document.
 
 | Item | Status |
 |---|---|
 | O-01 Stores-owned Read Port | Decided (WP-A); contract **proposed** here. |
 | O-05 stable UUID identity | Decided (WP-A); applied here. |
-| Contract (§4–§9) | **Proposed**, awaiting architecture review; not implemented. |
-| Open questions U-1..U-9 | Open. |
+| Contract design (§4–§9) | Architecture decisions recorded in §14.4; naming and layout details remain proposed; **not implemented**. |
+| U-1..U-7, U-9 and clarifications A and B | Approved decisions (§14.4). |
+| U-8 isolation-level decision | **Open**. |
+| Requirements for WP-D (Store active status, VendorOrder operational status) | Recorded (§14.5); not designed. |
 | WP-C, WP-D, WP-E | Not started; each needs its own review and authorization. |
 | O-09, O-12 | Not designed here; independent packages. |
 | Physical Design Freeze / Implementation Authorization | NO / NO-GO outside approved slices. |
