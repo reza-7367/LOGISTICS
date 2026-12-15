@@ -1,3 +1,21 @@
+## LOG-929 — Read Port Contract Design: decisions recorded (2026-12-15)
+
+- **Updated canonical document:** `LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md` (§14.4 decision record, §14.5 deferred requirements).
+- Records U-1..U-9 (U-8 open) and two clarifications; contract remains a design, nothing implemented.
+- Documentation only; no code, schema, migration, test, CI, command, SQL or workflow was changed or run.
+
+---
+
+## LOG-929 — Stores Readiness Read Port Contract Design (2026-12-15)
+
+**Historical status note (reconciled 2026-12-15):** the entry below is the initial proposal. Its wording that the contract, U-1..U-9 or the open questions await architecture review is historical; the section above (and §14.4 of the design) is the current authority.
+
+- **New canonical document:** `LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md`.
+- Contract proposal for the Stores-owned readiness Read Port: typed input and output, exact-generation rules, latest-revision semantics, failure semantics, non-locking and lock-order analysis, privacy, acceptance criteria and open questions U-1..U-9.
+- Proposal only; nothing implemented. No code, schema, migration, test, CI, command, SQL or workflow was changed or run.
+
+---
+
 ## LOG-928 WP-A — Decision Record for Mission Creation Entry Point (2026-12-15)
 
 - **Updated canonical document:** `LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md` (§8.4 decision record, §7 work-package sequence).
