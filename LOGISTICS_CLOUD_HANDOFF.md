@@ -1,3 +1,13 @@
+## LOG-929 WP-B — Cloud handoff after the Read Port contract design (2026-12-15)
+
+Base: `main` at 63ea99c2e9fd063b2b21954026dadd4a1db64ad1 (merge of PR #77). Canonical design: LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md.
+
+Documentation-only contract **proposal** for the Stores-owned readiness Read Port (LOG-928 decisions O-01 and O-05), awaiting architecture review; **not implemented**. Proposed shape: a read-only, non-locking, batch-capable (bounded) function keyed by the stable authorization UUID; the caller also passes its Shipment's expected VendorOrder, Store and generation so exact-generation validation is a Stores-side check; frozen typed results returned in input order with outcomes READY, NOT_READY, NOT_RECORDED, UNKNOWN_AUTHORIZATION, IDENTITY_MISMATCH and AUTHORIZATION_NOT_ACTIVE; latest revision wins (a later NOT_READY supersedes an earlier READY); three fail-closed exception classes (invalid input, inconsistent Stores data, unavailable source), and only READY admits. The port takes no row locks, writes nothing, opens no transaction or savepoint and needs no surrounding transaction, so by source inference it adds no lock-graph edge and is safe after the Shipment locks; any locking variant is forbidden without a new lock-graph review. The result is a point-in-time input, not a guarantee against later change. Source findings: `StoreOrderReadiness` is append-only with a unique (authorization, revision) constraint and a latest-revision index; the writer serializes revisions under the authorization lock; the handover path already defines latest-is-authoritative; Logistics has no readiness consumer today. Nine open questions (U-1..U-9) are listed for the architect. No Python, model, migration, SQL, Django command, test, CI or workflow was changed or run; WP-C, WP-D and WP-E are not started; O-09 and O-12 are not designed here; `LOGISTICS_ARCHITECTURE.md` is unchanged. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
+
+**Cloud must not implement the port** or start WP-C, WP-D or WP-E until the architect has reviewed the contract and authorized a specific work package.
+
+---
+
 ## LOG-928 WP-A — Cloud handoff after decisions (2026-12-15)
 
 Canonical record: LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md §8.4.

@@ -1,3 +1,11 @@
+## LOG-929 — Stores Readiness Read Port Contract Design (2026-12-15)
+
+- **New canonical document:** `LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md`.
+- Contract proposal for the Stores-owned readiness Read Port: typed input and output, exact-generation rules, latest-revision semantics, failure semantics, non-locking and lock-order analysis, privacy, acceptance criteria and open questions U-1..U-9.
+- Proposal only; nothing implemented. No code, schema, migration, test, CI, command, SQL or workflow was changed or run.
+
+---
+
 ## LOG-928 WP-A — Decision Record for Mission Creation Entry Point (2026-12-15)
 
 - **Updated canonical document:** `LOG-928_MISSION_ORCHESTRATION_AND_OPERATIONAL_ENTRYPOINT_DESIGN.md` (§8.4 decision record, §7 work-package sequence).
