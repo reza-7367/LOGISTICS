@@ -2,6 +2,8 @@
 
 Status: **DESIGN ONLY — proposal for architecture review.** Date: 2026-12-15.
 Base: `main` @ `7f0eadc673c2e8eb9bbe3cb481c2049a305a84cd` (verified; PRs #77 and #78 merged).
+> **Architecture review corrections (2026-12-15, applied to this document):** (1) former check SI-1 removed as an invalid identity invariant (§5.4); (2) SI-3 redefined against the actual snapshot schema (§5.4); (3) `AFFECTED_BY_SOURCE_FAILURE` renamed `AFFECTED_BY_SOURCE_INCONSISTENCY` (§3.2, §3.3); (4) diagnostic code and mismatch field names separated (§3.2); (5) reverse-migration risk made explicit (§9). Earlier wording is superseded, not silently deleted.
+
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices.
 This document authorizes **no** model, migration, service, view, test or lock change. WP-C implementation, WP-D and WP-E are **not started**. O-09 and O-12 are not designed here. `LOGISTICS_ARCHITECTURE.md` is unchanged (lock-order crosswalk is a WP-D task).
 
@@ -73,12 +75,13 @@ Constraints:
 | `shipment_store_ref` | CharField(64) | Shipment's **own** immutable `source_store_ref`. Never replaced by a Stores value. |
 | `generation` | PositiveInteger ≥ 1 | Shipment's `source_generation`; sent to the port as `expected_generation`. |
 | `shipment_source_snapshot_sha256` | CharField(64) | Shipment's `source_snapshot_sha256` only; the snapshot itself is **not** copied. |
-| `readiness_evaluation` | CharField(24): `EVALUATED`, `NOT_EVALUATED`, `AFFECTED_BY_SOURCE_FAILURE` | Distinguishes real results from missing ones (§3.3). |
+| `readiness_evaluation` | CharField(24): `EVALUATED`, `NOT_EVALUATED`, `AFFECTED_BY_SOURCE_INCONSISTENCY` | Distinguishes real results from missing ones (§3.3). The name deliberately refers to source-data **inconsistency** (`ReadinessSourceInconsistent`, auditable), never to infrastructure unavailability (`ReadinessSourceUnavailable`, not an O-10 case and never recorded as evidence). *(Supersedes the earlier name `AFFECTED_BY_SOURCE_FAILURE`.)* |
 | `readiness_outcome` | CharField(32), `null=True` | One of the six port outcomes; `NULL` unless `EVALUATED`. |
 | `readiness_revision` | PositiveInteger, `null=True` | From the port result only. |
 | `readiness_recorded_at` | DateTime, `null=True` | From the port result only (audit metadata, U-6). |
 | `verified_readiness_store_ref` | CharField(64), `null=True` | Set **only** when the port returned a `store_ref` after identity validation succeeded (`READY`, `NOT_READY`, `NOT_RECORDED`, `AUTHORIZATION_NOT_ACTIVE` per LOG-929). `NULL` for `UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH` and any non-evaluated row. |
-| `diagnostic_code` | CharField(64), blank | Stable catalog code or the port's mismatch **field names** (e.g. `store_ref`, `vendor_order_ref`, `generation`). No values, no free text. |
+| `diagnostic_code` | CharField(64), blank | Stable catalog code only (§5.3 / the port's stable reason code). No free text, no values. |
+| `mismatch_fields` | JSONField, default `[]` | Bounded JSON array of **allowed field names** from a closed list (`authorization_uuid_ref`, `vendor_order_ref`, `store_ref`, `generation`, matching the LOG-929 `mismatch` field names). Constraints (proposed): must be a JSON array; at most 4 entries; each entry from the closed list; no duplicates — validated in `save()`, with a database `CheckConstraint` on `jsonb_typeof = 'array'` to be confirmed in the physical design. Never values, free text, exception messages or customer data. *(Supersedes the earlier single `diagnostic_code` field that also held field names.)* |
 | `created_at` | DateTime `auto_now_add` | |
 
 Constraints:
@@ -89,9 +92,10 @@ Constraints:
 
 ### 3.3 Batch-level inconsistency — no fabricated readiness
 `ReadinessSourceInconsistent` aborts the whole port batch (LOG-929 §8) and carries authorization UUIDs plus a reason code, no row values. Mapping for the rejected record:
-- Shipments whose authorization UUID appears in the exception → `readiness_evaluation=AFFECTED_BY_SOURCE_FAILURE`, `diagnostic_code` = the port reason code.
+- Shipments whose authorization UUID appears in the exception → `readiness_evaluation=AFFECTED_BY_SOURCE_INCONSISTENCY`, `diagnostic_code` = the port reason code (`mismatch_fields` empty unless the port supplies field names).
 - All other Shipments of the batch → `NOT_EVALUATED` (no per-Shipment result exists; none is invented, even if some would have been `READY`).
-- No `readiness_outcome`, revision, `recorded_at` or verified Store ref is written for either group.
+- No `readiness_outcome`, revision, `recorded_at` or verified Store ref is written for either group; no readiness outcome is fabricated.
+- `ReadinessSourceUnavailable` is a different class: infrastructure failure, whole transaction rolls back, **no** rejection record and no evidence rows are written (§5.2).
 
 ### 3.4 Content exclusions
 Evidence and record rows contain **no** customer data, addresses, recipient details, phone numbers, full `source_snapshot`, raw exception text, SQL text or stack traces. Only scalar references, hashes, enums, timestamps and stable codes.
@@ -123,11 +127,11 @@ Stores/Orders: scalar references only (store_ref, vendor_order_ref, authorizatio
 | Port `UNKNOWN_AUTHORIZATION` | **Yes** | Logistics holds a Shipment whose Authorization the owning domain does not know: cross-domain data is inconsistent. |
 | Port `IDENTITY_MISMATCH` | **Yes** | Shipment's immutable refs disagree with Stores/Orders-owned identity. |
 | `ReadinessSourceInconsistent` | **Yes** | Stores' own data inconsistent (LOG-929 §8, ambiguous-data case). |
-| Independently verified Shipment source-identity inconsistency (§5.4) | **Yes** | Logistics-owned immutable data contradicts itself. |
+| Independently verified Shipment snapshot inconsistency (SI-2/SI-3, §5.4; proposed, subject to physical-design confirmation) | **Yes** | Logistics-owned immutable data contradicts itself. A mere `source_authorization_ref` / `source_authorization_uuid_ref` difference is **not** such a case. |
 | Port `NOT_READY` | No | Valid business state; ordinary rejection. |
 | Port `NOT_RECORDED` | No | Valid business state. |
 | Port `AUTHORIZATION_NOT_ACTIVE` | No | Orders lifecycle outcome (U-1), not ambiguity. |
-| `ReadinessSourceUnavailable` | No | Infrastructure failure → 503, whole transaction rolls back, nothing recorded; never converted (clarification B). |
+| `ReadinessSourceUnavailable` | No | Infrastructure failure, not an O-10 case → 503, whole transaction rolls back, nothing recorded; never converted (clarification B). |
 | Ordinary invalid input (empty/duplicate refs, bad key, unknown Shipment reference, bad UUID) | No | Request error. |
 | Shipments from more than one Store | No | Consistent data violating a rule; deterministic client error. |
 | Store inactive / VendorOrder state rejection (WP-D checks) | No | Clear owning-domain rejection. |
@@ -137,12 +141,22 @@ Stores/Orders: scalar references only (store_ref, vendor_order_ref, authorizatio
 ### 5.3 Stable reason-code catalog (**[proposal]**; internal, not HTTP codes)
 `READINESS_UNKNOWN_AUTHORIZATION`, `READINESS_IDENTITY_MISMATCH`, `READINESS_SOURCE_INCONSISTENT`, `SHIPMENT_SOURCE_IDENTITY_INCONSISTENT`. Port mismatch field names are stored on evidence rows only. Adding a code requires an architect-approved catalog change; unknown codes are rejected at write time.
 
-### 5.4 "Independently verified Shipment inconsistency" — defined narrowly
-A case qualifies only if a deterministic check on Logistics-owned immutable data fails. Candidate checks (**[proposal]**, each to be confirmed against the actual snapshot schema in the physical design, which this task did not do):
-- SI-1: `str(source_authorization_uuid_ref)` versus `source_authorization_ref` column disagree (they are separate columns and the Mission service uses the string one **[code]**).
-- SI-2: recomputed SHA-256 of `source_snapshot` ≠ stored `source_snapshot_sha256`.
-- SI-3: identity refs embedded in `source_snapshot` disagree with the Shipment columns (requires verification of snapshot structure).
-No other heuristics. No mismatch is "fixed".
+### 5.4 "Independently verified Shipment inconsistency" — defined narrowly (**[proposal]**, corrected)
+A case qualifies only if a deterministic check on Logistics-owned immutable data fails. Exact SI-2/SI-3 admission behaviour is **proposed and subject to physical-design confirmation**; the classification is **not** widened to generic `ValidationError` handling and no mismatch is "fixed".
+
+**Removed (superseded) — former SI-1.** The earlier proposal to compare `str(source_authorization_uuid_ref)` with `source_authorization_ref` is **withdrawn and must not be implemented or listed as an integrity check**. The two columns belong to different identity namespaces: `source_authorization_uuid_ref` is the stable UUID identity of the Orders Authorization (O-05); `source_authorization_ref` is, per the Shipment model's own comment, a *legacy Orders integer-PK string retained for existing custody/source compatibility* **[code: `logistics/shipments/models.py`]**. Their values are not expected to match, and a mismatch is **never** evidence of corrupted Shipment identity.
+
+**SI-2 — snapshot hash.** SHA-256 of the canonical serialization of `source_snapshot` (the same `_canonical_snapshot` bytes used by `resolve_or_create_shipment` **[code]**) differs from the stored `source_snapshot_sha256`. Possible integrity check.
+
+**SI-3 — snapshot identity versus Shipment columns, using only the fields that exist.** The `pinmarket.vendor-order-fulfillment/v1` snapshot carries `order.id`, `vendor_order.id`, `vendor_order.store_id` and `store.id`, and `resolve_or_create_shipment` already enforces at creation **[code: `logistics/shipments/services.py` lines ~181–184]**:
+- `order.id == source_order_ref`
+- `vendor_order.id == source_vendor_order_ref`
+- `vendor_order.store_id == source_store_ref`
+- `store.id == source_store_ref`
+
+SI-3 is exactly a re-check of these four equalities between the stored `source_snapshot` and the immutable Shipment columns. **Nothing more:** the current source does not show the Authorization UUID or the legacy Authorization PK being represented in the snapshot (the service takes them as separate parameters and does not compare them with snapshot content), so SI-3 makes no claim about them.
+
+No other heuristics. Cross-domain identity (Authorization UUID, VendorOrder, Store, generation) is checked only through the Read Port (`UNKNOWN_AUTHORIZATION` / `IDENTITY_MISMATCH`), not by Logistics-internal guesswork.
 
 ### 5.5 Key reservation and retries
 Rejected rows are outside the conditional unique index, so a corrected retry with the same actor and key succeeds. Each invocation uses a fresh `request_correlation`; repeated rejections produce repeated immutable rows. A rejected row never reserves, shadows or overwrites anything.
@@ -211,7 +225,8 @@ Orchestration order: `A0-U → A0-M → [replay lookup] → B (Shipments ascendi
 
 - **Location:** new module `logistics/missions/planning_models.py` (pattern: `dispatch_models.py` sits beside `models.py`), imported in the `logistics/models.py` facade (`from logistics.missions.planning_models import MissionPlanningRecord, MissionPlanningEvidence  # noqa: F401`). Same Django app; no new app.
 - **Migration:** next number is **`0016`** (verified latest `0015_courier_custody_database_guards.py`). Dependencies: `("logistics", "0015_courier_custody_database_guards")` and `migrations.swappable_dependency(settings.AUTH_USER_MODEL)` (same pattern as `0005`/`0006`/`0010`). Contents: `CreateModel` ×2, constraints, indexes. Any trigger would be a separate later migration (Q-4).
-- **Backfill:** **none.** Existing Missions stay valid with `planning_record` absent; no actor is invented; no data migration, no reverse-data concern. Reverse migration drops the two tables (empty audit tables only at first deploy; a reverse after data exists destroys audit evidence — to be noted in the release plan).
+- **Backfill:** **none.** Existing Missions stay valid with `planning_record` absent. No historical Mission is assigned an invented Planning Record or actor; no data migration.
+- **Reverse-migration risk:** the migration is additive, but once any Planning Record or Evidence row exists, reversing it drops both tables and **destroys audit evidence**. Such a reverse is **not** an ordinary safe rollback. It requires separate explicit owner authorization and a preservation plan (export/retention of the rows) before it may be executed. A reverse on empty tables (immediately after first deploy, before any record is written) is the only case without evidence loss.
 - Migration drift check and PostgreSQL migration test are implementation-package requirements and are **not** run here.
 
 ## 10. Scope boundaries respected
@@ -233,7 +248,7 @@ No change to Orders, Stores, Accounts, membership policy, Pickup, Custody, Hando
 | Q-3 | Exact replay by an actor who is no longer authorized. | Deny (A0 recheck). |
 | Q-4 | PostgreSQL trigger for DB-level immutability — now, later, or never? | Later, separate decision. |
 | Q-5 | Retention/archival policy. | Retain indefinitely for now. |
-| Q-6 | Set of Shipment source-identity checks SI-1..SI-3 and the exact snapshot schema. | Define in physical design after reading the snapshot schema. |
+| Q-6 | Final SI-2/SI-3 admission behaviour (SI-1 withdrawn; SI-3 limited to the four existing snapshot equalities). | Confirm in the physical design. |
 | Q-7 | `store_ref` semantics on rejected rows (null unless a single Store is established and unaffected). | As proposed. |
 | Q-8 | Whether the A0-U lock covers the actor's User row (needed for the actor FK check). | Verify in WP-D. |
 | Q-9 | Who writes the generated internal Mission key and the guard against the service's replay path. | Orchestration; fail closed on `created=False`. |
