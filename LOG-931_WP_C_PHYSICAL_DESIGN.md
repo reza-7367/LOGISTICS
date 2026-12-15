@@ -1,0 +1,216 @@
+# LOG-931 — WP-C Physical Design Preflight (MissionPlanningRecord / MissionPlanningEvidence)
+
+Status: **DESIGN ONLY — proposal for architecture review.** Date: 2026-12-15.
+Base: `main` @ `2a432424a91c609337c484215fb2e38bcb047a89` (verified; merge of PR #79). Reference design: `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (with its review corrections).
+**Physical Design Freeze: NO** (until the architect's final approval). **Global Implementation Authorization: NO-GO.** WP-C implementation is **not authorized**; WP-D and WP-E are not started; O-09 and O-12 are out of scope; `LOGISTICS_ARCHITECTURE.md` is unchanged. O-01..O-12 are not reopened. SI-1 stays withdrawn.
+
+Evidence classes: **[code]** read from `main`; **[inference]** source reasoning; **[PG-doc]** documented PostgreSQL/Django behaviour, **not executed here**; **[proposal]** new design. No lock graph is claimed proven; no deadlock-freedom is claimed.
+
+---
+
+## 1. Status and base
+`git rev-parse origin/main` = `2a43242…`, working tree clean at branch creation. LOG-930's design is merged. Nothing described below exists in code.
+
+## 2. Findings from the current code ([code], `main` @ `2a43242`)
+
+| # | Finding | Files |
+|---|---|---|
+| F-1 | `Mission` has no actor field; `idempotency_key` is globally unique; QuerySet blocks `update/delete/bulk_create/bulk_update`; `save()` guards identity; `delete()` raises. | `logistics/missions/models.py` |
+| F-2 | `create_mission_with_manifest` is `@transaction.atomic`, locks Shipments with `select_for_update().filter(reference__in=refs)` **without `order_by`**, has no single-Store and no readiness check, and has **no production caller** (tests only). | `logistics/missions/services.py` |
+| F-3 | Existing code that needs ordered Shipment locks does it by an unlocked pre-read of PKs, then `select_for_update().filter(pk__in=…).order_by("pk")`, then verifies the locked set (`dispatch.py`, `assignment_services.py`), "Shipment(s) first, then Mission". | `logistics/missions/dispatch.py:47-55`, `assignment_services.py:49` |
+| F-4 | `Shipment`: `source_authorization_uuid_ref` (UUID, unique) vs `source_authorization_ref` (**legacy Orders integer-PK string**, unique); `source_vendor_order_ref`, `source_order_ref`, `source_store_ref` (CharField 64, **any string** accepted by `_ref()`); `source_generation` ≥ 1 (DB check); `source_snapshot_sha256`. | `logistics/shipments/models.py:24-38` |
+| F-5 | `resolve_or_create_shipment` verifies the hash over `_canonical_snapshot` bytes (`json.dumps(sort_keys, compact, ensure_ascii=False, allow_nan=False)`) and the four snapshot equalities `order.id`, `vendor_order.id`, `vendor_order.store_id`, `store.id` against the columns. `_canonical_snapshot` and `snapshot_ref` are private/local helpers. | `logistics/shipments/services.py:47-55,127-130,155-184` |
+| F-6 | `has_permission` is a **non-locking** read of `actor.is_active` (from the request-loaded object) and `LogisticsOperationsMembership.objects.get(user_id=…)`; roles `LOGISTICS_ADMIN`, `DISPATCH_OPERATOR`, `DISPATCH_SUPERVISOR`, `LOGISTICS_AUDITOR`; `DISPATCH_MANAGE` granted to the first three. | `logistics/operations/services.py:25-40`, `dispatch_views.py:73` |
+| F-7 | **No Logistics code locks the actor's `User` row.** Membership is locked `FOR UPDATE` only in `grant_or_update_membership` and `integrations/recovery.py:289`. A0-U exists only as a documented target in `LOGISTICS_ARCHITECTURE.md`, not in code. | grep of `select_for_update` |
+| F-8 | Stores locks `User` rows: `User.objects.select_for_update()` (`FOR UPDATE`) at `stores/services.py:321,375`, and `select_for_update(no_key=True)` (`FOR NO KEY UPDATE`) at line 508. | `stores/services.py` |
+| F-9 | Audit pattern: `LogisticsOperationsRecoveryAudit` — `actor` FK `PROTECT`, `actor_role` CharField(32), scalar refs, `IMMUTABLE_FIELDS` tuple, QuerySet raising on update/delete/bulk, `delete()` raises. Django-layer only. | `logistics/operations/models.py:48-100` |
+| F-10 | Migration `0015` (latest) installs PostgreSQL trigger guards via `RunPython` that returns early when `connection.vendor != "postgresql"`; non-PostgreSQL keeps Django-layer guards only. Dependencies of earlier migrations use `swappable_dependency(settings.AUTH_USER_MODEL)` (`0005`, `0006`, `0010`). | `logistics/migrations/0015…`, `0005…` |
+| F-11 | Stack: Django **6.1.3**, psycopg **3.3.8**, `django.contrib.gis.db.backends.postgis`; CI image `postgis/postgis:18-3.6`; `CheckConstraint` in this repo uses the `condition=` keyword. `ATOMIC_REQUESTS` not set. | `requirements.txt`, `FreshMarket/settings.py`, workflows |
+| F-12 | Constraint names in existing migrations are ≤ 63 characters (e.g. `log_handoff_exact_predecessor`); Django `models.Index` names are limited to 30 characters. | migrations 0002/0014 |
+
+### 2.1 Discrepancies between LOG-930 assumptions and current code / LOG-929 (to be corrected by this design)
+
+| # | LOG-930 said | Actual | Resolution in this document |
+|---|---|---|---|
+| D-1 | `verified_readiness_store_ref` set for `READY`, `NOT_READY`, `NOT_RECORDED`, **`AUTHORIZATION_NOT_ACTIVE`**. | LOG-929 §4.2: the port returns `store_ref` only for `READY`/`NOT_READY`/`NOT_RECORDED`; `AUTHORIZATION_NOT_ACTIVE` carries no `store_ref`. | Verified ref is non-null for exactly those three outcomes (§4.2 rules). |
+| D-2 | `mismatch_fields` allowed names: `authorization_uuid_ref`, `vendor_order_ref`, `store_ref`, `generation` (max 4). | LOG-929 `mismatch` lists only `vendor_order`, `store`, `generation`; the authorization UUID is the lookup key and cannot mismatch. | Closed set is **3** names; representation reconsidered (§5). The "≤ 4" bound is looser than the contract and is not needed. |
+| D-3 | Shipment-derived port inputs are valid. | The port rejects non-canonical refs (`^[1-9][0-9]*$`) with `ReadinessPortInputError` (caller error), but `Shipment.source_*_ref` accepts any string (F-4). A legacy Shipment with a non-canonical ref would surface as a **caller error** for what is really data ambiguity. | New classification question D-NC (§9, Q-12); no silent assumption. |
+| D-4 | A0-U exists as a lock to rely on for the actor FK. | Not in code (F-7). | Q-8 answered as "not today"; requirement stays for WP-D (§7). |
+| D-5 | Single reason code `SHIPMENT_SOURCE_IDENTITY_INCONSISTENT` for SI-2/SI-3. | SI-2 is a hash mismatch, SI-3 an identity mismatch: different causes. | Two codes proposed (§6, Q-6). |
+
+## 3. Physical design — `MissionPlanningRecord` (**[proposal]**)
+
+Table `logistics_missionplanningrecord`. Owner: Logistics. Module `logistics/missions/planning_models.py` (registered in the `logistics/models.py` facade). No `updated_at`; rows are write-once.
+
+| Field | Django | PostgreSQL | null / blank / default | Max / values | Notes |
+|---|---|---|---|---|---|
+| `id` | auto `BigAutoField` (project default) | `bigint` identity | — | — | Existing project default; to be confirmed against `DEFAULT_AUTO_FIELD`. |
+| `reference` | `UUIDField(unique=True, default=uuid4, editable=False)` | `uuid` + unique index | NOT NULL | — | Public identity. |
+| `actor` | `ForeignKey(AUTH_USER_MODEL, PROTECT, related_name="logistics_mission_planning_records")` | `bigint` FK | NOT NULL | — | Owner Accounts (reference only). |
+| `actor_role` | `CharField(32, choices=LogisticsOperationsMembership.Role)` | `varchar(32)` | NOT NULL, no blank | 4 values, ≤ 19 chars | Snapshot at decision time. DB `CHECK IN` the four roles (§4). |
+| `outcome` | `CharField(24, choices)` | `varchar(24)` | NOT NULL | `CREATED`, `REJECTED_AMBIGUOUS` (≤ 18) | DB `CHECK IN`. |
+| `mission` | `OneToOneField(Mission, PROTECT, null=True, related_name="planning_record")` | `bigint` unique FK | NULL allowed | — | PG unique index permits many NULLs. |
+| `store_ref` | `CharField(64, null=True)` | `varchar(64)` | NULL allowed | canonical positive decimal | **See §3.1.** |
+| `request_correlation` | `UUIDField(unique=True, editable=False)` | `uuid` + unique | NOT NULL, **no default** (caller supplies) | — | One per invocation. |
+| `request_fingerprint` | `CharField(64)` | `varchar(64)` | NOT NULL | `^[0-9a-f]{64}$` | DB regex check. |
+| `request_fingerprint_version` | `PositiveSmallIntegerField(default=1)` | `smallint` | NOT NULL | ≥ 1 | New (Q-2). |
+| `client_idempotency_key` | `CharField(128)` | `varchar(128)` | NOT NULL, no blank | 1..128 after strip | DB `CHECK char_length BETWEEN 1 AND 128`; service strips (Django cannot enforce "stripped" in the DB). |
+| `rejection_reason_code` | `CharField(64, null=True)` | `varchar(64)` | NULL for `CREATED` | catalog (§6), ≤ 37 | DB `CHECK IN` catalog (owner decision D-6). |
+| `created_at` | `DateTimeField(auto_now_add=True)` | `timestamptz` | NOT NULL | — | |
+
+### 3.1 `store_ref` (Q-7) — recommended definition
+- **`CREATED`:** NOT NULL; equals the single `source_store_ref` shared by all resolved Shipments **and** the `verified_readiness_store_ref` of every evidence row (service-enforced; a cross-row equality cannot be a CHECK without a trigger).
+- **`REJECTED_AMBIGUOUS`:** **always NULL in V1.** Every audited rejection class (§6) is by definition one where Store identity is not jointly established (identity mismatch, unknown authorization, inconsistent Stores source, inconsistent Shipment snapshot). The Shipments' own Store references remain queryable per row in `MissionPlanningEvidence.shipment_store_ref`. DB check: `outcome='CREATED' OR store_ref IS NULL`, and `outcome<>'CREATED' OR store_ref IS NOT NULL`.
+- Alternative (kept as option): populate for rejections when one Store is common to all Shipments' own refs. Rejected as default because it would place an unverified Store identity in a field named like verified evidence, contradicting LOG-929 clarification A.
+
+## 4. Physical design — `MissionPlanningEvidence`
+
+Table `logistics_missionplanningevidence`. One row per **resolved** Shipment; unresolved references create no row.
+
+| Field | Django | PostgreSQL | null | Max / values | Notes |
+|---|---|---|---|---|---|
+| `planning_record` | `FK(MissionPlanningRecord, PROTECT, related_name="evidence")` | `bigint` FK | NOT NULL | — | |
+| `shipment` | `FK("logistics.Shipment", PROTECT, related_name="mission_planning_evidence")` | `bigint` FK | NOT NULL | — | |
+| `position` | `PositiveIntegerField` | `integer` | NOT NULL | ≥ 1 | Manifest position. |
+| `shipment_reference` | `UUIDField` | `uuid` | NOT NULL | — | |
+| `shipment_authorization_uuid_ref` | `UUIDField` | `uuid` | NOT NULL | — | Shipment's `source_authorization_uuid_ref`. |
+| `shipment_vendor_order_ref` | `CharField(64)` | `varchar(64)` | NOT NULL | ≤ 64 | **Not** forced canonical (Shipment allows any string; D-3). |
+| `shipment_store_ref` | `CharField(64)` | `varchar(64)` | NOT NULL | ≤ 64 | Shipment's own value. |
+| `generation` | `PositiveIntegerField` | `integer` | NOT NULL | ≥ 1 | |
+| `shipment_source_snapshot_sha256` | `CharField(64)` | `varchar(64)` | NOT NULL | `^[0-9a-f]{64}$` | Hash only; no snapshot copy. |
+| `readiness_evaluation` | `CharField(40, choices)` | `varchar(40)` | NOT NULL | `EVALUATED`, `NOT_EVALUATED`, `AFFECTED_BY_SOURCE_INCONSISTENCY` (≤ 32) | |
+| `readiness_outcome` | `CharField(32, null=True, choices)` | `varchar(32)` | NULL unless `EVALUATED` | six port outcomes (≤ 24) | |
+| `readiness_revision` | `PositiveIntegerField(null=True)` | `integer` | see rules | ≥ 1 | |
+| `readiness_recorded_at` | `DateTimeField(null=True)` | `timestamptz` | see rules | — | Audit metadata (U-6). |
+| `verified_readiness_store_ref` | `CharField(64, null=True)` | `varchar(64)` | see rules | canonical decimal | Verified only. |
+| `diagnostic_code` | `CharField(64, blank=True, default="")` | `varchar(64)` | NOT NULL, may be empty | catalog (§6) or empty | One stable code, no names/values. |
+| mismatch representation | **see §5** | | | | |
+| `created_at` | `DateTimeField(auto_now_add=True)` | `timestamptz` | NOT NULL | | |
+
+### 4.2 Readiness-evidence shape (per row; all expressible as DB `CHECK`s on the row itself)
+1. `readiness_evaluation='EVALUATED'` ⇔ `readiness_outcome IS NOT NULL`.
+2. `readiness_revision` and `readiness_recorded_at` are NOT NULL **iff** `readiness_outcome IN ('READY','NOT_READY')`.
+3. `verified_readiness_store_ref` is NOT NULL **iff** `readiness_outcome IN ('READY','NOT_READY','NOT_RECORDED')` (corrects D-1).
+4. `UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH`, `AUTHORIZATION_NOT_ACTIVE`: revision, recorded_at, verified Store ref all NULL.
+5. `NOT_EVALUATED` / `AFFECTED_BY_SOURCE_INCONSISTENCY`: all readiness columns NULL. For `AFFECTED…`, `diagnostic_code` is non-empty; for `NOT_EVALUATED` it is empty.
+6. Mismatch data non-empty only when `readiness_outcome='IDENTITY_MISMATCH'`.
+
+What the DB **cannot** check without a trigger: that the Store ref equals the Shipment's, that a position set is contiguous or equals the manifest, that the evidence count equals the record's Shipment count, and that a `CREATED` record's evidence is all `READY`. These are **service-level** invariants (acceptance tests, §11), not database guarantees.
+
+## 5. Mismatch representation and JSON/PostgreSQL analysis (Q-10)
+
+LOG-929 defines a closed set of three names (`vendor_order`, `store`, `generation`). Options:
+
+| Option | Shape | What PostgreSQL can enforce | Gaps |
+|---|---|---|---|
+| **A** JSONB array | `JSONField(default=list)` | `jsonb_typeof(col)='array'`; `jsonb_array_length(col) <= 3`; `col <@ '["vendor_order","store","generation"]'::jsonb` (every element in the allowed set) **[PG-doc]** | **No-duplicates is not enforceable in a CHECK**: containment is set-like (`["store","store"] <@ [...]` is true) and a CHECK cannot contain a subquery **[PG-doc]**. Only a user-defined IMMUTABLE SQL function (separate guard migration) or `save()` could reject duplicates. |
+| **B** smallint bitmask | `PositiveSmallIntegerField(default=0)` | `CHECK 0 <= mask <= 7` — total enforcement of range; no duplicates by construction | Opaque to readers; bit→name map lives in code (documented constants). |
+| **C** three booleans | `mismatch_vendor_order`, `mismatch_store`, `mismatch_generation` (`BooleanField(default=False)`) | Everything: only three states, no duplicates, no other names, shape check ("any true ⇒ outcome IDENTITY_MISMATCH") | Three columns; adding a name needs a migration. |
+
+**Recommendation: Option C.** It gives true database guarantees with no JSON-specific risk, queries cleanly, and matches the contract's closed set. Django/PostgreSQL concerns for Option A that drive this: (a) validation in `save()` or a form does not protect raw SQL or `bulk` bypass paths; (b) Django 6.1 needs a custom `Func` for `jsonb_array_length`/`<@` inside `CheckConstraint`, and JSON literals in DDL CHECKs need explicit `::jsonb` casts — an area where migration drift (`makemigrations --check` differences) is a known risk and which was **not tested here**; (c) no duplicate guarantee. **Owner decision D-2:** C (recommended), B, or A with a separate SQL function; whichever is chosen, no claim of DB-level uniqueness for A may be made without that function.
+
+## 6. Reason-code catalog and `diagnostic_code` relationship (**[proposal]**)
+
+`rejection_reason_code` (record) and `diagnostic_code` (evidence) draw from **one** catalog (length ≤ 64; longest 35):
+
+| Code | Source | Record-level | Evidence-level |
+|---|---|---|---|
+| `READINESS_UNKNOWN_AUTHORIZATION` | port outcome | yes | row with that outcome |
+| `READINESS_IDENTITY_MISMATCH` | port outcome | yes | row with that outcome (+ mismatch flags) |
+| `READINESS_SOURCE_INCONSISTENT` | `ReadinessSourceInconsistent` | yes | `AFFECTED…` rows (port reason code carried separately in code form, §6.1) |
+| `SHIPMENT_SNAPSHOT_HASH_MISMATCH` | SI-2 | yes | the failing row |
+| `SHIPMENT_SNAPSHOT_IDENTITY_MISMATCH` | SI-3 | yes | the failing row |
+
+*(Supersedes LOG-930's single `SHIPMENT_SOURCE_IDENTITY_INCONSISTENT` — D-5.)* Rule: the record code is the **first** classified failure in the fixed evaluation order (SI-2, SI-3, then port results in manifest order); evidence rows carry per-Shipment codes. Closed list enforced by DB `CHECK IN (...)` on both fields (empty string allowed on evidence only). **Extending the catalog requires an architect-approved migration** (owner decision D-6: DB-enforced catalog vs. service-enforced only).
+
+### 6.1 Port reason code for batch inconsistency
+LOG-929 says `ReadinessSourceInconsistent` carries authorization UUIDs plus "a reason code". That reason code's value set is **not** defined in LOG-929; this design stores only `READINESS_SOURCE_INCONSISTENT` and does not persist the port's code until it is defined (open item Q-13).
+
+## 7. Constraints and indexes (names ≤ 30 characters for indexes; all ≤ 63)
+
+| Table | Name | Kind | Definition |
+|---|---|---|---|
+| Record | `log_mpr_outcome_shape` | CHECK | `(outcome='CREATED' AND mission_id IS NOT NULL AND rejection_reason_code IS NULL AND store_ref IS NOT NULL) OR (outcome='REJECTED_AMBIGUOUS' AND mission_id IS NULL AND rejection_reason_code IS NOT NULL AND store_ref IS NULL)` |
+| Record | `log_mpr_outcome_enum` / `log_mpr_role_enum` / `log_mpr_reason_enum` | CHECK | `IN (…)` lists |
+| Record | `log_mpr_fingerprint_hex` | CHECK | `request_fingerprint ~ '^[0-9a-f]{64}$'` (Django `__regex`) |
+| Record | `log_mpr_key_length` | CHECK | `char_length(client_idempotency_key) BETWEEN 1 AND 128` |
+| Record | `log_mpr_fp_version_positive` | CHECK | `request_fingerprint_version >= 1` |
+| Record | `log_mpr_store_canonical` | CHECK | `store_ref IS NULL OR store_ref ~ '^[1-9][0-9]*$'` (verified refs are canonical, U-7) |
+| Record | `log_mpr_actor_key_created_uniq` (30) | partial UNIQUE index | `(actor_id, client_idempotency_key) WHERE outcome='CREATED'` — a **unique index**, checked immediately (not deferrable) **[PG-doc]** |
+| Record | `log_mpr_correlation_uniq` | UNIQUE | `request_correlation` |
+| Record | (implicit) | UNIQUE | `reference`; `mission_id` (OneToOne) |
+| Record | `log_mpr_actor_created_idx` | INDEX | `(actor_id, created_at)` — Django's automatic FK index on `actor_id` becomes redundant; optional `db_index=False` on the FK (minor) |
+| Record | `log_mpr_outcome_created_idx` | INDEX | `(outcome, created_at)` |
+| Record | `log_mpr_store_created_idx` | INDEX | `(store_ref, created_at)` (CREATED rows only populate it) |
+| Evidence | `log_mpe_record_ship_uniq` | UNIQUE | `(planning_record_id, shipment_id)` |
+| Evidence | `log_mpe_record_pos_uniq` | UNIQUE | `(planning_record_id, position)` |
+| Evidence | `log_mpe_pos_gen_positive` | CHECK | `position >= 1 AND generation >= 1` |
+| Evidence | `log_mpe_readiness_shape` | CHECK | rules 1–6 of §4.2 |
+| Evidence | `log_mpe_enums` | CHECK | `IN (…)` for `readiness_evaluation`, `readiness_outcome`, `diagnostic_code` |
+| Evidence | `log_mpe_hash_hex` | CHECK | `shipment_source_snapshot_sha256 ~ '^[0-9a-f]{64}$'` |
+| Evidence | `log_mpe_verified_store_canon` | CHECK | `verified_readiness_store_ref IS NULL OR … ~ '^[1-9][0-9]*$'` |
+| Evidence | `log_mpe_ship_created_idx` | INDEX | `(shipment_id, created_at)` (FK index on `shipment_id` also automatic) |
+
+All names are `<30` for indexes and `<63` otherwise (computed: longest index name 27, longest constraint name 30). The conditional unique **cannot** be deferrable and cannot be an `ON CONFLICT` target without matching the predicate; services must handle `IntegrityError` inside a savepoint (LOG-930 §7.3).
+
+**Record-level cross-row gaps (service-only, stated):** a record's evidence rows are not DB-checked to exist or be complete; a `CREATED` record could be inserted without evidence by raw SQL. A trigger could close this (D-4).
+
+## 8. Migration design (**not created**)
+
+- Number **`0016`** (verified: latest is `0015_courier_custody_database_guards`).
+- `dependencies = [("logistics", "0015_courier_custody_database_guards"), migrations.swappable_dependency(settings.AUTH_USER_MODEL)]` (pattern of `0005`/`0006`/`0010`).
+- Order: `CreateModel MissionPlanningRecord` (fields, then constraints/indexes via `options`) → `CreateModel MissionPlanningEvidence` (FKs to record and `logistics.Shipment`) → constraints. `Mission`, `Shipment` untouched. No `RunPython`/`RunSQL` in this migration (a trigger is a separate later migration, D-4).
+- Constraint/index naming: as §7; explicit names, never auto-generated.
+- **No backfill.** No historical Mission receives an invented Planning Record or actor.
+- **Reverse migration:** additive forward step; `migrate logistics 0015` drops both tables. **If any Planning Record or Evidence row exists, this destroys audit evidence and is not an ordinary rollback**; it requires separate explicit owner authorization and a preservation plan (export of both tables) first. Only reversing on empty tables carries no evidence loss.
+- Verification at implementation time (not run now): `makemigrations --check`, PostgreSQL migrate forward/back on an empty database; manual-only CI per policy.
+
+## 9. Q-1 … Q-11 (and new Q-12/Q-13)
+
+| Q | Current code | Risk | Recommended answer | Alternatives (consequence) | Owner decision? |
+|---|---|---|---|---|---|
+| **Q-1** Mission without Record | F-2: service has no caller; tests create Missions directly. | Missions invisible to the audit trail; later operators cannot tell who created them. | Accept for legacy/test paths; WP-D entry is the only operator path; add an explicit statement that `planning_record` is absent for legacy. Revisit restricting direct calls after WP-D. | Restrict service to be private now (breaks 7 test files + `orders/tests.py` and violates "do not change the service"). | Yes (D-1: accept absence for legacy). |
+| **Q-2** Fingerprint | Service compares manifest snapshot only. | Silent divergence if canonicalization changes. | SHA-256 of canonical JSON (`sort_keys`, compact, `ensure_ascii=False`, as `_canonical_snapshot`) of `{"schema":"…request/v1","shipment_references":[ordered canonical UUID strings]}`; excludes actor, key, correlation; add `request_fingerprint_version` (=1). Replay requires equal version **and** fingerprint; a different version is treated as a different request. | No version column (a future change would break replay comparisons silently). | Yes (version column). |
+| **Q-3** Replay by inactive/unauthorized actor | `has_permission` denies inactive actor/membership (F-6). | A formerly authorized actor retrieving a Mission. | **Deny**: authorization is rechecked first (A0 under lock in WP-D); replay is allowed only for a currently authorized actor. Reading history is a separate (audit) permission, not replay. | Allow replay for audit convenience (weakens O-03). | No, follows O-03; confirm. |
+| **Q-4** PG immutability trigger | Django-layer only; precedent `0015` installs triggers (F-10). | Raw SQL/ORM bypass can rewrite/delete audit rows; triggers do not stop `TRUNCATE` (needs a statement trigger), superusers, or DDL. | Not in the first slice; **separate hardening migration** before pilot/production, mirroring `0015` (BEFORE UPDATE OR DELETE, plus TRUNCATE guard), with its own review. Until then, no DB-level immutability claim. | Include now (larger first slice, trigger-testing burden); never (audit evidence stays bypassable). | **Yes** |
+| **Q-5** Retention/archive | None. | Unbounded growth; `PROTECT` blocks deleting actors/Shipments/Missions with history. | Retain indefinitely; no purge; archival needs its own design and owner approval; rows are small (scalars/hashes). | TTL/purge (conflicts with immutability/PROTECT). | **Yes** |
+| **Q-6** SI-2/SI-3 | F-5: both checks exist only at Shipment creation. | Out-of-band tampering undetected; extra reads/hash per Shipment (cap 20, O-04 → negligible). | Evaluate **after** B locks on the locked rows: SI-2 recompute hash over the stored snapshot using the same canonicalization (needs a public helper because `_canonical_snapshot` is private — a future code decision, **not** made here); SI-3 the four equalities. Two codes (§6). Failure ⇒ audited rejection. | Skip SI checks entirely (loses tamper detection); fold into one code. | **Yes** (and helper exposure) |
+| **Q-7** `store_ref` on rejections | — | Unverified identity shown as verified. | NULL for all rejections in V1 (§3.1); per-Shipment own refs live on evidence. | Populate when Shipments agree. | Yes |
+| **Q-8** A0-U coverage | **F-7: no code locks `User`.** `has_permission` is non-locking; Stores takes `FOR UPDATE` on `User` (F-8). | The `actor` FK insert takes `FOR KEY SHARE` on the actor `User` row (conflicts with `FOR UPDATE`, not `FOR NO KEY UPDATE`) **[PG-doc]**. With no earlier User lock, that is a **late** (after Shipment/Mission) lock on an A0-phase row, and can wait behind a Stores `FOR UPDATE` holder. | Requirement for WP-D: the orchestration must lock the actor `User` row (A0-U) **before** B and **before** any audit insert, re-reading `is_active` and membership under lock; then the FK check is non-waiting (own stronger lock held). | Take the lock late (creates a reverse-phase edge); skip the FK (loses PROTECT attribution). | Yes (WP-D lock decision) |
+| **Q-9** Internal key | Any string accepted by the service. | Generated key reused/forged by a direct caller; service replays a stranger's Mission if key collides. | `op-plan-` + `uuid4().hex` (40 chars); never exposed; orchestration asserts `created is True` and fails closed otherwise. Prefix cannot be reserved without changing `Mission` (out of scope) — convention plus a static test at implementation. | New Mission column/constraint (violates "do not change Mission"). | No (confirm) |
+| **Q-10** Length/empty/JSON | — | Python-only validation bypassable. | §5 (Option C) and §7 constraints. | Options A/B. | **Yes** (D-2) |
+| **Q-11** HTTP mapping | `dispatch_views` uses JSON `{"error"}` + 401/403/400 pattern (F-6); O-06 fixed 400/409/503 with stable codes. | Wrong mapping hides audit meaning. | Audited ambiguity → **409** with code `MISSION_PLANNING_AMBIGUOUS_DATA` and the Planning Record `reference` in the body (data, not a promise of review); `ReadinessSourceUnavailable`/commit failure → 503; ordinary invalid input → 400; idempotency-key reuse → 409 `IDEMPOTENCY_KEY_REUSED`. Response returned **after** commit, never an exception raised inside the atomic block. | 422 for ambiguity (conflicts with O-06 set). | Yes (confirm; final in WP-D) |
+| **Q-12** *(new)* Non-canonical Shipment refs (D-3) | F-4 vs LOG-929 input rules. | Data ambiguity reported as caller error, never audited, or swallowed. | Orchestration validates Shipment-derived query fields with the **same** canonical rule before calling the port; failure is an audited rejection with a new code `SHIPMENT_SOURCE_REF_NONCANONICAL` (≤ 64). | Treat as `ReadinessPortInputError` (500/400, unaudited). | **Yes** (catalog extension) |
+| **Q-13** *(new)* Port reason code value set | LOG-929 does not define it. | Diagnostic cannot be stored consistently. | Define it in the Read Port implementation package; this design stores only `READINESS_SOURCE_INCONSISTENT`. | — | Defer to port design. |
+
+## 10. Transaction and lock analysis (**[inference]**; not a proven graph; no test or SQL run)
+
+1. **Order:** `A0-U (actor User) → A0-M (Membership) → [replay lookup] → B → C1`. A0-U is **not implemented anywhere** (F-7), so this order is a WP-D requirement, not current behaviour.
+2. **Ascending Shipment PK (B):** guaranteed only by the F-3 pattern — resolve references to PKs by an unlocked read, `select_for_update().filter(pk__in=…).order_by("pk")`, verify the locked set equals the resolved set. The existing service's later unordered `select_for_update` then re-locks rows **already held by the same transaction**, which does not wait **[PG-doc]**; so ordering is guaranteed by the pre-lock, **not** by the service. The service is unchanged.
+3. **Savepoint rollback:** row locks acquired inside the rolled-back subtransaction (Shipment, Mission, inserted rows) are released; locks taken before the savepoint (A0) remain **[PG-doc]**.
+4. **Evidence insert after rollback:** each evidence row's `shipment` FK check takes `FOR KEY SHARE` on that Shipment row — a **B-phase** lock, now re-acquired without the earlier `FOR UPDATE`. It can wait on a concurrent `FOR UPDATE` holder. Mitigation: insert evidence in **ascending Shipment PK** order (the `position` column carries manifest order), and write the rejected record first. FK checks on `planning_record` and `actor` are on own-transaction rows or A0-held rows (§9 Q-8).
+5. **Success path:** FKs to Shipments are covered by the held `FOR UPDATE`; FK to the new Mission is an own-transaction row.
+6. **Conditional unique index:** concurrent `CREATED` inserts for the same `(actor, key)` would block on the index until the first commits/rolls back — a wait edge that exists only if per-actor serialization at A0 fails to prevent the overlap; WP-D's graph must include it. A unique violation is handled in a nested savepoint, then the winner is re-read.
+7. **Correlation unique:** collision is practically impossible (UUID4) and aborts the transaction.
+8. **Evidence order vs manifest order:** the manifest order is `position`; lock/insert order is PK order; both are recorded, never conflated.
+9. **Commit failure:** deferrable FK checks fire at commit; failure rolls back success and rejection alike → 503; the response must not claim an audit record exists.
+10. **Isolation (U-8 open):** evidence is built from in-memory observations; nothing re-reads after rollback. No stronger consistency than the unqualified isolation level is claimed.
+11. **Not claimed:** deadlock-freedom; reconciliation of `LOGISTICS_ARCHITECTURE.md` (WP-D); adversarial two-transaction specification (WP-D).
+
+## 11. Acceptance criteria for a future, separately authorized WP-C implementation (**[proposal]**)
+1. Only `planning_models.py`, facade import, migration `0016` (and the targeted test module) change; `Mission` and the service untouched.
+2. `makemigrations --check` clean; forward migration on empty PostgreSQL succeeds; reverse on empty tables succeeds.
+3. Database-level tests prove each CHECK/UNIQUE in §7 rejects its violating row via raw `INSERT` (not through `save()`), including the partial unique index, the shape checks, and the mismatch representation chosen.
+4. Django-layer immutability tests (update, delete, bulk ops) pass; the documented limitation is repeated in the code docstring.
+5. A field-list test proves no customer/snapshot/free-text field exists on either model.
+6. No test changes to existing Mission/Pickup/Dispatch suites.
+7. Targeted tests only, authorized separately; no full suite, no CI without authorization.
+
+## 12. Out of scope
+Models, migration, services, routes, views, tests; changes to `Mission`, `create_mission_with_manifest`, Orders, Stores, Accounts; the Readiness Read Port; Pickup/Custody/Handoff/Offer/eligibility; O-09; O-12; WP-D; WP-E; any trigger or SQL; `LOGISTICS_ARCHITECTURE.md` edits; CI/Actions; deployment.
+
+## 13. Decisions requiring owner/architect approval (summary)
+D-1 accept Missions without a record (legacy) · D-2 mismatch representation (C recommended) · D-3 Q-2 fingerprint version column · D-4 trigger timing (Q-4) · D-5 retention (Q-5) · D-6 DB-enforced reason catalog · D-7 SI-2/SI-3 behaviour, two codes and helper exposure (Q-6) · D-8 `store_ref` NULL on rejections (Q-7) · D-9 WP-D A0-U lock requirement (Q-8) · D-10 HTTP mapping (Q-11) · D-11 non-canonical Shipment refs code (Q-12). U-8 (isolation level) remains open.
+
+## 14. Verification record
+Documentation only. No code, migration, SQL, Django command, test, CI, workflow or deployment was run or changed. Evidence: source reading of `main` @ `2a43242…` and documented PostgreSQL/Django semantics (not executed). Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
