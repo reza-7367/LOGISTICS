@@ -1,3 +1,19 @@
+## LOG-931 — architecture review corrections applied (2026-12-15)
+
+Applied to `LOG-931_WP_C_PHYSICAL_DESIGN.md` (PR #80, documentation only): (1) new catalog code `SHIPMENT_SOURCE_REF_NONCANONICAL` added consistently to the record reason catalog, the evidence diagnostic catalog, the DB CHECK constraints, Q-12/D-11 and the implementation acceptance criteria (catalog now has six codes); (2) Option C mismatch flags strengthened: `IDENTITY_MISMATCH` requires at least one TRUE flag, every other state requires all three FALSE (`log_mpe_mismatch_flags`); (3) discrepancy identifiers renamed `CORR-01`..`CORR-05`, so `D-1`..`D-11` are reserved for owner decisions only; (4) Q-12 completed: a non-canonical Shipment source reference is source-data inconsistency, the failing row is `NOT_EVALUATED` with that diagnostic code, the Readiness Port is **not called** for the batch, and the rejection is persisted through the approved O-10 design; (5) Q-13 stays open and is a **blocking precondition**: its reason-code contract must be resolved before WP-C implementation is authorized. The earlier LOG-931 entry below is superseded where it conflicts. Proposal only; nothing implemented; no code, migration, SQL, Django command, test, CI, workflow or deployment ran. Physical Design Freeze NO; Global Implementation Authorization NO-GO; WP-C implementation not authorized.
+
+---
+
+## LOG-931 — WP-C physical design preflight (2026-12-15)
+
+Canonical document: `LOG-931_WP_C_PHYSICAL_DESIGN.md` (base `main` @ `2a432424a91c609337c484215fb2e38bcb047a89`; PR #79 merged). **Proposal only; nothing implemented.** It extends `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` with the physical field/constraint/index/migration (`0016`) design, a JSON-vs-PostgreSQL analysis (recommended mismatch representation: three booleans), lock analysis and proposed answers to Q-1..Q-13.
+
+Findings recorded: no Logistics code locks the actor `User` row (A0-U is target-only; Stores takes `FOR UPDATE` on `User`); LOG-929's `mismatch` has three names, not four, and `AUTHORIZATION_NOT_ACTIVE` carries no `store_ref` (so LOG-930 wording on both is superseded by LOG-931); Shipment refs may be non-canonical while the Read Port requires canonical refs (new Q-12). Where LOG-930 and LOG-931 differ, LOG-931 is the current proposal; LOG-930 remains historical.
+
+Approved decisions O-01..O-12 and LOG-929 U-1..U-9 are not reopened; U-8 stays open. No code, migration, SQL, Django command, test, CI, workflow or deployment ran. **Physical Design Freeze: NO. Global Implementation Authorization: NO-GO. WP-C implementation: not authorized.** WP-D/WP-E not started; `LOGISTICS_ARCHITECTURE.md` unchanged.
+
+---
+
 ## LOG-930 — length correction for `readiness_evaluation` (2026-12-15)
 
 In `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (PR #79) the proposed `readiness_evaluation` field is now `CharField(40)`, because `AFFECTED_BY_SOURCE_INCONSISTENCY` (32 characters) did not fit the earlier `CharField(24)`. All other proposed enum fields were length-checked and fit. Still a proposal; documentation only; nothing implemented; no code, migration, SQL, test, command, CI or workflow ran. Physical Design Freeze NO; Global Implementation Authorization NO-GO; WP-C implementation not authorized.
@@ -15,7 +31,7 @@ Applied to `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (PR #
 Canonical document: `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (base `main` @ `7f0eadc673c2e8eb9bbe3cb481c2049a305a84cd`; PRs #77 and #78 merged).
 
 - **Approved decisions preserved:** O-01/LOG-929, O-02, O-03, O-05, O-08 (target; current global-key behaviour unchanged), O-10, and the WP-D requirement to validate Store active status and VendorOrder operational status through owning domains.
-- **Proposed (not approved):** `MissionPlanningRecord` and `MissionPlanningEvidence` in `logistics/missions/planning_models.py`; additive migration `0016` after `0015_courier_custody_database_guards`; conditional unique `(actor, client_idempotency_key)` for `CREATED` rows only; savepoint-based rejection persistence with a structured rejection result; four audited reason codes; Django-layer immutability only (no DB trigger claimed).
+- **Proposed (not approved):** `MissionPlanningRecord` and `MissionPlanningEvidence` in `logistics/missions/planning_models.py`; additive migration `0016` after `0015_courier_custody_database_guards`; conditional unique `(actor, client_idempotency_key)` for `CREATED` rows only; savepoint-based rejection persistence with a structured rejection result; four audited reason codes *(historical: the four codes belong to the initial LOG-930 proposal; the current proposed catalog in `LOG-931_WP_C_PHYSICAL_DESIGN.md` has six codes, adding `SHIPMENT_SNAPSHOT_HASH_MISMATCH`/`SHIPMENT_SNAPSHOT_IDENTITY_MISMATCH` in place of the single SI code and `SHIPMENT_SOURCE_REF_NONCANONICAL`)*; Django-layer immutability only (no DB trigger claimed).
 - **Open:** Q-1..Q-11 in the design (including DB trigger, retention, snapshot identity checks, A0-U coverage of the actor User row). U-8 (isolation level) remains open.
 - **Actual code status:** nothing implemented; `Mission` and `create_mission_with_manifest` unchanged. WP-C implementation, WP-D and WP-E are not authorized or started. `LOGISTICS_ARCHITECTURE.md` unchanged until WP-D. Physical Design Freeze NO; Global Implementation Authorization NO-GO outside separately approved bounded slices.
 - No code, migration, SQL, test, Django command, CI, workflow or deployment ran.
