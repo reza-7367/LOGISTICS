@@ -116,7 +116,7 @@ Stores/Orders: scalar references only (store_ref, vendor_order_ref, authorizatio
 
 ### 5.1 Persistence boundary
 
-**LOG-934 reconciliation (2026-12-16; proposed target, pending owner approval):** the following sequence supersedes any earlier implication that C1 Mission creation occurs before the savepoint or that Shipment locks are first acquired inside it.
+**LOG-934 / LOG-935 reconciliation (2026-12-16; owner-approved architecture target, not implemented):** the following sequence supersedes any earlier implication that C1 Mission creation occurs before the savepoint or that Shipment locks are first acquired inside it.
 
 1. **Outermost transaction:** the future WP-D orchestration service owns the transaction and establishes PostgreSQL `READ COMMITTED` before its first query, under D-12. The view must not wrap the operation in an enclosing transaction.
 2. **A0-U → A0-M:** lock/refresh the actor User and validate active state; for privileged Operations authority, lock the applicable Membership rows in deterministic order and revalidate role/permission.
