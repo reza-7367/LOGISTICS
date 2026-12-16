@@ -12,7 +12,7 @@
 
 **Q-13 resolution (owner approved, 2026-12-15; LOG-932):** the stable reason codes carried by `ReadinessSourceInconsistent` are defined in the new §8.1 (five codes). Earlier statements in this document that the reason-code value set is undefined are superseded by §8.1. The Read Port remains a **design proposal, not implemented**; U-8 remains open *(historical statement at the time of the Q-13 recording — **superseded by D-12 / LOG-933 (2026-12-16): U-8 is RESOLVED**, see the U-8 resolution paragraph above and §9.1)*; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
 
-**Architecture review resolution (2026-12-15).** The architect reviewed this proposal and resolved U-1..U-9 and two additional clarifications; they are recorded in §14.4, which is authoritative wherever earlier wording in this document differs (superseded wording is marked "superseded" or "(U-n decided)" in place). The contract remains a **design**: nothing is implemented. Approved architectural decisions are in §14.4; implementation details such as field and exception names stay proposed until the implementation package is authorized; U-8 remains open; requirements for later packages are listed in §14.5.
+**Architecture review resolution (2026-12-15).** The architect reviewed this proposal and resolved U-1..U-9 and two additional clarifications; they are recorded in §14.4, which is authoritative wherever earlier wording in this document differs (superseded wording is marked "superseded" or "(U-n decided)" in place). The contract remains a **design**: nothing is implemented. Approved architectural decisions are in §14.4; implementation details such as field and exception names stay proposed until the implementation package is authorized; U-8 remains open *(historically accurate at the time of this 2026-12-15 review; **superseded by D-12 / LOG-933 (2026-12-16): U-8 is RESOLVED**, see §9.1)*; requirements for later packages are listed in §14.5.
 
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization. WP-C, WP-D and WP-E are not started; O-09 and O-12 are not designed here.
 
@@ -333,7 +333,7 @@ No implementation of the port; no model or migration change; no change to Accoun
 | U-5 | Module path, names and exception placement (proposal: `stores/readiness_read_port.py`, mirroring the Orders port naming). |
 | U-6 | Confirm exposing `recorded_at` (audit use only). |
 | U-7 | Confirm the canonical string forms of the expected refs (decimal PK strings, as carried by Shipments today) rather than typed integers. |
-| U-8 | The effective deployed isolation level remains unqualified (LOG-908); no contract claim depends on it, but the §9 wording should be revisited when it is established. |
+| U-8 | The effective deployed isolation level remains unqualified (LOG-908); no contract claim depends on it, but the §9 wording should be revisited when it is established. *(Historical question; resolved by D-12 / LOG-933, 2026-12-16 — see §9.1.)* |
 | U-9 | Confirm that the port may be called outside a transaction (needed by the Candidate Listing). |
 
 ---
@@ -368,7 +368,7 @@ Additional clarifications:
 
 ## 15. Recommendation and decision summary
 
-**Recommendation (as reviewed):** adopt the contract in §4–§9 as the WP-B design: a Stores-owned, read-only, non-locking, batch-capable function keyed by the stable authorization UUID, returning frozen typed results in input order, with latest-revision-wins semantics, exact-identity verification, typed business outcomes, three fail-closed exception classes, and no new lock edge. U-8 remains open; no implementation work package is authorized by this document.
+**Recommendation (as reviewed):** adopt the contract in §4–§9 as the WP-B design: a Stores-owned, read-only, non-locking, batch-capable function keyed by the stable authorization UUID, returning frozen typed results in input order, with latest-revision-wins semantics, exact-identity verification, typed business outcomes, three fail-closed exception classes, and no new lock edge. U-8 remains open *(historical status at the time of the WP-B recommendation; **superseded by D-12 / LOG-933 (2026-12-16): U-8 is RESOLVED**, see §9.1)*; no implementation work package is authorized by this document.
 
 | Item | Status |
 |---|---|
