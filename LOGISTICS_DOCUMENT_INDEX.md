@@ -11,6 +11,8 @@ Documents: [LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md](LOG-929_STORE
 
 ## LOG-932 — WP-C owner decisions D-1..D-11 approved; Q-13 resolved (2026-12-16 index entry; decisions dated 2026-12-15)
 
+> **Historical status reconciliation (2026-12-16; LOG-933):** this LOG-932 entry preserves the state and open questions as recorded on 2026-12-15. Its statement that U-8 remains OPEN was superseded by owner-approved D-12 (`READ COMMITTED` for the WP-C transaction only). Its statement that D-7 left Shipment snapshot serialization for a future decision was superseded by owner-approved D-13 (one shared internal Shipment snapshot serializer for SI-2). See the LOG-933 entry above and `LOG-931_WP_C_PHYSICAL_DESIGN.md` §§6.5 and 10.1. These later decisions remain design-only: WP-C implementation is not authorized, Physical Design Freeze is NO, and Global Implementation Authorization is NO-GO.
+
 - **Documents:** [LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md](LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md) (§8.1, Q-13) and [LOG-931_WP_C_PHYSICAL_DESIGN.md](LOG-931_WP_C_PHYSICAL_DESIGN.md) (§5, §6, §13).
 - **D-1..D-11 are owner-approved**, including D-2 = Option C (three Boolean mismatch fields).
 - **Q-13 resolved:** five stable `ReadinessSourceInconsistent` Port reason codes (`AUTHORIZATION_STATUS_UNSUPPORTED`, `READINESS_ROW_STORE_MISMATCH`, `READINESS_ROW_STATUS_UNSUPPORTED`, `READINESS_ROW_REVISION_INVALID`, `READINESS_DUPLICATE_LATEST_REVISION`).
