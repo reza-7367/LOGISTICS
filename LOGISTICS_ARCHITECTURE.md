@@ -1,3 +1,21 @@
+## LOG-934 — WP-C / WP-D transaction-boundary reconciliation (2026-12-16)
+
+**Status: proposed target design pending owner approval; documentation only.** This entry is an explicit reconciliation overlay for the transaction/savepoint boundary. It does not reopen D-1..D-13, O-01..O-12 or U-1..U-9, and it does not authorize implementation or tests.
+
+Canonical proposal: `LOG-934_WP_C_TRANSACTION_BOUNDARY_AND_ROLLBACK_RECONCILIATION.md`.
+
+- WP-C owns the Planning Record/Evidence persistence schema and migration design.
+- WP-D owns the Mission Planning orchestration operation and its outermost PostgreSQL `READ COMMITTED` transaction. D-12's isolation rule applies to that WP-D operation using WP-C persistence; it does not make the WP-C model layer the transaction owner.
+- Target phase order: `A0-U → A0-M → replay lookup → B → savepoint { admission + C1 creation } → rejection/success finalization → outer commit`.
+- Acquire and verify the complete Shipment set B in ascending PK order **before** the admission/creation savepoint. A0-U, A0-M and B remain held if that savepoint rolls back.
+- On the specifically classified ambiguous-data path, roll back only the savepoint, write the rejected Planning Record and Evidence from captured in-memory observations in the still-open outer transaction, commit, and only then return HTTP 409.
+- On infrastructure, unclassified integrity, unexpected or commit failure, roll back the outer transaction; do not claim a durable audit record.
+- This is a proposed target, not current implementation. The existing Mission helper's nested `@transaction.atomic`, unordered Shipment re-lock query, and missing A0-U implementation remain source-confirmed gaps for WP-D to reconcile.
+- PostgreSQL savepoint/FK behavior does not prove a deadlock-free wait graph. Migration 0016's generated DDL/catalog, FK deferral, unique-index waits and commit-time behavior remain qualification gates.
+- **Physical Design Freeze: NO. WP-C implementation: not authorized. WP-D/WP-E: not started. Global Implementation Authorization: NO-GO.** No code, migration, SQL, test, CI, workflow, command or deployment was changed or run.
+
+---
+
 > **CURRENT PROJECT OVERLAY — LOG-926 (2026-12-15):** Use `LOG-926_REPOSITORY_WIDE_LOGISTICS_STATUS_AUDIT.md` for current implementation stage and next work. Logistics is now a one-app Modular Monolith with implemented source packages for Shipment, Mission/Manifest, Eligibility, Offer/Assignment, Pickup/Custody, bilateral handoff, integration and bounded recovery. The end-to-end operational path is still incomplete: caller/orchestration and eligibility-provider activation are not demonstrated; final recipient DeliveryProof and the exact-generation Orders completion guard are missing. PS-01 is APPROVED/CLOSED; Contract Freeze NO-GO; Physical Design Freeze NO; Global Implementation Authorization NO-GO outside exact bounded approvals; production/pilot not verified. The checkpoint below and older sections are historical evidence, not the current task queue. Do not reopen closed architecture decisions or broadly redesign Accounts/Stores/Orders/Geo.
 
 ---
@@ -2333,7 +2351,7 @@ A transaction skips phases it does not need but MUST NOT reverse or revisit a co
 
 | Writer / capability | Required lock prefix and domain phases | Intended writes |
 |---|---|---|
-| `MISSION_PLAN_CREATE` | A0-U → B → C1 | Mission, sealed ManifestRevision and ManifestItems; no unordered Shipment set. |
+| `MISSION_PLAN_CREATE` | A0-U → A0-M → B → savepoint { admission + C1 } → audit/success finalization | WP-D owns outermost D-12 READ COMMITTED transaction; A0-U/A0-M and complete Shipment set B are acquired before the savepoint and remain held through rejection-audit persistence. This is target design pending LOG-934 owner approval, not current implementation. |
 | `MISSION_OFFER_ISSUE` | A0-U → B → C1 → C2 | Offer insert and Mission PREPARED→OFFERED. |
 | `MISSION_OFFER_ACCEPT` | A0-U → B → C1 → C2 (all competing Offers) → D | Assignment insert, selected Offer acceptance, competing Offer withdrawal, Mission→ASSIGNED. |
 | `COURIER_ASSIGNMENT_CLOSE_REQUEST` | A0-U → B → C1 → D | Assignment→CLOSING. |
