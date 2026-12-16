@@ -1,3 +1,23 @@
+## LOG-934 — WP-C / WP-D transaction-boundary reconciliation (2026-12-16)
+
+**Status: proposed target design pending owner approval; documentation only.** This entry is an explicit reconciliation overlay for the transaction/savepoint boundary. It does not reopen D-1..D-13, O-01..O-12 or U-1..U-9, and it does not authorize implementation or tests.
+
+Canonical proposal: `LOG-934_WP_C_TRANSACTION_BOUNDARY_AND_ROLLBACK_RECONCILIATION.md`.
+
+- WP-C owns the Planning Record/Evidence persistence schema and migration design.
+- WP-D owns the Mission Planning orchestration operation and its outermost PostgreSQL `READ COMMITTED` transaction. D-12's isolation rule applies to that WP-D operation using WP-C persistence; it does not make the WP-C model layer the transaction owner.
+- Target phase order: `A0-U → A0-M → replay lookup → B → savepoint { admission + C1 creation } → rejection/success finalization → outer commit`.
+- Acquire and verify the complete Shipment set B in ascending PK order **before** the admission/creation savepoint. A0-U, A0-M and B remain held if that savepoint rolls back.
+- On the specifically classified ambiguous-data path, roll back only the savepoint, write the rejected Planning Record and Evidence from captured in-memory observations in the still-open outer transaction, commit, and only then return HTTP 409.
+- On infrastructure, unclassified integrity, unexpected or commit failure, roll back the outer transaction; do not claim a durable audit record.
+- This is a proposed target, not current implementation. The existing Mission helper's nested `@transaction.atomic`, unordered Shipment re-lock query, and missing A0-U implementation remain source-confirmed gaps for WP-D to reconcile.
+- PostgreSQL savepoint/FK behavior does not prove a deadlock-free wait graph. Migration 0016's generated DDL/catalog, FK deferral, unique-index waits and commit-time behavior remain qualification gates.
+- **Physical Design Freeze: NO. WP-C implementation: not authorized. WP-D/WP-E: not started. Global Implementation Authorization: NO-GO.** No code, migration, SQL, test, CI, workflow, command or deployment was changed or run.
+
+---
+
+> **Specific supersession of historical §10 wording:** §10 items 3–4 below describe the earlier proposal that Shipment locks were taken inside the rolled-back savepoint and re-acquired for Evidence FK checks. That lock-retention description is superseded by LOG-934's proposed model: B is acquired before the savepoint and remains held across rollback and Evidence persistence. §10.1's statement that WP-C owns transaction start is likewise superseded: WP-D owns the outer orchestration transaction; WP-C owns persistence schema only. The D-12 isolation requirement itself remains unchanged. These are documentary target corrections pending owner approval, not proof of implementation.
+
 # LOG-931 — WP-C Physical Design Preflight (MissionPlanningRecord / MissionPlanningEvidence)
 
 Status: **DESIGN PROPOSAL — not implemented.** Date: 2026-12-15.
