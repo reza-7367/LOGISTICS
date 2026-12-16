@@ -2351,7 +2351,7 @@ A transaction skips phases it does not need but MUST NOT reverse or revisit a co
 
 | Writer / capability | Required lock prefix and domain phases | Intended writes |
 |---|---|---|
-| `MISSION_PLAN_CREATE` | A0-U → A0-M → B → savepoint { admission + C1 } → audit/success finalization | WP-D owns outermost D-12 READ COMMITTED transaction; A0-U/A0-M and complete Shipment set B are acquired before the savepoint and remain held through rejection-audit persistence. This is target design pending LOG-934 owner approval, not current implementation. |
+| `MISSION_PLAN_CREATE` | A0-U → A0-M → replay-key lookup → B → exact replay verification / savepoint { admission + C1 } → audit/success finalization | WP-D owns outermost D-12 READ COMMITTED transaction; exact replay digest is checked after B is locked; A0-U/A0-M and complete Shipment set B remain held through savepoint rollback and rejection-audit persistence. Owner-approved target (LOG-935), not implemented; see LOG-936. |
 | `MISSION_OFFER_ISSUE` | A0-U → B → C1 → C2 | Offer insert and Mission PREPARED→OFFERED. |
 | `MISSION_OFFER_ACCEPT` | A0-U → B → C1 → C2 (all competing Offers) → D | Assignment insert, selected Offer acceptance, competing Offer withdrawal, Mission→ASSIGNED. |
 | `COURIER_ASSIGNMENT_CLOSE_REQUEST` | A0-U → B → C1 → D | Assignment→CLOSING. |
