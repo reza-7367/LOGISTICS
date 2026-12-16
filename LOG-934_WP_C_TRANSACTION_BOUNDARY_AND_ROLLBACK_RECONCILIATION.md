@@ -5,7 +5,7 @@ Date: 2026-12-16.
 Base: `main` @ `3dfba36bb81dbb251bb8ad7e6c662ef575a74529` (LOG-933 merged).
 Scope: WP-C Mission Planning persistence design and its WP-D orchestration boundary only.
 
-> **Authority:** This document reconciles the transaction/savepoint and lock-retention descriptions in LOG-930 §5.1 and LOG-931 §10. It does not reopen owner-approved D-1..D-13, O-01..O-12 or LOG-929 U-1..U-9. Where this document explicitly supersedes earlier transaction-boundary wording, this reconciliation is the current proposal pending owner approval. No code, migration, SQL, test, CI, workflow, command or deployment is authorized or performed by this document.
+> **Authority:** This document reconciles the transaction/savepoint and lock-retention descriptions in LOG-930 §5.1 and LOG-931 §10. It does not reopen owner-approved D-1..D-13, O-01..O-12 or LOG-929 U-1..U-9. Where this document explicitly supersedes earlier transaction-boundary wording, this reconciliation is the current owner-approved architecture decision (LOG-935, D-14..D-17), while implementation and Physical Design Freeze remain unauthorized. No code, migration, SQL, test, CI, workflow, command or deployment is authorized or performed by this document.
 
 ## 1. Executive finding
 
