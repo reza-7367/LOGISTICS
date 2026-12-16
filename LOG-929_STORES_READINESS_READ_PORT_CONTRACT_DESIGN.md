@@ -14,7 +14,7 @@
 
 **Architecture review resolution (2026-12-15).** The architect reviewed this proposal and resolved U-1..U-9 and two additional clarifications; they are recorded in §14.4, which is authoritative wherever earlier wording in this document differs (superseded wording is marked "superseded" or "(U-n decided)" in place). The contract remains a **design**: nothing is implemented. Approved architectural decisions are in §14.4; implementation details such as field and exception names stay proposed until the implementation package is authorized; U-8 remains open *(historically accurate at the time of this 2026-12-15 review; **superseded by D-12 / LOG-933 (2026-12-16): U-8 is RESOLVED**, see §9.1)*; requirements for later packages are listed in §14.5.
 
-Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization. WP-C, WP-D and WP-E are not started; O-09 and O-12 are not designed here.
+Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization. **Historical status at this 2026-12-15 review:** WP-C, WP-D and WP-E had not started. Subsequently, WP-C physical design was completed and its decisions were recorded in LOG-931 / LOG-933; **WP-C implementation remains not started and unauthorized**. WP-D and WP-E remain not started; O-09 and O-12 are not designed here.
 
 ---
 
@@ -379,7 +379,9 @@ Additional clarifications:
 | U-8 isolation-level decision | **RESOLVED** — D-12 (LOG-933, 2026-12-16): WP-C transaction `READ COMMITTED`; Read Port gives no standalone isolation guarantee (§9.1). Port still **not implemented**. |
 | Q-13 `ReadinessSourceInconsistent` reason codes (§8.1) | **RESOLVED — owner approved** (2026-12-15). Read Port still **not implemented**. |
 | Requirements for WP-D (Store active status, VendorOrder operational status) | Recorded (§14.5); not designed. |
-| WP-C, WP-D, WP-E | Not started; each needs its own review and authorization. |
+| WP-C physical design | **Completed** in LOG-931 / LOG-933; design decisions recorded. Physical Design Freeze remains **NO**. |
+| WP-C implementation | **Not started and not authorized**; requires separate explicit owner authorization. |
+| WP-D and WP-E | **Not started**; each requires its own design review and authorization. |
 | O-09, O-12 | Not designed here; independent packages. |
 | Physical Design Freeze / Implementation Authorization | NO / NO-GO outside approved slices. |
 
