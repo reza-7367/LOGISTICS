@@ -120,7 +120,7 @@ Stores/Orders: scalar references only (store_ref, vendor_order_ref, authorizatio
 
 1. **Outermost transaction:** the future WP-D orchestration service owns the transaction and establishes PostgreSQL `READ COMMITTED` before its first query, under D-12. The view must not wrap the operation in an enclosing transaction.
 2. **A0-U → A0-M:** lock/refresh the actor User and validate active state; for privileged Operations authority, lock the applicable Membership rows in deterministic order and revalidate role/permission.
-3. **Replay lookup:** perform actor-scoped replay/idempotency checks only after current authority has been revalidated.
+3. **Replay-key lookup:** perform the existing global Mission idempotency-key lookup only after current authority has been revalidated. O-08's actor-scoped key remains a future architectural target; current global-key behavior must not change until its compatibility/migration review is completed.
 4. **B:** resolve the complete requested Shipment set, lock exactly that set in ascending Shipment PK order, and verify exact-set equality. Preserve requested manifest order separately in `position`. These locks are acquired **before** the savepoint.
 5. **Nested savepoint:** enclose explicit admission/readiness checks, SI-2/SI-3 and C1 Mission/Manifest creation. The existing `create_mission_with_manifest` helper currently has `@transaction.atomic`; in the WP-D operation it must be a nested savepoint and its unordered Shipment query may only re-lock rows already held in B. WP-D must verify this; the helper must not become an alternate transaction owner.
 6. Admission code collects evidence into **in-memory values** as it reads (resolved Shipment identities and Port results). These values survive savepoint rollback.
