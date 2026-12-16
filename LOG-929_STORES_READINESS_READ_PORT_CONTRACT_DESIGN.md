@@ -8,6 +8,8 @@
 - Evidence class: **source inference** from the files in §2.5, plus general PostgreSQL documented behaviour where stated. Nothing here is SQL-confirmed, catalog-confirmed or runtime-reproduced.
 - Status words: **Existing** = present in source at the base commit. **Proposed** = this document's contract proposal, awaiting architecture review. **Open** = undecided (only U-8 remains; §14.4).
 
+**Q-13 resolution (owner approved, 2026-12-15; LOG-932):** the stable reason codes carried by `ReadinessSourceInconsistent` are defined in the new §8.1 (five codes). Earlier statements in this document that the reason-code value set is undefined are superseded by §8.1. The Read Port remains a **design proposal, not implemented**; U-8 remains open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
+
 **Architecture review resolution (2026-12-15).** The architect reviewed this proposal and resolved U-1..U-9 and two additional clarifications; they are recorded in §14.4, which is authoritative wherever earlier wording in this document differs (superseded wording is marked "superseded" or "(U-n decided)" in place). The contract remains a **design**: nothing is implemented. Approved architectural decisions are in §14.4; implementation details such as field and exception names stay proposed until the implementation package is authorized; U-8 remains open; requirements for later packages are listed in §14.5.
 
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization. WP-C, WP-D and WP-E are not started; O-09 and O-12 are not designed here.
@@ -148,7 +150,7 @@ For each query, in this order, stopping at the first applicable step:
 
 1. Authorization row not found by `reference` → `UNKNOWN_AUTHORIZATION`.
 2. Compare persisted `vendor_order_id`, `vendor_order.store_id` and `generation` with the expectations; any difference → `IDENTITY_MISMATCH` with the field names (no readiness lookup is exposed).
-3. Persisted authorization status `REVOKED` → `AUTHORIZATION_NOT_ACTIVE`. Any status other than `ACTIVE` or `REVOKED` → exception (inconsistent source).
+3. Persisted authorization status `REVOKED` → `AUTHORIZATION_NOT_ACTIVE`. Any status other than `ACTIVE` or `REVOKED` → exception `ReadinessSourceInconsistent`, code `AUTHORIZATION_STATUS_UNSUPPORTED` (§8.1).
 4. Select the **single highest-`revision` row** for that authorization. None → `NOT_RECORDED`.
 5. Integrity checks on the selected row (§6); any failure → exception.
 6. Map the row's `status` to `READY` or `NOT_READY`.
@@ -167,9 +169,10 @@ The UUID alone selects one authorization row, hence one generation. The contract
 | Authorization's VendorOrder equals `expected_vendor_order_ref` | authorization → vendor order relation | `IDENTITY_MISMATCH` (`vendor_order`) |
 | VendorOrder's Store equals `expected_store_ref` | vendor order → store | `IDENTITY_MISMATCH` (`store`) |
 | Authorization generation equals `expected_generation` | authorization row | `IDENTITY_MISMATCH` (`generation`) |
-| Selected readiness row's `store_id` equals the authorization's Store | readiness row vs persisted relations | exception `ReadinessSourceInconsistent` |
-| Selected row's `status` is `READY` or `NOT_READY`; `revision` ≥ 1 | readiness row | exception `ReadinessSourceInconsistent` |
-| No duplicate latest revision | guaranteed by the unique `(authorization, revision)` constraint; checked defensively | exception if more than one row has the maximum revision |
+| Selected readiness row's `store_id` equals the authorization's Store | readiness row vs persisted relations | exception `ReadinessSourceInconsistent`, code `READINESS_ROW_STORE_MISMATCH` (§8.1) |
+| Selected row's `status` is `READY` or `NOT_READY` | readiness row | exception `ReadinessSourceInconsistent`, code `READINESS_ROW_STATUS_UNSUPPORTED` (§8.1) |
+| Selected row's `revision` ≥ 1 | readiness row | exception `ReadinessSourceInconsistent`, code `READINESS_ROW_REVISION_INVALID` (§8.1) |
+| No duplicate latest revision | guaranteed by the unique `(authorization, revision)` constraint; checked defensively | exception `ReadinessSourceInconsistent`, code `READINESS_DUPLICATE_LATEST_REVISION` (§8.1), if more than one row has the maximum revision |
 | ~~Revision history is contiguous~~ — **superseded (U-3 decided):** not checked per request; the unique `(authorization, revision)` constraint and the latest-revision lookup are sufficient for this contract. A deeper gap audit is a separate bounded task. | — | — |
 
 Rules that follow: a mismatch between the caller's claim and Stores' persisted truth is a **normal typed outcome** (the caller learns its Shipment's identity disagrees and treats it as an ambiguous-data case under O-10); an inconsistency **inside** Stores' own data is an **exceptional failure**. Neither is auto-corrected. The port performs no write and does not repair rows. The **recording** of a rejected or ambiguous attempt for operational review remains a WP-C design concern (O-10) and is not part of this contract.
@@ -197,7 +200,7 @@ Rules that follow: a mismatch between the caller's claim and Stores' persisted t
 | Caller's identity claim disagrees with Stores | normal result `IDENTITY_MISMATCH` | Not admitted; ambiguous-data case (O-10). |
 | Authorization revoked | normal result `AUTHORIZATION_NOT_ACTIVE` | Not admitted. |
 | Invalid input (bad types, duplicates, over bound) | exception `ReadinessPortInputError` | Caller bug; fail closed. |
-| Stores' own data inconsistent or ambiguous | exception `ReadinessSourceInconsistent` (carries authorization UUIDs and a reason code, no row values) | Fail closed; ambiguous-data case (O-10). |
+| Stores' own data inconsistent or ambiguous | exception `ReadinessSourceInconsistent` (carries one `(authorization UUID, stable reason code)` pair per affected authorization, no row values; §8.1) | Fail closed; ambiguous-data case (O-10). |
 | Port or database unavailable, statement error, timeout | exception `ReadinessSourceUnavailable` (wraps the database error) | Fail closed; retryable. |
 
 Rules:
@@ -207,6 +210,28 @@ Rules:
 - The port has no retry, cache or fallback.
 - Exception classes are Stores-owned types distinct from Django `ValidationError`, so callers can tell "your input is wrong" from "the source is broken" from "the source is down". **HTTP status mapping is not defined here**; it belongs to WP-E.
 - The port never raises for ordinary business outcomes.
+
+### 8.1 Reason-code contract for `ReadinessSourceInconsistent` (Q-13 — **RESOLVED — owner approved, 2026-12-15**)
+
+The port defines **five** stable, machine-readable reason codes. They are strings (ASCII upper snake case, ≤ 64 characters) and part of the contract:
+
+| Code | Raised when | Source check |
+|---|---|---|
+| `AUTHORIZATION_STATUS_UNSUPPORTED` | the persisted Authorization status is neither `ACTIVE` nor `REVOKED` | §5 step 3 |
+| `READINESS_ROW_STORE_MISMATCH` | the selected readiness row's Store differs from the Authorization's Store | §6 |
+| `READINESS_ROW_STATUS_UNSUPPORTED` | the selected readiness row's status is neither `READY` nor `NOT_READY` | §6 |
+| `READINESS_ROW_REVISION_INVALID` | the selected readiness row's revision is below 1 | §6 |
+| `READINESS_DUPLICATE_LATEST_REVISION` | more than one readiness row has the maximum revision (defensive; the unique `(authorization, revision)` constraint should prevent it) | §6 |
+
+Rules:
+1. **Codes are the contract; text is not.** Exception messages and raw database messages are never a substitute for, and are never parsed instead of, the code.
+2. The exception identifies each affected Authorization by its **UUID** and the **reason code**, and nothing else: no persisted Store value, no readiness row content, no foreign identity.
+3. **Deterministic multi-item representation.** The port evaluates every query of the batch before raising. The exception exposes an immutable, ordered collection of `(authorization_uuid_ref, reason_code)` pairs — **one pair per affected Authorization, ordered by the item's position in the input batch** — so identical inputs and data always give an identical collection. If several checks would fail for one Authorization, the **first failing check in this fixed order** is reported: `AUTHORIZATION_STATUS_UNSUPPORTED`, `READINESS_ROW_STORE_MISMATCH`, `READINESS_ROW_STATUS_UNSUPPORTED`, `READINESS_ROW_REVISION_INVALID`, `READINESS_DUPLICATE_LATEST_REVISION` (the order is a proposed detail of the approved code set). The exception still aborts the **whole** call (§5): no normal result of the batch is returned alongside it.
+4. **Consumer mapping.** `MissionPlanningRecord.rejection_reason_code` records only the **general** cause `READINESS_SOURCE_INCONSISTENT`; `MissionPlanningEvidence.diagnostic_code` records the **exact** port reason code of the affected Shipment (see LOG-931 §6).
+5. **`ReadinessSourceUnavailable` is unchanged:** an infrastructure exception (§8, clarification B). It never produces a business outcome and never an audited source-inconsistency rejection.
+6. **Change control.** Adding, renaming or removing a code requires architecture review and **synchronized** updates to this contract, `LOG-931_WP_C_PHYSICAL_DESIGN.md` and the database catalog proposal (the evidence `diagnostic_code` CHECK).
+
+*Supersedes:* earlier wording that the reason-code value set was undefined (§8 table, §13, §14.5 as originally written). *Status:* approved contract content; exact class and attribute names remain proposed until the implementation package is authorized.
 
 ---
 
@@ -260,7 +285,7 @@ A future, separately authorized implementation work package should be accepted o
 
 1. **Contract shape:** public function, frozen slotted DTOs and the exception types exactly as in §4 and §8 (or as amended by the architect in §14); no Django model, QuerySet or manager leaves the module; the module imports nothing from `logistics`.
 2. **Outcome matrix:** targeted tests cover `READY`, `NOT_READY` after an earlier `READY`, `NOT_RECORDED`, `UNKNOWN_AUTHORIZATION`, each `IDENTITY_MISMATCH` field, `AUTHORIZATION_NOT_ACTIVE` (including a `READY` history under a revoked generation), and input-order preservation in a mixed batch.
-3. **Integrity cases:** a row with a Store differing from its authorization's Store, and an unsupported status each raise `ReadinessSourceInconsistent` and abort the whole batch; no data is changed.
+3. **Integrity cases:** each of the five §8.1 conditions raises `ReadinessSourceInconsistent` with exactly its stable code and the affected Authorization UUID, aborts the whole batch, and changes no data; a batch with several affected authorizations yields the deterministic, input-ordered `(UUID, code)` collection of §8.1; the exception exposes no Store value or row content.
 4. **Input validation:** empty, oversized, duplicate, wrong-type, non-canonical ref, non-positive or boolean generation inputs raise `ReadinessPortInputError`.
 5. **Non-locking and read-only:** captured SQL (via a statement wrapper that records without changing behaviour) contains no `FOR UPDATE`/`FOR SHARE`, no write statement, and a constant statement count independent of batch size; the port opens no atomic block or savepoint.
 6. **Failure semantics:** a simulated database error surfaces as `ReadinessSourceUnavailable` and is never converted to a typed outcome; a consumer harness proves that only `READY` admits.
@@ -320,6 +345,7 @@ Classes: **Approved decision** = settled by the architect; **Open** = deliberate
 | U-7 | Scalar references must be **canonical positive decimal strings** (ASCII, no sign, no leading zero, no whitespace, value ≥ 1). Non-canonical, malformed or non-positive values are rejected as input errors, never coerced. (The generation remains a positive integer, booleans rejected.) | Approved decision |
 | U-8 | The exact isolation-level decision is **left open**. The contract does not claim stronger consistency than the implementation or the database guarantees; §9 states only what a single statement or snapshot delivers, and the effective deployed isolation level remains unqualified (LOG-908). | **Open** |
 | U-9 | The Read Port is read-only and non-locking, creates no transaction or savepoint, and does not require an outer transaction. | Approved decision |
+| Q-13 | Reason-code contract of `ReadinessSourceInconsistent`: five stable codes `AUTHORIZATION_STATUS_UNSUPPORTED`, `READINESS_ROW_STORE_MISMATCH`, `READINESS_ROW_STATUS_UNSUPPORTED`, `READINESS_ROW_REVISION_INVALID`, `READINESS_DUPLICATE_LATEST_REVISION`; rules in §8.1. **RESOLVED — owner approved (2026-12-15, LOG-932).** | Approved decision |
 
 Additional clarifications:
 
@@ -343,6 +369,7 @@ Additional clarifications:
 | Contract design (§4–§9) | Architecture decisions recorded in §14.4; naming and layout details remain proposed; **not implemented**. |
 | U-1..U-7, U-9 and clarifications A and B | Approved decisions (§14.4). |
 | U-8 isolation-level decision | **Open**. |
+| Q-13 `ReadinessSourceInconsistent` reason codes (§8.1) | **RESOLVED — owner approved** (2026-12-15). Read Port still **not implemented**. |
 | Requirements for WP-D (Store active status, VendorOrder operational status) | Recorded (§14.5); not designed. |
 | WP-C, WP-D, WP-E | Not started; each needs its own review and authorization. |
 | O-09, O-12 | Not designed here; independent packages. |
