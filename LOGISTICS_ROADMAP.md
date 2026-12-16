@@ -1,3 +1,16 @@
+## LOG-936 — WP-D call graph and transaction-boundary source audit (2026-12-16)
+
+Canonical audit: `LOG-936_WP_D_CALL_GRAPH_AND_TRANSACTION_BOUNDARY_SOURCE_AUDIT.md`.
+
+- Current main source contains the Mission creation helper, but no WP-D orchestration service or Mission-creation route. Logistics URLs expose only Offer creation/listing and Offer acceptance.
+- The existing helper is atomic, performs an idempotency-key hint lookup before Shipment locks, exact snapshot verification after Shipment locks, locks Shipments without explicit PK ordering, and contains a further nested atomic block around C1 creation.
+- Existing Operations `has_permission` reads Membership without `select_for_update`; it is not the A0-U/A0-M locked revalidation protocol.
+- Tracked settings do not enable `ATOMIC_REQUESTS` or transaction middleware, and no D-12 isolation setup exists in the inspected source. External deployment wrappers remain outside this source-only conclusion.
+- Logistics migrations end at 0015 on audited main; WP-C Planning Record/Evidence and migration 0016 are absent.
+- No tests/CI/runtime validation were run. Physical Design Freeze remains NO; WP-C/WP-D implementation and runtime tests remain separately unauthorized; progress remains 40%.
+
+---
+
 ## LOG-934 — WP-C / WP-D transaction-boundary reconciliation (2026-12-16)
 
 **Status: owner-approved architecture target (LOG-935 / D-14..D-17); documentation only, not implemented.** This entry is an explicit reconciliation overlay for the transaction/savepoint boundary. It does not reopen D-1..D-13, O-01..O-12 or U-1..U-9, and it does not authorize implementation or tests.
