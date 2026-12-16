@@ -29,7 +29,7 @@ Canonical proposal: `LOG-934_WP_C_TRANSACTION_BOUNDARY_AND_ROLLBACK_RECONCILIATI
 
 ---
 
-**Documents affected:** `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` §5.1; `LOG-931_WP_C_PHYSICAL_DESIGN.md` §10 and §10.1 (historical conflicting wording explicitly superseded); `LOGISTICS_ARCHITECTURE.md` writer-to-phase crosswalk for `MISSION_PLAN_CREATE`. LOG-934 remains a proposal pending owner approval. No implementation or tests authorized.
+**Documents affected:** `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` §5.1; `LOG-931_WP_C_PHYSICAL_DESIGN.md` §10 and §10.1 (historical conflicting wording explicitly superseded); `LOGISTICS_ARCHITECTURE.md` writer-to-phase crosswalk for `MISSION_PLAN_CREATE`. LOG-934/LOG-935 is an owner-approved architecture decision; LOG-936 records the current source gaps. No implementation or tests authorized.
 
 ---
 
