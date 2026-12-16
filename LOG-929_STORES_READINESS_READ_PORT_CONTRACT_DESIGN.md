@@ -6,7 +6,9 @@
 - Work package: WP-B of LOG-928 (decisions O-01 and O-05)
 - Nature: **documentation-only contract design.** No Python, model, migration, SQL, Django command, test, CI or workflow was changed or run. The port is **not implemented**.
 - Evidence class: **source inference** from the files in §2.5, plus general PostgreSQL documented behaviour where stated. Nothing here is SQL-confirmed, catalog-confirmed or runtime-reproduced.
-- Status words: **Existing** = present in source at the base commit. **Proposed** = this document's contract proposal, awaiting architecture review. **Open** = undecided (only U-8 remains; §14.4).
+- Status words: **Existing** = present in source at the base commit. **Proposed** = this document's contract proposal, awaiting architecture review. **Open** = undecided (none remain: U-8 was resolved by owner decision D-12, LOG-933, 2026-12-16; §9.1, §14.4).
+
+**U-8 resolution (owner approved, 2026-12-16; LOG-933, D-12):** the WP-C transaction uses `READ COMMITTED`; the Read Port contract itself stays read-only, non-locking, transaction-free and gives no isolation guarantee for standalone use (§9.1). U-9 is unchanged. Earlier statements that U-8 is open are historical. Still a design proposal; not implemented; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
 
 **Q-13 resolution (owner approved, 2026-12-15; LOG-932):** the stable reason codes carried by `ReadinessSourceInconsistent` are defined in the new §8.1 (five codes). Earlier statements in this document that the reason-code value set is undefined are superseded by §8.1. The Read Port remains a **design proposal, not implemented**; U-8 remains open; Physical Design Freeze NO; Global Implementation Authorization NO-GO.
 
@@ -247,6 +249,12 @@ Properties:
 - **No prevention guarantee.** The result does **not** prevent a concurrent or later readiness change, nor a later revocation. It is a point-in-time admission input. The authoritative physical gate remains the Store handover validation at Pickup (§2.3), and the readiness re-check at Offer issuance is the separately recorded O-12 requirement.
 - **Cost.** Bounded batch, index-supported latest lookup, constant statement count.
 
+### 9.1 Isolation: WP-C transaction versus the independent Read Port (U-8 **RESOLVED** — D-12, owner-approved 2026-12-16)
+- **Decision D-12 (recorded in `LOG-931_WP_C_PHYSICAL_DESIGN.md` §10.1):** the WP-C orchestration transaction uses PostgreSQL `READ COMMITTED`, limited to that transaction, set before its first query; WP-C owns the transaction start and fails closed if it is nested or the level cannot be set first. No global Django `DATABASES` or other-module change.
+- **Read Port contract boundary (unchanged by D-12, U-9 preserved):** the port is read-only and non-locking, creates no transaction or savepoint, needs no outer transaction, and **guarantees no particular isolation level for standalone use**. When called from WP-C it simply **follows the calling transaction's isolation** (here `READ COMMITTED`). The port does not set an isolation level and must not try to.
+- **No stronger guarantee:** the result is the latest committed readiness assertion visible to the statement at read time; it does not keep readiness stable until the end of the caller's transaction and does not prevent later change. The Offer-time re-check (O-12, separate package) and Pickup/Handover validation remain independently required.
+- *Supersedes* the wording above (§9 "Read consistency boundary", §2.4) that treated the isolation level as undecided; those statements remain accurate as to what a single statement or snapshot delivers.
+
 ---
 
 ## 10. Lock-order compatibility with LOG-846
@@ -289,7 +297,7 @@ A future, separately authorized implementation work package should be accepted o
 4. **Input validation:** empty, oversized, duplicate, wrong-type, non-canonical ref, non-positive or boolean generation inputs raise `ReadinessPortInputError`.
 5. **Non-locking and read-only:** captured SQL (via a statement wrapper that records without changing behaviour) contains no `FOR UPDATE`/`FOR SHARE`, no write statement, and a constant statement count independent of batch size; the port opens no atomic block or savepoint.
 6. **Failure semantics:** a simulated database error surfaces as `ReadinessSourceUnavailable` and is never converted to a typed outcome; a consumer harness proves that only `READY` admits.
-7. **Context neutrality:** works in autocommit and inside a caller's `atomic` block.
+7. **Context neutrality:** works in autocommit and inside a caller's `atomic` block. The port neither sets nor asserts an isolation level (§9.1); standalone use carries no isolation guarantee.
 8. **Privacy:** an assertion enumerates the DTO fields and fails if any additional field appears; no actor, idempotency key or foreign identity is present.
 9. **Concurrency (separately authorized, PostgreSQL):** a reader is not blocked by a writer holding the authorization chain and an uncommitted readiness insert; the reader sees only the committed latest revision; results classified as SQL-confirmed or runtime-reproduced only where actually observed.
 10. **Boundary tests:** Stores writers, Orders models and Pickup are unchanged; no new migration.
@@ -314,7 +322,7 @@ No implementation of the port; no model or migration change; no change to Accoun
 | F. Failure semantics | Typed results for business outcomes; three exception classes for input, inconsistency and unavailability; only `READY` admits. |
 | G. Ownership | As §3. |
 
-### 14.3 Questions as originally posed (historical; resolved in §14.4 except U-8)
+### 14.3 Questions as originally posed (historical; resolved in §14.4; U-8 later resolved by D-12, LOG-933)
 
 | ID | Question |
 |---|---|
@@ -343,7 +351,7 @@ Classes: **Approved decision** = settled by the architect; **Open** = deliberate
 | U-5 | Module location: `stores/readiness_read_port.py`. | Approved decision |
 | U-6 | `recorded_at` is preserved as audit/evidence metadata only; it has no expiry or decision meaning. | Approved decision |
 | U-7 | Scalar references must be **canonical positive decimal strings** (ASCII, no sign, no leading zero, no whitespace, value ≥ 1). Non-canonical, malformed or non-positive values are rejected as input errors, never coerced. (The generation remains a positive integer, booleans rejected.) | Approved decision |
-| U-8 | The exact isolation-level decision is **left open**. The contract does not claim stronger consistency than the implementation or the database guarantees; §9 states only what a single statement or snapshot delivers, and the effective deployed isolation level remains unqualified (LOG-908). | **Open** |
+| U-8 | The exact isolation-level decision is **left open**. The contract does not claim stronger consistency than the implementation or the database guarantees; §9 states only what a single statement or snapshot delivers, and the effective deployed isolation level remains unqualified (LOG-908). *(Superseded 2026-12-16: resolved by D-12 — WP-C transaction `READ COMMITTED`; see §9.1.)* | **RESOLVED (LOG-933, D-12)** |
 | U-9 | The Read Port is read-only and non-locking, creates no transaction or savepoint, and does not require an outer transaction. | Approved decision |
 | Q-13 | Reason-code contract of `ReadinessSourceInconsistent`: five stable codes `AUTHORIZATION_STATUS_UNSUPPORTED`, `READINESS_ROW_STORE_MISMATCH`, `READINESS_ROW_STATUS_UNSUPPORTED`, `READINESS_ROW_REVISION_INVALID`, `READINESS_DUPLICATE_LATEST_REVISION`; rules in §8.1. **RESOLVED — owner approved (2026-12-15, LOG-932).** | Approved decision |
 
@@ -368,7 +376,7 @@ Additional clarifications:
 | O-05 stable UUID identity | Decided (WP-A); applied here. |
 | Contract design (§4–§9) | Architecture decisions recorded in §14.4; naming and layout details remain proposed; **not implemented**. |
 | U-1..U-7, U-9 and clarifications A and B | Approved decisions (§14.4). |
-| U-8 isolation-level decision | **Open**. |
+| U-8 isolation-level decision | **RESOLVED** — D-12 (LOG-933, 2026-12-16): WP-C transaction `READ COMMITTED`; Read Port gives no standalone isolation guarantee (§9.1). Port still **not implemented**. |
 | Q-13 `ReadinessSourceInconsistent` reason codes (§8.1) | **RESOLVED — owner approved** (2026-12-15). Read Port still **not implemented**. |
 | Requirements for WP-D (Store active status, VendorOrder operational status) | Recorded (§14.5); not designed. |
 | WP-C, WP-D, WP-E | Not started; each needs its own review and authorization. |
