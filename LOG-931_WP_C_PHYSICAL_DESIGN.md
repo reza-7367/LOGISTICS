@@ -1,6 +1,8 @@
 # LOG-931 — WP-C Physical Design Preflight (MissionPlanningRecord / MissionPlanningEvidence)
 
-Status: **DESIGN ONLY — proposal for architecture review.** Date: 2026-12-15.
+Status: **DESIGN PROPOSAL — not implemented.** Date: 2026-12-15.
+
+> **Owner decisions recorded (2026-12-15, LOG-932):** D-1..D-11 are **owner-approved** (§13). **Q-13 is RESOLVED — owner approved** (five Port reason codes, LOG-929 §8.1). The record-level and evidence-level reason catalogs are now **separate** (§6). **U-8 (isolation level) remains OPEN.** This approval authorizes **no implementation and no tests**: Physical Design Freeze **NO**, Global Implementation Authorization **NO-GO**, WP-C implementation **not authorized**, WP-D/WP-E not started. Earlier proposal wording below is kept as history and marked superseded where it differs (e.g. the former single "one catalog" rule and the open status of Q-13).
 Base: `main` @ `2a432424a91c609337c484215fb2e38bcb047a89` (verified; merge of PR #79). Reference design: `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (with its review corrections).
 **Physical Design Freeze: NO** (until the architect's final approval). **Global Implementation Authorization: NO-GO.** WP-C implementation is **not authorized**; WP-D and WP-E are not started; O-09 and O-12 are out of scope; `LOGISTICS_ARCHITECTURE.md` is unchanged. O-01..O-12 are not reopened. SI-1 stays withdrawn.
 
@@ -94,12 +96,14 @@ Table `logistics_missionplanningevidence`. One row per **resolved** Shipment; un
 2. `readiness_revision` and `readiness_recorded_at` are NOT NULL **iff** `readiness_outcome IN ('READY','NOT_READY')`.
 3. `verified_readiness_store_ref` is NOT NULL **iff** `readiness_outcome IN ('READY','NOT_READY','NOT_RECORDED')` (corrects CORR-01).
 4. `UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH`, `AUTHORIZATION_NOT_ACTIVE`: revision, recorded_at, verified Store ref all NULL.
-5. `NOT_EVALUATED` / `AFFECTED_BY_SOURCE_INCONSISTENCY`: all readiness columns NULL. `AFFECTED_BY_SOURCE_INCONSISTENCY` is used **only** for a Shipment named by a port `ReadinessSourceInconsistent`; its `diagnostic_code` is `READINESS_SOURCE_INCONSISTENT`. `NOT_EVALUATED` has an empty `diagnostic_code`, **except** the Shipment that failed a local pre-port source check (SI-2, SI-3 or the canonical-reference check), whose `diagnostic_code` is that check's catalog code. For `EVALUATED` rows `diagnostic_code` is `READINESS_UNKNOWN_AUTHORIZATION` for outcome `UNKNOWN_AUTHORIZATION`, `READINESS_IDENTITY_MISMATCH` for `IDENTITY_MISMATCH`, and empty otherwise. These pairings are expressible as a DB CHECK (part of `log_mpe_readiness_shape`).
-6. **Mismatch flags (Option C).** `readiness_outcome='IDENTITY_MISMATCH'` ⇔ **at least one** of `mismatch_vendor_order`, `mismatch_store`, `mismatch_generation` is TRUE. For every other state (every other outcome, and `NOT_EVALUATED` / `AFFECTED…` where the outcome is NULL) **all three flags are FALSE**. No flag may be TRUE outside `IDENTITY_MISMATCH`. Enforced by `log_mpe_mismatch_flags` (§7). This rule applies to Option C; if the owner chooses Option B or A (D-2), an equivalent database rule must be specified first.
+5. `NOT_EVALUATED` / `AFFECTED_BY_SOURCE_INCONSISTENCY`: all readiness columns NULL. `AFFECTED_BY_SOURCE_INCONSISTENCY` is used **only** for a Shipment named in a port `ReadinessSourceInconsistent`; its `diagnostic_code` is the **exact Port reason code** for that Shipment (one of the five LOG-929 §8.1 codes), **not** the generic record-level `READINESS_SOURCE_INCONSISTENT` *(supersedes the earlier rule that stored the generic code)*. `NOT_EVALUATED` has an empty `diagnostic_code`, **except** the Shipment that failed a local pre-port source check (SI-2, SI-3 or the canonical-reference check), whose `diagnostic_code` is that check's code. For `EVALUATED` rows `diagnostic_code` is `READINESS_UNKNOWN_AUTHORIZATION` for outcome `UNKNOWN_AUTHORIZATION`, `READINESS_IDENTITY_MISMATCH` for `IDENTITY_MISMATCH`, and empty otherwise. These pairings are expressible as a DB CHECK (part of `log_mpe_readiness_shape`).
+6. **Mismatch flags (Option C).** `readiness_outcome='IDENTITY_MISMATCH'` ⇔ **at least one** of `mismatch_vendor_order`, `mismatch_store`, `mismatch_generation` is TRUE. For every other state (every other outcome, and `NOT_EVALUATED` / `AFFECTED…` where the outcome is NULL) **all three flags are FALSE**. No flag may be TRUE outside `IDENTITY_MISMATCH`. Enforced by `log_mpe_mismatch_flags` (§7). This rule is the approved design: **Option C is owner-approved (D-2)**, so the three Boolean fields are the selected representation. *(Superseded wording: an earlier draft said a different database rule would be needed if the owner chose Option B or A; that contingency no longer applies.)*
 
 What the DB **cannot** check without a trigger: that the Store ref equals the Shipment's, that a position set is contiguous or equals the manifest, that the evidence count equals the record's Shipment count, and that a `CREATED` record's evidence is all `READY`. These are **service-level** invariants (acceptance tests, §11), not database guarantees.
 
 ## 5. Mismatch representation and JSON/PostgreSQL analysis (Q-10)
+
+> **Current authoritative state:** **Option C is owner-approved (D-2, 2026-12-15).** The three independent Boolean fields `mismatch_vendor_order`, `mismatch_store` and `mismatch_generation` are the selected design. Options A and B below are **historical alternatives**, kept only for the rationale; they are not pending choices.
 
 LOG-929 defines a closed set of three names (`vendor_order`, `store`, `generation`). Options:
 
@@ -107,34 +111,59 @@ LOG-929 defines a closed set of three names (`vendor_order`, `store`, `generatio
 |---|---|---|---|
 | **A** JSONB array | `JSONField(default=list)` | `jsonb_typeof(col)='array'`; `jsonb_array_length(col) <= 3`; `col <@ '["vendor_order","store","generation"]'::jsonb` (every element in the allowed set) **[PG-doc]** | **No-duplicates is not enforceable in a CHECK**: containment is set-like (`["store","store"] <@ [...]` is true) and a CHECK cannot contain a subquery **[PG-doc]**. Only a user-defined IMMUTABLE SQL function (separate guard migration) or `save()` could reject duplicates. |
 | **B** smallint bitmask | `PositiveSmallIntegerField(default=0)` | `CHECK 0 <= mask <= 7` — total enforcement of range; no duplicates by construction | Opaque to readers; bit→name map lives in code (documented constants). |
-| **C** three booleans | `mismatch_vendor_order`, `mismatch_store`, `mismatch_generation` (`BooleanField(default=False)`) | Everything: only three states, no duplicates, no other names, shape check ("any true ⇒ outcome IDENTITY_MISMATCH") | Three columns; adding a name needs a migration. |
+| **C** three booleans — **APPROVED (D-2)** | `mismatch_vendor_order`, `mismatch_store`, `mismatch_generation` (`BooleanField(default=False)`) | Everything: only three states, no duplicates, no other names, shape check ("any true ⇒ outcome IDENTITY_MISMATCH") | Three columns; adding a name needs a migration. |
 
-**Recommendation: Option C.** It gives true database guarantees with no JSON-specific risk, queries cleanly, and matches the contract's closed set. Django/PostgreSQL concerns for Option A that drive this: (a) validation in `save()` or a form does not protect raw SQL or `bulk` bypass paths; (b) Django 6.1 needs a custom `Func` for `jsonb_array_length`/`<@` inside `CheckConstraint`, and JSON literals in DDL CHECKs need explicit `::jsonb` casts — an area where migration drift (`makemigrations --check` differences) is a known risk and which was **not tested here**; (c) no duplicate guarantee. **Owner decision D-2:** C (recommended), B, or A with a separate SQL function; whichever is chosen, no claim of DB-level uniqueness for A may be made without that function.
+**Historical recommendation, now approved as D-2: Option C.** It gives true database guarantees with no JSON-specific risk, queries cleanly, and matches the contract's closed set. Django/PostgreSQL concerns for Option A that drive this: (a) validation in `save()` or a form does not protect raw SQL or `bulk` bypass paths; (b) Django 6.1 needs a custom `Func` for `jsonb_array_length`/`<@` inside `CheckConstraint`, and JSON literals in DDL CHECKs need explicit `::jsonb` casts — an area where migration drift (`makemigrations --check` differences) is a known risk and which was **not tested here**; (c) no duplicate guarantee. **Decision D-2 (approved 2026-12-15): Option C.** Options A and B are not selected. Historical note: no claim of DB-level uniqueness could have been made for A without a separate SQL function.
 
-## 6. Reason-code catalog and `diagnostic_code` relationship (**[proposal]**)
+## 6. Reason-code catalogs — record level and evidence level (**separate**; approved D-6, Q-13)
 
-`rejection_reason_code` (record) and `diagnostic_code` (evidence) draw from **one** catalog (length ≤ 64; longest 35):
+*(Supersedes the earlier text of this section, which said both fields draw from one catalog.)* The two fields now have **two separately defined catalogs**. They overlap but are **not identical**, and no rule or test may require them to be identical. Lengths ≤ 64 (longest code 35 characters).
 
-| Code | Source | Record-level | Evidence-level |
-|---|---|---|---|
-| `READINESS_UNKNOWN_AUTHORIZATION` | port outcome | yes | row with that outcome |
-| `READINESS_IDENTITY_MISMATCH` | port outcome | yes | row with that outcome (+ mismatch flags) |
-| `READINESS_SOURCE_INCONSISTENT` | `ReadinessSourceInconsistent` | yes | `AFFECTED…` rows (port reason code carried separately in code form, §6.1) |
-| `SHIPMENT_SNAPSHOT_HASH_MISMATCH` | SI-2 | yes | the failing row |
-| `SHIPMENT_SNAPSHOT_IDENTITY_MISMATCH` | SI-3 | yes | the failing row |
-| `SHIPMENT_SOURCE_REF_NONCANONICAL` (32 chars) | pre-port source-reference check (Q-12) | yes | the failing row (state `NOT_EVALUATED`) |
+### 6.1 Record-level catalog — `MissionPlanningRecord.rejection_reason_code` (six codes; DB CHECK `log_mpr_reason_enum`)
+| Code | Source |
+|---|---|
+| `READINESS_UNKNOWN_AUTHORIZATION` | port outcome `UNKNOWN_AUTHORIZATION` |
+| `READINESS_IDENTITY_MISMATCH` | port outcome `IDENTITY_MISMATCH` |
+| `READINESS_SOURCE_INCONSISTENT` | any `ReadinessSourceInconsistent` (general cause; exact cause is on the evidence rows) |
+| `SHIPMENT_SNAPSHOT_HASH_MISMATCH` | SI-2 |
+| `SHIPMENT_SNAPSHOT_IDENTITY_MISMATCH` | SI-3 |
+| `SHIPMENT_SOURCE_REF_NONCANONICAL` | pre-port canonical-reference check (Q-12, D-11) |
 
-*(Supersedes LOG-930's single `SHIPMENT_SOURCE_IDENTITY_INCONSISTENT` — CORR-05.)* Rule: the record code is the **first** classified failure in the fixed evaluation order: local source checks per Shipment in manifest order — SI-2, SI-3, then the canonical-reference check (`SHIPMENT_SOURCE_REF_NONCANONICAL`) — followed, only if all local checks passed, by port results in manifest order; evidence rows carry per-Shipment codes (the first failing local check of that Shipment). The closed catalog has **six** codes: `READINESS_UNKNOWN_AUTHORIZATION`, `READINESS_IDENTITY_MISMATCH`, `READINESS_SOURCE_INCONSISTENT`, `SHIPMENT_SNAPSHOT_HASH_MISMATCH`, `SHIPMENT_SNAPSHOT_IDENTITY_MISMATCH`, `SHIPMENT_SOURCE_REF_NONCANONICAL`; it is enforced by DB `CHECK IN (...)` on both `rejection_reason_code` and `diagnostic_code` (empty string allowed on evidence only). **Extending the catalog requires an architect-approved migration** (owner decision D-6: DB-enforced catalog vs. service-enforced only).
+The record-level CHECK permits **only** these six codes (and NULL for `CREATED`, per `log_mpr_outcome_shape`).
 
-### 6.1 Port reason code for batch inconsistency
-LOG-929 says `ReadinessSourceInconsistent` carries authorization UUIDs plus "a reason code". That reason code's value set is **not** defined in LOG-929; this design stores only `READINESS_SOURCE_INCONSISTENT` and does not persist the port's code until it is defined (open item Q-13). **Q-13 must be resolved before WP-C implementation is authorized.**
+### 6.2 Evidence-level diagnostic catalog — `MissionPlanningEvidence.diagnostic_code` (ten codes plus empty string; DB CHECK `log_mpe_enums`)
+| Code | Used when |
+|---|---|
+| `READINESS_UNKNOWN_AUTHORIZATION` | `EVALUATED` row with outcome `UNKNOWN_AUTHORIZATION` |
+| `READINESS_IDENTITY_MISMATCH` | `EVALUATED` row with outcome `IDENTITY_MISMATCH` (+ mismatch flags) |
+| `SHIPMENT_SNAPSHOT_HASH_MISMATCH` | failing Shipment, SI-2 (`NOT_EVALUATED`) |
+| `SHIPMENT_SNAPSHOT_IDENTITY_MISMATCH` | failing Shipment, SI-3 (`NOT_EVALUATED`) |
+| `SHIPMENT_SOURCE_REF_NONCANONICAL` | failing Shipment, canonical-reference check (`NOT_EVALUATED`) |
+| `AUTHORIZATION_STATUS_UNSUPPORTED` | `AFFECTED_BY_SOURCE_INCONSISTENCY`, exact Port code (LOG-929 §8.1) |
+| `READINESS_ROW_STORE_MISMATCH` | same |
+| `READINESS_ROW_STATUS_UNSUPPORTED` | same |
+| `READINESS_ROW_REVISION_INVALID` | same |
+| `READINESS_DUPLICATE_LATEST_REVISION` | same |
+| *(empty string)* | not applicable: `EVALUATED` rows with other outcomes and `NOT_EVALUATED` rows with no local failure |
+
+`READINESS_SOURCE_INCONSISTENT` is **not** an evidence-level code: it is the record-level general cause; the evidence row carries the exact Port code.
+
+### 6.3 Service-level mapping (must agree with the CHECKs)
+- Port `UNKNOWN_AUTHORIZATION` / `IDENTITY_MISMATCH` → record code of the same name; evidence code of the same name on that row.
+- `ReadinessSourceInconsistent` → record `READINESS_SOURCE_INCONSISTENT`; each affected Shipment (matched by Authorization UUID from the exception's `(UUID, code)` pairs, LOG-929 §8.1) → `AFFECTED_BY_SOURCE_INCONSISTENCY` with `diagnostic_code` = that exact Port code; every other Shipment of the batch → `NOT_EVALUATED`, empty code; no readiness outcome is fabricated.
+- Local checks → record code = first failure in the fixed order: per Shipment in manifest order, SI-2, SI-3, canonical-reference check; only if all local checks passed are port results considered (port outcomes in manifest order). Evidence carries each failing Shipment's first failing local check.
+- `ReadinessSourceUnavailable` → no record, no evidence (infrastructure; whole transaction rolls back, 503).
+- Adding or changing any code requires architecture review and **synchronized** updates to LOG-929 §8.1 (Port codes), this section and the CHECK proposal.
+
+### 6.4 Q-13 (RESOLVED — owner approved, 2026-12-15)
+The Port reason-code contract is defined in `LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md` §8.1. The earlier statements here that the value set was undefined, that only `READINESS_SOURCE_INCONSISTENT` is stored, and that Q-13 blocks authorization are **superseded**.
 
 ## 7. Constraints and indexes (names ≤ 30 characters for indexes; all ≤ 63)
 
 | Table | Name | Kind | Definition |
 |---|---|---|---|
 | Record | `log_mpr_outcome_shape` | CHECK | `(outcome='CREATED' AND mission_id IS NOT NULL AND rejection_reason_code IS NULL AND store_ref IS NOT NULL) OR (outcome='REJECTED_AMBIGUOUS' AND mission_id IS NULL AND rejection_reason_code IS NOT NULL AND store_ref IS NULL)` |
-| Record | `log_mpr_outcome_enum` / `log_mpr_role_enum` / `log_mpr_reason_enum` | CHECK | `IN (…)` lists; `log_mpr_reason_enum` contains the six catalog codes of §6 (including `SHIPMENT_SOURCE_REF_NONCANONICAL`) |
+| Record | `log_mpr_outcome_enum` / `log_mpr_role_enum` / `log_mpr_reason_enum` | CHECK | `IN (…)` lists; `log_mpr_reason_enum` contains **only** the six record-level codes of §6.1 |
 | Record | `log_mpr_fingerprint_hex` | CHECK | `request_fingerprint ~ '^[0-9a-f]{64}$'` (Django `__regex`) |
 | Record | `log_mpr_key_length` | CHECK | `char_length(client_idempotency_key) BETWEEN 1 AND 128` |
 | Record | `log_mpr_fp_version_positive` | CHECK | `request_fingerprint_version >= 1` |
@@ -149,7 +178,7 @@ LOG-929 says `ReadinessSourceInconsistent` carries authorization UUIDs plus "a r
 | Evidence | `log_mpe_record_pos_uniq` | UNIQUE | `(planning_record_id, position)` |
 | Evidence | `log_mpe_pos_gen_positive` | CHECK | `position >= 1 AND generation >= 1` |
 | Evidence | `log_mpe_readiness_shape` | CHECK | rules 1–5 of §4.2 (rule 6 is the separate `log_mpe_mismatch_flags`) |
-| Evidence | `log_mpe_enums` | CHECK | `IN (…)` for `readiness_evaluation`, `readiness_outcome`, and `diagnostic_code` (the six catalog codes of §6, including `SHIPMENT_SOURCE_REF_NONCANONICAL`, or empty) |
+| Evidence | `log_mpe_enums` | CHECK | `IN (…)` for `readiness_evaluation`, `readiness_outcome`, and `diagnostic_code` (the ten evidence-level codes of §6.2 or empty; **not** the record-level list and **without** `READINESS_SOURCE_INCONSISTENT`) |
 | Evidence | `log_mpe_mismatch_flags` | CHECK | `(readiness_outcome='IDENTITY_MISMATCH' AND (mismatch_vendor_order OR mismatch_store OR mismatch_generation)) OR ((readiness_outcome IS NULL OR readiness_outcome<>'IDENTITY_MISMATCH') AND NOT mismatch_vendor_order AND NOT mismatch_store AND NOT mismatch_generation)` — Option C only (§5) |
 | Evidence | `log_mpe_hash_hex` | CHECK | `shipment_source_snapshot_sha256 ~ '^[0-9a-f]{64}$'` |
 | Evidence | `log_mpe_verified_store_canon` | CHECK | `verified_readiness_store_ref IS NULL OR … ~ '^[1-9][0-9]*$'` |
@@ -182,10 +211,10 @@ All names are `<30` for indexes and `<63` otherwise (computed: longest index nam
 | **Q-7** `store_ref` on rejections | — | Unverified identity shown as verified. | NULL for all rejections in V1 (§3.1); per-Shipment own refs live on evidence. | Populate when Shipments agree. | Yes |
 | **Q-8** A0-U coverage | **F-7: no code locks `User`.** `has_permission` is non-locking; Stores takes `FOR UPDATE` on `User` (F-8). | The `actor` FK insert takes `FOR KEY SHARE` on the actor `User` row (conflicts with `FOR UPDATE`, not `FOR NO KEY UPDATE`) **[PG-doc]**. With no earlier User lock, that is a **late** (after Shipment/Mission) lock on an A0-phase row, and can wait behind a Stores `FOR UPDATE` holder. | Requirement for WP-D: the orchestration must lock the actor `User` row (A0-U) **before** B and **before** any audit insert, re-reading `is_active` and membership under lock; then the FK check is non-waiting (own stronger lock held). | Take the lock late (creates a reverse-phase edge); skip the FK (loses PROTECT attribution). | Yes (WP-D lock decision) |
 | **Q-9** Internal key | Any string accepted by the service. | Generated key reused/forged by a direct caller; service replays a stranger's Mission if key collides. | `op-plan-` + `uuid4().hex` (40 chars); never exposed; orchestration asserts `created is True` and fails closed otherwise. Prefix cannot be reserved without changing `Mission` (out of scope) — convention plus a static test at implementation. | New Mission column/constraint (violates "do not change Mission"). | No (confirm) |
-| **Q-10** Length/empty/JSON | — | Python-only validation bypassable. | §5 (Option C) and §7 constraints. | Options A/B. | **Yes** (D-2) |
+| **Q-10** Length/empty/JSON | — | Python-only validation bypassable. | §5 (Option C, **approved D-2**) and §7 constraints. | Options A/B (historical, not selected). | Decided (D-2) |
 | **Q-11** HTTP mapping | `dispatch_views` uses JSON `{"error"}` + 401/403/400 pattern (F-6); O-06 fixed 400/409/503 with stable codes. | Wrong mapping hides audit meaning. | Audited ambiguity → **409** with code `MISSION_PLANNING_AMBIGUOUS_DATA` and the Planning Record `reference` in the body (data, not a promise of review); `ReadinessSourceUnavailable`/commit failure → 503; ordinary invalid input → 400; idempotency-key reuse → 409 `IDEMPOTENCY_KEY_REUSED`. Response returned **after** commit, never an exception raised inside the atomic block. | 422 for ambiguity (conflicts with O-06 set). | Yes (confirm; final in WP-D) |
 | **Q-12** *(new)* Non-canonical Shipment refs (CORR-03) | F-4 vs LOG-929 input rules: `Shipment.source_vendor_order_ref` / `source_store_ref` accept any string; the Read Port requires `^[1-9][0-9]*$` and raises `ReadinessPortInputError` for anything else. | Data ambiguity would surface as a caller error, never be audited, or be swallowed. | **Source-data inconsistency, not operator input error.** Before any port call, WP-D evaluates, for each resolved Shipment in manifest order, whether `source_vendor_order_ref` and `source_store_ref` match the canonical rule (the generation is an integer ≥ 1 by DB check and the authorization identity is a typed UUID). A failure raises the dedicated `AmbiguousPlanningData` (§5 of LOG-930) with code `SHIPMENT_SOURCE_REF_NONCANONICAL`. **Evidence:** the failing Shipment's row has `readiness_evaluation=NOT_EVALUATED`, empty readiness columns, all mismatch flags FALSE and `diagnostic_code=SHIPMENT_SOURCE_REF_NONCANONICAL`; every other Shipment row is `NOT_EVALUATED` with an empty code. **The Readiness Port is not called at all for the batch** (so it is never called with the invalid reference, and no readiness result is fabricated or partially mixed with an inconsistent batch). The rejection is persisted by the approved O-10 design (savepoint rolled back, rejected record plus evidence written in the outer transaction from in-memory values, result returned, commit, then HTTP 409). Raw non-canonical strings are stored only in the Shipment-own columns `shipment_vendor_order_ref` / `shipment_store_ref` (identity references ≤ 64 chars), never in a verified-evidence column. | Treat as `ReadinessPortInputError` (unaudited 400/500): rejected, as the data issue is not the operator's input. | **Yes** (D-11: catalog entry, classification, pre-port behaviour) |
-| **Q-13** *(new)* Port reason-code contract | LOG-929 does not define the value set of the reason code carried by `ReadinessSourceInconsistent`. | Diagnostics cannot be stored or classified consistently; the Planning Record could not cite port-level cause. | **Remains open.** It must be resolved (value set, type, stability, relation to `READINESS_SOURCE_INCONSISTENT`) **before WP-C implementation is authorized**; until then this design stores only `READINESS_SOURCE_INCONSISTENT` and persists no port code. | Fix the contract inside the Read Port implementation package (would reorder authorization: port before WP-C). | **Yes — blocking precondition for WP-C authorization.** |
+| **Q-13** *(new)* Port reason-code contract | LOG-929 did not define the reason-code value set. | — | **RESOLVED — owner approved (2026-12-15):** five stable Port codes in LOG-929 §8.1; record stores the general `READINESS_SOURCE_INCONSISTENT`, evidence stores the exact Port code (§6). | — | Resolved. *(Supersedes the earlier "open / blocking precondition" row.)* |
 
 ## 10. Transaction and lock analysis (**[inference]**; not a proven graph; no test or SQL run)
 
@@ -209,16 +238,33 @@ All names are `<30` for indexes and `<63` otherwise (computed: longest index nam
 5. A field-list test proves no customer/snapshot/free-text field exists on either model.
 6. No test changes to existing Mission/Pickup/Dispatch suites.
 7. Targeted tests only, authorized separately; no full suite, no CI without authorization.
-8. **Preconditions before authorization:** Q-13 (port reason-code contract) resolved; owner decisions D-1..D-11 recorded.
-9. The six-code catalog (including `SHIPMENT_SOURCE_REF_NONCANONICAL`) is identical in `log_mpr_reason_enum`, the evidence `diagnostic_code` CHECK and the service constants; a test fails if they diverge.
+8. **Preconditions before authorization:** Q-13 resolved and D-1..D-11 owner-approved (both **done**, 2026-12-15). They are **not** an implementation authorization: an explicit, separate WP-C authorization is still required.
+9. The record-level six-code catalog matches `log_mpr_reason_enum` and the service constants; the evidence-level ten-code catalog (plus empty) matches `log_mpe_enums` and the service constants; the two catalogs are **not** required to be identical, and a test fails if either diverges from its own definition or from the §6.3 mapping. A test also proves `AFFECTED_BY_SOURCE_INCONSISTENCY` rows store the exact Port code (never `READINESS_SOURCE_INCONSISTENT`), and that `READINESS_SOURCE_INCONSISTENT` is rejected by the evidence CHECK.
 10. Raw-`INSERT` tests prove `log_mpe_mismatch_flags`: `IDENTITY_MISMATCH` with no flag is rejected; any other outcome (including NULL) with a flag TRUE is rejected; `IDENTITY_MISMATCH` with at least one flag is accepted.
 11. Service-level tests (separately authorized) prove: a Shipment with a non-canonical `source_vendor_order_ref` or `source_store_ref` yields an audited `REJECTED_AMBIGUOUS` record with code `SHIPMENT_SOURCE_REF_NONCANONICAL`, `NOT_EVALUATED` evidence, and **zero** Read Port calls; no Mission is created; the record does not reserve the client key.
 
 ## 12. Out of scope
 Models, migration, services, routes, views, tests; changes to `Mission`, `create_mission_with_manifest`, Orders, Stores, Accounts; the Readiness Read Port; Pickup/Custody/Handoff/Offer/eligibility; O-09; O-12; WP-D; WP-E; any trigger or SQL; `LOGISTICS_ARCHITECTURE.md` edits; CI/Actions; deployment.
 
-## 13. Decisions requiring owner/architect approval (summary)
-D-1 accept Missions without a record (legacy) · D-2 mismatch representation (C recommended) · D-3 Q-2 fingerprint version column · D-4 trigger timing (Q-4) · D-5 retention (Q-5) · D-6 DB-enforced reason catalog · D-7 SI-2/SI-3 behaviour, two codes and helper exposure (Q-6) · D-8 `store_ref` NULL on rejections (Q-7) · D-9 WP-D A0-U lock requirement (Q-8) · D-10 HTTP mapping (Q-11) · D-11 non-canonical Shipment source reference: catalog code `SHIPMENT_SOURCE_REF_NONCANONICAL`, source-inconsistency classification, `NOT_EVALUATED` evidence state and no-port-call behaviour (Q-12). **Blocking precondition (not a D-decision): Q-13** port reason-code contract resolved before WP-C authorization. U-8 (isolation level) remains open.
+## 13. Owner decisions D-1..D-11 — **APPROVED (2026-12-15)**
+
+*(Supersedes the earlier "decisions requiring approval" summary; the proposals remain in §9 as history.)* Approved decisions are design decisions; **no implementation or test authorization follows**.
+
+| ID | Approved decision |
+|---|---|
+| D-1 | Missions without Planning Records are accepted for legacy/test paths. The future WP-D operator entry point **must** create a Planning Record. |
+| D-2 | Option C: three independent Boolean mismatch fields (§5). |
+| D-3 | Versioned SHA-256 request fingerprints with a `request_fingerprint_version` column. |
+| D-4 | **No** PostgreSQL immutability trigger in the first WP-C slice. A separate hardening migration (UPDATE/DELETE **and TRUNCATE** protection) is required before pilot/production. Until then no database-level immutability is claimed (future hardening requirement, not implemented protection). |
+| D-5 | Planning Records and Evidence retained indefinitely; no purge; archival needs a separate design and owner approval. |
+| D-6 | The record rejection-reason catalog is enforced by DB CHECK. Evidence diagnostic codes have their **own** separately defined catalog and CHECK (§6). |
+| D-7 | SI-2 and SI-3 are re-evaluated **after** Shipment locks, with two distinct codes. How canonical snapshot serialization is exposed safely is a future implementation decision; **no public helper is claimed to exist** (`_canonical_snapshot` is private). |
+| D-8 | `MissionPlanningRecord.store_ref` is NULL for every rejected record in V1. |
+| D-9 | WP-D must acquire the actor `User` row lock in A0-U **before** Shipment locks and before any audit insertion, and re-read actor active status and Operations Membership under the approved lock sequence. **Future WP-D requirement, not a fact about current code** (no Logistics code locks `User` today, F-7). |
+| D-10 | O-06 HTTP mapping preserved: ordinary invalid input 400; audited ambiguous planning data 409; infrastructure/commit failure 503. Responses must not claim persistence before commit. |
+| D-11 | A non-canonical Shipment source reference is source-data inconsistency, not operator input error. The rejected record and evidence are persisted; affected evidence is `NOT_EVALUATED` with `SHIPMENT_SOURCE_REF_NONCANONICAL`; the Readiness Port is **not called** for any item in that batch. |
+
+**Still open:** U-8 (isolation level). **Resolved:** Q-13 (LOG-929 §8.1). Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
 
 ## 14. Verification record
 Documentation only. No code, migration, SQL, Django command, test, CI, workflow or deployment was run or changed. Evidence: source reading of `main` @ `2a43242…` and documented PostgreSQL/Django semantics (not executed). Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
