@@ -115,13 +115,23 @@ Stores/Orders: scalar references only (store_ref, vendor_order_ref, authorizatio
 ## 5. O-10 — rejection audit persistence design (**[proposal]**)
 
 ### 5.1 Persistence boundary
-1. **Outer transaction** (`transaction.atomic`, owned by the future WP-D orchestration, not by the view's request): acquires A0-U/A0-M, rechecks actor authority and role (this yields `actor`, `actor_role`), then B (Shipment locks), then C1.
-2. **Nested savepoint** encloses admission checks and the call to the existing `create_mission_with_manifest` (which is itself `@transaction.atomic`, so it becomes a further savepoint).
-3. Admission code collects evidence into **in-memory values** as it reads (resolved Shipment identities, port results). These values survive savepoint rollback.
-4. Only one dedicated exception type, e.g. `AmbiguousPlanningData(reason_code, affected_authorization_uuids)`, raised by explicit admission code, is caught — **outside** the savepoint, after rollback. The orchestration never catches `ValidationError`, `IntegrityError` or `Exception` to decide ambiguity.
-5. In the still-valid outer transaction the service writes the rejected `MissionPlanningRecord` and its evidence rows from the in-memory values (never by re-reading: under an unqualified isolation level a re-read could observe different data, U-8 open).
-6. The service **returns** a structured `PlanningRejection` result (not an exception) so the outer `atomic` block exits normally and **commits** the audit rows.
-7. After commit, the HTTP layer maps the result to the O-06 error response. The view must return a `Response` — **not** raise an `APIException` inside an enclosing atomic block (DRF's handler marks the transaction for rollback when `ATOMIC_REQUESTS` is on; it is currently off [code], but the rule must hold if that changes).
+
+**LOG-934 reconciliation (2026-12-16; proposed target, pending owner approval):** the following sequence supersedes any earlier implication that C1 Mission creation occurs before the savepoint or that Shipment locks are first acquired inside it.
+
+1. **Outermost transaction:** the future WP-D orchestration service owns the transaction and establishes PostgreSQL `READ COMMITTED` before its first query, under D-12. The view must not wrap the operation in an enclosing transaction.
+2. **A0-U → A0-M:** lock/refresh the actor User and validate active state; for privileged Operations authority, lock the applicable Membership rows in deterministic order and revalidate role/permission.
+3. **Replay lookup:** perform actor-scoped replay/idempotency checks only after current authority has been revalidated.
+4. **B:** resolve the complete requested Shipment set, lock exactly that set in ascending Shipment PK order, and verify exact-set equality. Preserve requested manifest order separately in `position`. These locks are acquired **before** the savepoint.
+5. **Nested savepoint:** enclose explicit admission/readiness checks, SI-2/SI-3 and C1 Mission/Manifest creation. The existing `create_mission_with_manifest` helper currently has `@transaction.atomic`; in the WP-D operation it must be a nested savepoint and its unordered Shipment query may only re-lock rows already held in B. WP-D must verify this; the helper must not become an alternate transaction owner.
+6. Admission code collects evidence into **in-memory values** as it reads (resolved Shipment identities and Port results). These values survive savepoint rollback.
+7. Only the dedicated ambiguity exception (e.g. `AmbiguousPlanningData(reason_code, affected_authorization_uuids)`) raised by explicit admission code is caught **outside** the savepoint, after rollback. The orchestration never catches `ValidationError`, `IntegrityError` or `Exception` to decide ambiguity.
+8. On that ambiguity path, A0-U, A0-M and B remain held. In the still-open outer transaction, write the rejected `MissionPlanningRecord` and Evidence from captured in-memory values; do not re-read mutable source state to reconstruct the rejected attempt.
+9. Return a structured `PlanningRejection` result so the outer transaction exits normally and commits the audit rows. Only after commit may the HTTP layer map the result to the O-06 response (HTTP 409). Do not raise a DRF `APIException` inside the transaction to represent a successfully persisted rejection.
+10. Success writes the CREATED record and Evidence in the outer transaction and commits. Infrastructure/unavailable-readiness errors, unclassified integrity failures, unexpected errors and commit failures abort the outer transaction and must not be converted into audited ambiguity.
+
+**Lock-retention invariant:** A0-U, A0-M and B are acquired before the savepoint and remain held after its rollback. C1 rows created inside the savepoint are rolled back. The Planning Record and Evidence rejection rows are then inserted in the still-open outer transaction and become durable only if its commit succeeds. Migration 0016's actual FK DDL and deferred-constraint behavior must be inspected; no deadlock-freedom is inferred from this arrangement.
+
+**Current-state qualification:** this is target design only. The existing Mission helper's nested atomic block and unordered Shipment re-lock query, and the absence of implemented A0-U, are not represented as already fixed. WP-D must reconcile them.
 
 ### 5.2 Classification
 | Case | O-10 audited? | Reason |
