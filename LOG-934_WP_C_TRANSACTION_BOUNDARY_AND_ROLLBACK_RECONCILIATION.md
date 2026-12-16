@@ -33,7 +33,7 @@ This model avoids relying on a post-savepoint re-acquisition of Shipment locks f
 
 ### 2.2 Canonical phase order
 
-`A0-U → A0-M → replay lookup → B → savepoint { admission + C1 creation } → rejection/success finalization → outer commit`
+`A0-U → A0-M → replay-key lookup → B → exact replay verification / savepoint { admission + C1 creation } → rejection/success finalization → outer commit`
 
 1. **A0-U:** lock and refresh the actor Accounts User row; verify active state under lock.
 2. **A0-M:** lock the applicable Logistics Operations Membership row(s) in the established deterministic order; revalidate role and permission under lock. This phase is required for the privileged Operations actor, not ordinary Courier authority.
@@ -112,8 +112,8 @@ The following targeted source-document corrections have been applied on the LOG-
 1. **LOG-930 §5.1:** clarify that A0-U, A0-M and B are acquired in the outer transaction before the savepoint; C1 creation is inside the savepoint. Remove the implication that B is acquired inside the savepoint.
 2. **LOG-931 §10 items 3–5:** supersede the statement that Shipment locks are released by savepoint rollback and that Evidence FK checks reacquire B without the earlier FOR UPDATE. Under this model B is acquired before the savepoint and remains held. Retain the caveat that FK deferral and commit checks must be verified against migration 0016's actual DDL.
 3. **LOG-931 §10.1 and §11 acceptance criterion 12:** describe the D-12 transaction as the WP-D Mission Planning orchestration transaction using WP-C persistence; do not assign transaction-start ownership to the WP-C schema/model layer. The acceptance criterion must use the same proposed WP-D owner while preserving D-12's already-approved READ COMMITTED and fail-closed constraints.
-4. **LOGISTICS_ARCHITECTURE.md:** update the `MISSION_PLAN_CREATE` prefix to `A0-U → A0-M → B → C1` and state that the savepoint encloses admission/C1 creation while A0 and B remain held through rejection-audit persistence. This is a target design, not a statement about current code.
-5. Keep existing source-confirmed facts distinct from target design: current Mission service still has its own `@transaction.atomic`, current Shipment lock query is not explicitly ordered, and A0-U is not implemented. WP-D must reconcile those facts without claiming they are already fixed.
+4. **LOGISTICS_ARCHITECTURE.md:** update the `MISSION_PLAN_CREATE` prefix to `A0-U → A0-M → replay-key lookup → B → exact replay verification / savepoint { admission + C1 }` and state that the savepoint encloses admission/C1 creation while A0 and B remain held through rejection-audit persistence. This is a target design, not a statement about current code.
+5. Keep existing source-confirmed facts distinct from target design: current Mission service still has its own `@transaction.atomic` plus an inner atomic block, current Shipment lock query is not explicitly ordered, the preliminary idempotency-key lookup precedes B while exact replay verification follows B, and A0-U/A0-M are not implemented. LOG-936 confirms there is no WP-D route/caller, no D-12 isolation setup, and no WP-C migration 0016. WP-D must reconcile those facts without claiming they are already fixed.
 
 ## 7. Remaining qualification gates before Physical Design Freeze
 
