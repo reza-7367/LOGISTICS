@@ -1,3 +1,14 @@
+## LOG-932 — WP-C owner decisions D-1..D-11 approved; Q-13 resolved (2026-12-16 index entry; decisions dated 2026-12-15)
+
+- **Documents:** [LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md](LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md) (§8.1, Q-13) and [LOG-931_WP_C_PHYSICAL_DESIGN.md](LOG-931_WP_C_PHYSICAL_DESIGN.md) (§5, §6, §13).
+- **D-1..D-11 are owner-approved**, including D-2 = Option C (three Boolean mismatch fields).
+- **Q-13 resolved:** five stable `ReadinessSourceInconsistent` Port reason codes (`AUTHORIZATION_STATUS_UNSUPPORTED`, `READINESS_ROW_STORE_MISMATCH`, `READINESS_ROW_STATUS_UNSUPPORTED`, `READINESS_ROW_REVISION_INVALID`, `READINESS_DUPLICATE_LATEST_REVISION`).
+- **Catalogs separated:** record-level reason catalog (six codes) and evidence-level diagnostic catalog (ten codes plus empty) are distinct.
+- **U-8 (isolation level) remains OPEN.** Physical Design Freeze **NO**. Global Implementation Authorization **NO-GO**. **WP-C implementation is not authorized**; WP-D/WP-E not started.
+- Documentation only; no code, migration, SQL, test, CI or workflow. Nothing implemented.
+
+---
+
 ## LOG-931 — architecture review corrections applied (2026-12-15)
 
 Applied to `LOG-931_WP_C_PHYSICAL_DESIGN.md` (PR #80, documentation only): (1) new catalog code `SHIPMENT_SOURCE_REF_NONCANONICAL` added consistently to the record reason catalog, the evidence diagnostic catalog, the DB CHECK constraints, Q-12/D-11 and the implementation acceptance criteria (catalog now has six codes); (2) Option C mismatch flags strengthened: `IDENTITY_MISMATCH` requires at least one TRUE flag, every other state requires all three FALSE (`log_mpe_mismatch_flags`); (3) discrepancy identifiers renamed `CORR-01`..`CORR-05`, so `D-1`..`D-11` are reserved for owner decisions only; (4) Q-12 completed: a non-canonical Shipment source reference is source-data inconsistency, the failing row is `NOT_EVALUATED` with that diagnostic code, the Readiness Port is **not called** for the batch, and the rejection is persisted through the approved O-10 design; (5) Q-13 stays open and is a **blocking precondition**: its reason-code contract must be resolved before WP-C implementation is authorized. The earlier LOG-931 entry below is superseded where it conflicts. Proposal only; nothing implemented; no code, migration, SQL, Django command, test, CI, workflow or deployment ran. Physical Design Freeze NO; Global Implementation Authorization NO-GO; WP-C implementation not authorized.
