@@ -9,6 +9,8 @@
 
 **WP-A update (2026-12-15).** The architect's decisions on O-01..O-12 are recorded in §8.4, which is authoritative where it differs from earlier "Proposed" or "open decision" wording in §4. Each decision is classified as **DECIDED**, **DECIDED — design remaining** (a detail is deliberately left to a named work package), **DEFERRED — separate evaluation**, or **REQUIREMENT RECORDED — design pending**. Recording a decision is not implementation: nothing here is implemented, and WP-B..WP-E each still need their own review and authorization.
 
+**LOG-935 / LOG-936 current overlay (2026-12-16).** D-14..D-17 now approve WP-D as the outermost D-12 transaction owner and the A0-U → A0-M → replay-key lookup → B → savepoint boundary. LOG-936's current-main source audit confirms that WP-D's orchestration service, Mission-creation route, A0-U/A0-M locks, D-12 isolation setup, WP-C Planning Record/Evidence models and migration 0016 are still absent. The existing Mission helper is not the WP-D caller; see LOG-936 for exact source findings. This overlay supersedes earlier §4.4 wording where it differs; it does not authorize implementation.
+
 Physical Design Freeze: **NO**. Global Implementation Authorization: **NO-GO** outside separately approved bounded slices. This document grants no implementation authorization.
 
 ---
@@ -157,21 +159,22 @@ A `GET /logistics/dispatch/candidate-shipments/` listing (proposal P-09) returns
 
 ### 4.4 Orchestration steps (service level)
 
-Wrapper function (name not final; candidate `plan_store_mission`) in a new Logistics module, inside one `transaction.atomic`:
+WP-D wrapper (candidate `plan_store_mission`) in a new Logistics module. WP-D owns the **outermost** transaction and applies D-12: establish PostgreSQL `READ COMMITTED` before the first query; fail closed if already inside a transaction or if isolation cannot be set before the first query. This is a target design, not current code.
 
-1. **A0-U / A0-M**: lock the authenticated Accounts User, then the actor's Operations Membership; re-read `is_active`, role and `DISPATCH_MANAGE`. The Membership lock (A0-M) alongside A0-U is **required** (O-03 decided): authority and user state are re-checked inside the transaction before any Shipment lock.
-2. **B**: resolve the requested references to Shipment PKs, then lock the complete set with `select_for_update()` in **ascending PK** order; verify the exact set exists. Preserve the request order only for manifest positions.
-3. **Replay short-circuit**: if a Mission with this `idempotency_key` exists, delegate directly to the existing service (which compares the exact snapshot/digest) **without** applying the new admission gates, so a replay stays a no-op after readiness or revocation changes (this preserves the existing replay semantics).
-4. **New-creation admission checks (all must pass, fail-closed), evaluated after B is held:**
+1. **A0-U / A0-M:** lock the authenticated Accounts User, then the actor's Operations Membership; re-read User `is_active`, Membership `is_active`, role and `DISPATCH_MANAGE`. The current unlocked `has_permission` helper does not satisfy this locked revalidation.
+2. **Replay-key lookup:** after current authority is revalidated, perform the preliminary lookup for the global Mission idempotency key. A key hit does not bypass A0-U/A0-M.
+3. **B:** resolve the requested references to Shipment PKs, then lock the complete set with `select_for_update()` in ascending PK order; verify exact-set equality. Preserve request order separately for manifest positions.
+4. **Exact replay resolution:** build the exact ordered manifest snapshot and compare its digest with revision 1 when the preliminary key lookup found a Mission. A valid replay returns without applying new-creation admission gates; a changed manifest is rejected. This is deliberately two-stage: the current helper performs the key-existence lookup before B and exact snapshot comparison after B.
+5. **New-creation admission checks:** for a new key, all checks pass fail-closed while B is held:
    - G-1 every Shipment has the same `source_store_ref`;
    - G-2 `assert_shipment_not_revoked` (existing, non-locking Inbox read);
    - G-3 no Shipment has `ShipmentCustody` (first-leg only, P-05);
    - G-4 Stores readiness: the latest revision for each Shipment's exact authorization is `READY` and belongs to the same Store, obtained through the Stores-owned read port (O-01 decided), non-locking;
-   - G-5 no conflicting active Mission membership (existing check inside the service, reused).
-5. **C1**: call the existing `create_mission_with_manifest` inside the same transaction. Its own `select_for_update` on rows already locked by the same transaction acquires no new lock, so it does not violate B ordering.
-6. Insert the planning/admission record (P-08, if approved), then return.
+   - G-5 no conflicting active Mission membership.
+6. **Savepoint / C1:** admission checks and Mission/Manifest creation are inside the D-15 savepoint. Reconcile the existing helper's `@transaction.atomic` and inner `transaction.atomic()` so they are nested implementation details, not competing transaction owners or a different rollback boundary. The helper's current unordered Shipment query must be corrected or constrained; prelocking B must remain the canonical lock acquisition.
+7. **Finalization:** write CREATED Planning Record/Evidence on success. For the dedicated ambiguous-data outcome, roll back the savepoint, then write the rejected Planning Record/Evidence from captured in-memory observations in the still-open outer transaction. Preserve A0-U/A0-M/B locks through this write. Commit the outer transaction before the HTTP layer returns success or HTTP 409.
 
-No external I/O, provider call or network access occurs while domain locks are held.
+No external I/O, provider call or network access occurs while domain locks are held. Infrastructure errors, unclassified IntegrityError, unexpected exceptions and commit failures abort the outer transaction; they are not converted into ambiguous-data audit outcomes.
 
 ### 4.5 Readiness evidence (the Stores contract)
 
