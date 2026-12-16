@@ -1,6 +1,6 @@
 # LOG-934 — WP-C Transaction Boundary, Lock Retention and Rollback Reconciliation
 
-Status: **ARCHITECTURE REVIEW / PROPOSED RECONCILIATION — NOT IMPLEMENTATION AUTHORIZATION**.
+Status: **OWNER-APPROVED ARCHITECTURE DECISION (LOG-935) — NOT IMPLEMENTATION AUTHORIZATION**.
 Date: 2026-12-16.
 Base: `main` @ `3dfba36bb81dbb251bb8ad7e6c662ef575a74529` (LOG-933 merged).
 Scope: WP-C Mission Planning persistence design and its WP-D orchestration boundary only.
@@ -107,7 +107,7 @@ The service must return a structured result from inside the transaction and the 
 
 ## 6. Reconciliations required in source documents
 
-This document is the current proposal for the following targeted corrections:
+The following targeted source-document corrections have been applied on the LOG-934 review branch and verified:
 
 1. **LOG-930 §5.1:** clarify that A0-U, A0-M and B are acquired in the outer transaction before the savepoint; C1 creation is inside the savepoint. Remove the implication that B is acquired inside the savepoint.
 2. **LOG-931 §10 items 3–5:** supersede the statement that Shipment locks are released by savepoint rollback and that Evidence FK checks reacquire B without the earlier FOR UPDATE. Under this model B is acquired before the savepoint and remains held. Retain the caveat that FK deferral and commit checks must be verified against migration 0016's actual DDL.
@@ -133,9 +133,10 @@ The recommended transaction/savepoint model resolves the documentary contradicti
 
 ## 8. Decision status
 
-- D-1..D-13: preserved; not reopened.
+- D-1..D-13: preserved; not reopened except D-12's earlier transaction-owner wording, superseded narrowly by D-14; its READ COMMITTED requirement remains unchanged.
+- D-14..D-17: owner-approved in LOG-935.
 - O-01..O-12 and LOG-929 U-1..U-9: preserved; not reopened.
-- Transaction/savepoint reconciliation: proposed here; owner approval still required.
+- Transaction/savepoint reconciliation: **owner-approved architecture decision (LOG-935 / D-14..D-17)**; source-document reconciliation completed on the LOG-934 review branch.
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO**.
 - WP-C implementation: **not authorized**.
