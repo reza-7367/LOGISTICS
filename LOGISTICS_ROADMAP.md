@@ -1,3 +1,11 @@
+## LOG-938 — WP-C / WP-D design completion (2026-12-17)
+
+Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`. Canonical document: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md`.
+Consolidates WP-C persistence design, WP-D execution design, C1 refactoring plan, rollback/failure matrix, G-02..G-09 triage and a designed (not run) qualification plan T-01..T-14. WP-C and WP-D Physical Design Freeze remain NOT READY; remaining blockers: PO-1 (Store eligibility), PO-2 (VendorOrder status/Orders read contract), PO-4 (G-09 precedence), G-06 mechanism qualification, and prerequisites G-04/G-05.
+**Documentation only.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**; WP-D/WP-E not started; implementation progress remains **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran. Note: `LOG-930_WP_C_READINESS_AND_DECISION_RECONCILIATION.md` named in the work order does not exist; `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` was used.
+
+---
+
 ## LOG-937 decision update — D-18 approved (2026-12-17)
 
 **Owner-approved D-18:** operator Mission Planning idempotency is actor-scoped in `MissionPlanningRecord.client_idempotency_key`; only CREATED records reserve the key. The legacy globally unique `Mission.idempotency_key` and direct-call behavior remain unchanged; WP-D generates a private internal Mission key. D-15 is clarified as a two-phase replay: candidate lookup after A0-U/A0-M, then lock B in ascending Shipment PK order and verify the exact ordered manifest snapshot/digest before returning a replay. Same actor/key with changed request conflicts; different actors may reuse the same client key; rejected records do not reserve it.
