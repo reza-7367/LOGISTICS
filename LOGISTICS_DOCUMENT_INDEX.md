@@ -1,3 +1,11 @@
+## LOG-937 decision update — D-18 approved (2026-12-17)
+
+**Owner-approved D-18:** operator Mission Planning idempotency is actor-scoped in `MissionPlanningRecord.client_idempotency_key`; only CREATED records reserve the key. The legacy globally unique `Mission.idempotency_key` and direct-call behavior remain unchanged; WP-D generates a private internal Mission key. D-15 is clarified as a two-phase replay: candidate lookup after A0-U/A0-M, then lock B in ascending Shipment PK order and verify the exact ordered manifest snapshot/digest before returning a replay. Same actor/key with changed request conflicts; different actors may reuse the same client key; rejected records do not reserve it.
+
+Recorded in `LOGISTICS_DECISION_LOG.md` as D-18. Detailed design and reconciliation are in LOG-937, LOG-930 §5.1/§7/§8 and LOG-934 §2.2. This is an architecture decision only; no implementation or test authorization follows. Physical Design Freeze remains NO; WP-C/WP-D implementation remains unauthorized; progress remains 40%.
+
+---
+
 ## LOG-937 — WP-D execution design draft (2026-12-17)
 
 Canonical design: `LOG-937_WP_D_EXECUTION_DESIGN_AND_QUALIFICATION_GATES.md`.
