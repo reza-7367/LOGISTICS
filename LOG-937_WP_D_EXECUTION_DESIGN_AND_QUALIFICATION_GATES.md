@@ -149,7 +149,37 @@ The owner-approved D-15 order remains authoritative:
 - Do not call `has_permission` as a substitute: its current Membership read is unlocked.
 - Membership administration and recovery lock paths must be included in the later lock-graph review; this design does not claim that A0 alone proves global deadlock freedom.
 
-### 6.3 Preliminary replay-key lookup — unresolved key semantics
+### 6.3 D-18 — actor-scoped client key and two-phase exact replay
+
+D-18 is owner-approved. It resolves the O-08/D-15 conflict as follows:
+
+- The operator-supplied client key is stored on `MissionPlanningRecord.client_idempotency_key`, scoped to the locked Operations actor.
+- The conditional unique constraint on `(actor, client_idempotency_key) WHERE outcome='CREATED'` is the reservation rule. Rejected records may retain the supplied key for audit/diagnostics but do not reserve it.
+- The legacy globally unique `Mission.idempotency_key`, the public `create_mission_with_manifest` signature and all existing direct-call replay behavior remain unchanged.
+- For each newly created operator Mission, WP-D generates a private server-side internal Mission key (for example `op-plan-<uuid4 hex>`) and passes only that value to the internal C1 creation primitive. The client key is never passed as the Mission global key or exposed to clients.
+- A legacy Mission without a Planning Record is never attributed to an operator and is never returned by the actor-scoped operator lookup.
+
+The D-15 replay sequence is explicitly two-phase:
+
+1. After A0-U/A0-M, look up a candidate `CREATED` Planning Record by the locked actor and client key. This is only a candidate lookup; **do not return a replay yet**.
+2. Resolve and lock the complete request Shipment set B in ascending PK order, preserving original request order separately.
+3. After B, compare the request's versioned, order-sensitive fingerprint and the exact ordered manifest snapshot/digest against the candidate's sealed Mission revision.
+4. If exact, return the existing Mission and Planning Record after the outer transaction commits. Do not execute new-creation admission checks, create another Mission, or write a second audit record.
+5. If the actor/key exists but the request fingerprint, set/order or exact snapshot differs, return the ordinary `IDEMPOTENCY_KEY_REUSED` conflict; do not create an ambiguity audit.
+6. If no candidate exists, proceed to the D-15 savepoint and new-creation admission path.
+
+Consequences:
+- Same actor + same key + same exact ordered request returns the existing Mission/Planning Record.
+- Same actor + same key + changed request conflicts.
+- Different actors may independently use the same client key.
+- Rejected records do not reserve the key; a later corrected request may use it.
+- A0-U/A0-M serialize concurrent requests by the same actor; the conditional unique index is a database backstop. This is a reasoned expectation, not runtime proof.
+- A unique-index race must be handled in a narrowly scoped child savepoint with exact constraint-name classification. It must not be conflated with ambiguity or a generic IntegrityError.
+- If the internal generated Mission key unexpectedly collides with a legacy global key, fail closed. Never accept a `created=False` result from the legacy helper as proof of an operator replay.
+
+This resolves the source-document inconsistency: LOG-930 §5.1's old global preliminary lookup is superseded; LOG-930 §7's actor-scoped target is now approved; LOG-934's replay sequence is clarified to require B and exact verification before returning a replay. Existing direct-call semantics remain untouched.
+
+### 6.4 B — complete Shipment set
 
 There is a material source-document inconsistency that must be resolved before implementation:
 
@@ -244,7 +274,7 @@ This refactor is necessary to preserve direct-call compatibility while giving WP
 
 ## 9. Planning Record and Evidence finalization
 
-The following uses the owner-approved WP-C physical design (D-1..D-13), subject to the unresolved O-08 replay decision:
+The following uses the owner-approved WP-C physical design (D-1..D-13) and owner-approved D-18 actor-scoped replay decision:
 
 - **CREATED:** persist one Planning Record linked OneToOne to the new Mission, actor FK, locked `actor_role` snapshot, verified Store ref, versioned request fingerprint, correlation UUID, client key, and no rejection reason. Persist one Evidence row per resolved Shipment with the exact source identity/hash and actual Readiness result.
 - **REJECTED_AMBIGUOUS:** after the D-15 savepoint has rolled back, write the rejected Planning Record and Evidence from in-memory observations in the still-open outer transaction. No Mission is linked. Per D-8, rejected `store_ref` is always NULL. Rejected rows do not reserve the client key.
@@ -309,7 +339,6 @@ The focused tests should use a real PostgreSQL database and a non-wrapping trans
 
 | ID | Open item | Why it blocks |
 |---|---|---|
-| G-01 | Resolve O-08/D-15 replay lookup: global Mission key or actor-scoped Planning Record key. | Changes schema usage, lookup order, cross-actor semantics, Mission internal key and race handling. |
 | G-02 | Approve exact Store eligibility predicate across `is_active` and `lifecycle_status`. | Store owns both facts; Logistics must not guess or collapse them. |
 | G-03 | Approve exact allowed VendorOrder status for Mission planning and an Orders-owned read contract. | Existing Orders port locks Authorization and does not expose VendorOrder status; a late locking read may reverse lock order. |
 | G-04 | Implement and qualify the Stores Readiness Read Port (LOG-929). | WP-D cannot safely consume a design-only contract. |
@@ -321,7 +350,7 @@ The focused tests should use a real PostgreSQL database and a non-wrapping trans
 
 ## 14. Recommended sequence
 
-1. Owner resolves G-01 through G-03 and confirms the proposed WP-D service boundary.
+1. Owner resolves G-02 and G-03 and confirms the proposed WP-D service boundary.
 2. Complete/qualify G-04 and G-05 as bounded prerequisites under their own authorizations.
 3. Finalize the transaction-neutral C1 primitive and D-12 mechanism in the WP-D design.
 4. Complete WP-C implementation only after its separate authorization; inspect Migration 0016 SQL/catalog and verify constraints/indexes.
@@ -332,7 +361,7 @@ The focused tests should use a real PostgreSQL database and a non-wrapping trans
 
 ## 15. Status and non-claims
 
-- This document is a design draft, not an owner-approved decision.
+- The overall WP-D execution design remains a draft for review; D-18's idempotency model is owner-approved.
 - WP-C models/migration: absent and not authorized.
 - WP-D orchestration service/caller: absent and not authorized.
 - WP-E route: absent and not started.
@@ -340,5 +369,6 @@ The focused tests should use a real PostgreSQL database and a non-wrapping trans
 - D-13 shared snapshot serializer: approved design, implementation absent.
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO**.
+- D-18 is recorded in LOGISTICS_DECISION_LOG.md; implementation and race qualification remain unauthorized/unproven.
 - Logistics implementation progress remains **40%**; design/documentation work does not increase implementation progress.
 - No code, model, migration, SQL, settings, test, CI, workflow, command, deployment or runtime operation was performed for LOG-937.
