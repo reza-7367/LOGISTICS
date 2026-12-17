@@ -1,3 +1,19 @@
+## LOG-937 — D-18 Actor-scoped Mission Planning Idempotency approved (2026-12-17)
+
+Base: LOG-937 design review on `main` @ `c05443201cbb4870e9850b8a0bb494cc6e6e857c`; recorded on PR #84 after explicit owner approval.
+Canonical design: `LOG-937_WP_D_EXECUTION_DESIGN_AND_QUALIFICATION_GATES.md` §6.3.
+**Owner-approved architecture decision; documentation only, not implementation authorization.**
+
+- **D-18 — operator Mission Planning idempotency:** the client-supplied key is scoped to the authenticated Logistics Operations actor and stored on `MissionPlanningRecord.client_idempotency_key`. Only `CREATED` records reserve the key through the conditional unique constraint on `(actor, client_idempotency_key)`; rejected records do not reserve it.
+- The existing global unique `Mission.idempotency_key`, the public `create_mission_with_manifest` direct-call signature, and its legacy global replay behavior remain unchanged. The new WP-D operator path generates a private server-side internal Mission key and never substitutes or exposes the client key as `Mission.idempotency_key`.
+- **D-15 two-phase replay is clarified:** after A0-U/A0-M, the preliminary lookup finds a candidate `CREATED` Planning Record for the same actor/client key only. It does not return a replay yet. WP-D then resolves and locks the complete requested Shipment set B in ascending PK order; after B it verifies the exact ordered manifest snapshot and digest against the candidate Mission's sealed revision. Only an exact match returns the existing Mission and Planning Record without new admission, Mission creation or audit writes.
+- Same actor + same key + same exact ordered request replays the existing result. Same actor + same key + changed request/fingerprint is an ordinary `IDEMPOTENCY_KEY_REUSED` conflict. Different actors may independently use the same client key. A legacy Mission without a Planning Record is never attributed to an actor or matched by this operator lookup.
+- A0-U/A0-M serialization and the partial unique index are concurrency safeguards, not runtime proof. Unique-index race handling, generated internal-key collision handling, and exact replay lock/wait behavior remain pre-freeze qualification gates.
+- This decision resolves the global-vs-actor-scoped contradiction in LOG-930 §5.1/§7 and aligns LOG-934 with D-15's exact replay verification after B. It does not change legacy behavior.
+- **Status:** Physical Design Freeze **NO**; WP-C/WP-D implementation **not authorized**; Global Implementation Authorization **NO-GO**. No code, model, migration, SQL, settings, test, CI, workflow, command or deployment was changed or run. Implementation progress remains **40%**.
+
+---
+
 ## LOG-935 — WP-D transaction ownership and WP-C savepoint/lock-retention model approved (2026-12-16)
 
 Base: `main` @ `3dfba36bb81dbb251bb8ad7e6c662ef575a74529`; recorded on the LOG-934 review branch after explicit owner approval.
