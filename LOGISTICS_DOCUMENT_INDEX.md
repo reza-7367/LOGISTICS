@@ -1,3 +1,18 @@
+## LOG-937 — WP-D execution design draft (2026-12-17)
+
+Canonical design: `LOG-937_WP_D_EXECUTION_DESIGN_AND_QUALIFICATION_GATES.md`.
+
+- Draft only; not owner-approved and not implementation authorization.
+- Converts D-14..D-17 into a candidate WP-D service/transaction boundary, A0-U/A0-M/B phases, admission/savepoint shape, evidence finalization, and focused future qualification plan.
+- Identifies unresolved O-08/D-15 replay-key semantics (global Mission key vs actor-scoped Planning Record key).
+- Identifies missing owning-domain read contracts for Store active/lifecycle status and VendorOrder operational status; current Orders authorization port is locking and does not expose VendorOrder status.
+- Stores Readiness Read Port and D-13 shared Shipment snapshot serializer remain unimplemented prerequisites.
+- Existing Mission helper needs a transaction-neutral C1 primitive or equivalent reconciliation; no code change is proposed as executed.
+- Physical Design Freeze remains NO; WP-C/WP-D implementation remains unauthorized; progress remains 40%.
+- No code, model, migration, SQL, settings, test, CI, workflow, command, deployment or runtime operation was performed.
+
+---
+
 ## LOG-936 — WP-D call graph and transaction-boundary source audit (2026-12-16)
 
 Canonical audit: `LOG-936_WP_D_CALL_GRAPH_AND_TRANSACTION_BOUNDARY_SOURCE_AUDIT.md`.
