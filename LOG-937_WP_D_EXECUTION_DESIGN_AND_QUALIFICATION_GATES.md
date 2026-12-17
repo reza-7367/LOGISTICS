@@ -181,22 +181,6 @@ This resolves the source-document inconsistency: LOG-930 §5.1's old global prel
 
 ### 6.4 B — complete Shipment set
 
-There is a material source-document inconsistency that must be resolved before implementation:
-
-- D-15 requires a preliminary replay-key lookup after A0-U/A0-M and exact manifest verification after B.
-- LOG-930 §5.1 describes lookup of the existing **global** `Mission.idempotency_key`.
-- LOG-930 §7 describes the O-08 target: an **actor-scoped** client key stored on `MissionPlanningRecord`, with a generated internal key passed to Mission.
-- LOG-934 §2.2 says actor-scoped replay, but does not reconcile it with LOG-930 §5.1 or D-15's two-stage exact verification.
-- Existing `Mission.idempotency_key` is globally unique and has no actor field. Existing direct service callers and tests rely on its current global semantics.
-
-**Recommended direction for owner decision:** the new operator endpoint should use the O-08 actor-scoped client key in `MissionPlanningRecord`, while the legacy public `create_mission_with_manifest` direct-call contract and its global Mission key remain unchanged. The new operator path would generate a private internal Mission key and never expose it. The preliminary lookup would find a prior `CREATED` Planning Record for the same actor/client key; B would then be locked and the exact ordered manifest verified before returning the existing Mission. Rejected records would not reserve the client key. A legacy Mission without a Planning Record would never be attributed to an operator.
-
-This recommendation is **not approved by this document**. It requires an explicit decision reconciling D-15, O-08, LOG-930 §5.1/§7 and LOG-934 §2.2. Until then, no implementation may guess whether the preliminary lookup is global Mission key or actor-scoped Planning Record key.
-
-If the actor-scoped direction is approved, same-actor requests serialize at A0-U/A0-M; the partial unique index on `(actor, client_idempotency_key) WHERE outcome='CREATED'` remains a database backstop. The versioned request fingerprint is order-sensitive and includes the ordered Shipment references. Same actor/key + same fingerprint is an exact replay; same actor/key + different fingerprint is `IDEMPOTENCY_KEY_REUSED`. The unique-index race handling still needs a dedicated savepoint design and runtime qualification.
-
-### 6.4 B — complete Shipment set
-
 1. Resolve the requested references to a stable mapping of reference → Shipment PK using a non-locking read.
 2. If any reference is unknown, reject as ordinary invalid input; do not create a Planning Record/Evidence row for unresolved references.
 3. Lock exactly the resolved PK set using `select_for_update().filter(pk__in=...).order_by("pk")`.
