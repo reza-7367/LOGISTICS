@@ -37,8 +37,8 @@ This model avoids relying on a post-savepoint re-acquisition of Shipment locks f
 
 1. **A0-U:** lock and refresh the actor Accounts User row; verify active state under lock.
 2. **A0-M:** lock the applicable Logistics Operations Membership row(s) in the established deterministic order; revalidate role and permission under lock. This phase is required for the privileged Operations actor, not ordinary Courier authority.
-3. **Replay lookup:** perform actor-scoped replay/idempotency checks only after the authority locks. A replay must not bypass current authorization.
-4. **B:** resolve the complete requested Shipment set, lock it with `select_for_update().filter(pk__in=...).order_by("pk")`, and verify that the locked set exactly matches the resolved set. Keep the requested manifest order separately as `position`.
+3. **Preliminary replay lookup (D-18):** after the authority locks, look up a candidate CREATED Planning Record by `(locked actor, client_idempotency_key)`. This is not yet a replay result and must not return before B.
+4. **B and exact replay verification:** resolve the complete requested Shipment set, lock it with `select_for_update().filter(pk__in=...).order_by("pk")`, and verify that the locked set exactly matches the resolved set. Keep the requested manifest order separately as `position`. After B, compare the candidate's versioned request fingerprint and exact ordered manifest snapshot/digest. Return an exact replay only after this comparison; a changed request is an ordinary idempotency conflict.
 5. **Savepoint:** run the explicit admission checks, readiness evaluation, SI-2/SI-3 and C1 Mission/Manifest creation. The existing `create_mission_with_manifest` currently has `@transaction.atomic`; when called from this operation it must be treated as a nested savepoint, and its unordered Shipment query must only re-lock rows already held in B. WP-D must verify this behavior and avoid allowing the helper to become an alternate transaction owner.
 6. **Successful path:** retain the created Mission and sealed Manifest; write the CREATED Planning Record and Evidence in the outer transaction using captured values; commit.
 7. **Ambiguous-data path:** catch only the dedicated ambiguity exception outside the savepoint, after rollback. A0 and B locks remain held. Write the REJECTED_AMBIGUOUS Planning Record and Evidence from captured in-memory values; return a structured rejection result; commit.
@@ -135,8 +135,10 @@ The recommended transaction/savepoint model resolves the documentary contradicti
 
 - D-1..D-13: preserved; not reopened except D-12's earlier transaction-owner wording, superseded narrowly by D-14; its READ COMMITTED requirement remains unchanged.
 - D-14..D-17: owner-approved in LOG-935.
+- D-18: owner-approved in LOG-937; actor-scoped operator client key, private generated Mission key, legacy global Mission-key behavior preserved, candidate lookup before B and exact replay verification after B.
 - O-01..O-12 and LOG-929 U-1..U-9: preserved; not reopened.
 - Transaction/savepoint reconciliation: **owner-approved architecture decision (LOG-935 / D-14..D-17)**; source-document reconciliation completed on the LOG-934 review branch.
+- D-18 idempotency reconciliation: **owner-approved architecture decision**; documented in LOG-937 and applied to this phase-order description.
 - Physical Design Freeze: **NO**.
 - Global Implementation Authorization: **NO-GO**.
 - WP-C implementation: **not authorized**.

@@ -1,3 +1,26 @@
+## LOG-937 decision update — D-18 approved (2026-12-17)
+
+**Owner-approved D-18:** operator Mission Planning idempotency is actor-scoped in `MissionPlanningRecord.client_idempotency_key`; only CREATED records reserve the key. The legacy globally unique `Mission.idempotency_key` and direct-call behavior remain unchanged; WP-D generates a private internal Mission key. D-15 is clarified as a two-phase replay: candidate lookup after A0-U/A0-M, then lock B in ascending Shipment PK order and verify the exact ordered manifest snapshot/digest before returning a replay. Same actor/key with changed request conflicts; different actors may reuse the same client key; rejected records do not reserve it.
+
+Recorded in `LOGISTICS_DECISION_LOG.md` as D-18. Detailed design and reconciliation are in LOG-937, LOG-930 §5.1/§7/§8 and LOG-934 §2.2. This is an architecture decision only; no implementation or test authorization follows. Physical Design Freeze remains NO; WP-C/WP-D implementation remains unauthorized; progress remains 40%.
+
+---
+
+## LOG-937 — WP-D execution design draft (2026-12-17)
+
+Canonical design: `LOG-937_WP_D_EXECUTION_DESIGN_AND_QUALIFICATION_GATES.md`.
+
+- The overall WP-D execution design remains a draft for review; D-18 itself is owner-approved. The draft is not implementation authorization.
+- Converts D-14..D-18 into a candidate WP-D service/transaction boundary, A0-U/A0-M/B phases, actor-scoped idempotency/replay, admission/savepoint shape, evidence finalization, and focused future qualification plan.
+- D-18 resolves O-08/D-15 replay-key semantics: the operator client key is actor-scoped in CREATED Planning Records; the legacy global Mission key and direct-call behavior remain unchanged.
+- Identifies missing owning-domain read contracts for Store active/lifecycle status and VendorOrder operational status; current Orders authorization port is locking and does not expose VendorOrder status.
+- Stores Readiness Read Port and D-13 shared Shipment snapshot serializer remain unimplemented prerequisites.
+- Existing Mission helper needs a transaction-neutral C1 primitive or equivalent reconciliation; no code change is proposed as executed.
+- Physical Design Freeze remains NO; WP-C/WP-D implementation remains unauthorized; progress remains 40%.
+- No code, model, migration, SQL, settings, test, CI, workflow, command, deployment or runtime operation was performed.
+
+---
+
 ## LOG-936 — WP-D call graph and transaction-boundary source audit (2026-12-16)
 
 Canonical audit: `LOG-936_WP_D_CALL_GRAPH_AND_TRANSACTION_BOUNDARY_SOURCE_AUDIT.md`.
