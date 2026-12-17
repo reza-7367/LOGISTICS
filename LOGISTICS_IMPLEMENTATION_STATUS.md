@@ -10,9 +10,9 @@ Recorded in `LOGISTICS_DECISION_LOG.md` as D-18. Detailed design and reconciliat
 
 Canonical design: `LOG-937_WP_D_EXECUTION_DESIGN_AND_QUALIFICATION_GATES.md`.
 
-- Draft only; not owner-approved and not implementation authorization.
-- Converts D-14..D-17 into a candidate WP-D service/transaction boundary, A0-U/A0-M/B phases, admission/savepoint shape, evidence finalization, and focused future qualification plan.
-- Identifies unresolved O-08/D-15 replay-key semantics (global Mission key vs actor-scoped Planning Record key).
+- The overall WP-D execution design remains a draft for review; D-18 itself is owner-approved. The draft is not implementation authorization.
+- Converts D-14..D-18 into a candidate WP-D service/transaction boundary, A0-U/A0-M/B phases, actor-scoped idempotency/replay, admission/savepoint shape, evidence finalization, and focused future qualification plan.
+- D-18 resolves O-08/D-15 replay-key semantics: the operator client key is actor-scoped in CREATED Planning Records; the legacy global Mission key and direct-call behavior remain unchanged.
 - Identifies missing owning-domain read contracts for Store active/lifecycle status and VendorOrder operational status; current Orders authorization port is locking and does not expose VendorOrder status.
 - Stores Readiness Read Port and D-13 shared Shipment snapshot serializer remain unimplemented prerequisites.
 - Existing Mission helper needs a transaction-neutral C1 primitive or equivalent reconciliation; no code change is proposed as executed.
