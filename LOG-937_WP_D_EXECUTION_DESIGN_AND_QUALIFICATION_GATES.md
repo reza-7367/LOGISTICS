@@ -165,7 +165,7 @@ The D-15 replay sequence is explicitly two-phase:
 2. Resolve and lock the complete request Shipment set B in ascending PK order, preserving original request order separately.
 3. After B, compare the request's versioned, order-sensitive fingerprint and the exact ordered manifest snapshot/digest against the candidate's sealed Mission revision.
 4. If exact, return the existing Mission and Planning Record after the outer transaction commits. Do not execute new-creation admission checks, create another Mission, or write a second audit record.
-5. If the actor/key exists but the request fingerprint, set/order or exact snapshot differs, return the ordinary `IDEMPOTENCY_KEY_REUSED` conflict; do not create an ambiguity audit.
+5. If the actor/key exists but the request fingerprint, set/order or exact snapshot differs, return an ordinary idempotency conflict; do not create an ambiguity audit. The stable HTTP error code belongs to WP-E's error contract and is not introduced by D-18.
 6. If no candidate exists, proceed to the D-15 savepoint and new-creation admission path.
 
 Consequences:
