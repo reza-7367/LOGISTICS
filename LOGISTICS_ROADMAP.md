@@ -1,3 +1,38 @@
+## LOG-936 — WP-D call graph and transaction-boundary source audit (2026-12-16)
+
+Canonical audit: `LOG-936_WP_D_CALL_GRAPH_AND_TRANSACTION_BOUNDARY_SOURCE_AUDIT.md`.
+
+- Current main source contains the Mission creation helper, but no WP-D orchestration service or Mission-creation route. Logistics URLs expose only Offer creation/listing and Offer acceptance.
+- The existing helper is atomic, performs an idempotency-key hint lookup before Shipment locks, exact snapshot verification after Shipment locks, locks Shipments without explicit PK ordering, and contains a further nested atomic block around C1 creation.
+- Existing Operations `has_permission` reads Membership without `select_for_update`; it is not the A0-U/A0-M locked revalidation protocol.
+- Tracked settings do not enable `ATOMIC_REQUESTS` or transaction middleware, and no D-12 isolation setup exists in the inspected source. External deployment wrappers remain outside this source-only conclusion.
+- Logistics migrations end at 0015 on audited main; WP-C Planning Record/Evidence and migration 0016 are absent.
+- No tests/CI/runtime validation were run. Physical Design Freeze remains NO; WP-C/WP-D implementation and runtime tests remain separately unauthorized; progress remains 40%.
+
+---
+
+## LOG-934 — WP-C / WP-D transaction-boundary reconciliation (2026-12-16)
+
+**Status: owner-approved architecture target (LOG-935 / D-14..D-17); documentation only, not implemented.** This entry is an explicit reconciliation overlay for the transaction/savepoint boundary. It does not reopen D-1..D-13, O-01..O-12 or U-1..U-9, and it does not authorize implementation or tests.
+
+Canonical proposal: `LOG-934_WP_C_TRANSACTION_BOUNDARY_AND_ROLLBACK_RECONCILIATION.md`.
+
+- WP-C owns the Planning Record/Evidence persistence schema and migration design.
+- WP-D owns the Mission Planning orchestration operation and its outermost PostgreSQL `READ COMMITTED` transaction. D-12's isolation rule applies to that WP-D operation using WP-C persistence; it does not make the WP-C model layer the transaction owner.
+- Target phase order: `A0-U → A0-M → replay-key lookup → B → exact replay verification / savepoint { admission + C1 creation } → rejection/success finalization → outer commit`; the preliminary key lookup follows authority validation, and exact snapshot/digest verification follows B.
+- Acquire and verify the complete Shipment set B in ascending PK order **before** the admission/creation savepoint. A0-U, A0-M and B remain held if that savepoint rolls back.
+- On the specifically classified ambiguous-data path, roll back only the savepoint, write the rejected Planning Record and Evidence from captured in-memory observations in the still-open outer transaction, commit, and only then return HTTP 409.
+- On infrastructure, unclassified integrity, unexpected or commit failure, roll back the outer transaction; do not claim a durable audit record.
+- This is an owner-approved target design, not current implementation. The existing Mission helper's nested `@transaction.atomic`, unordered Shipment re-lock query, and missing A0-U implementation remain source-confirmed gaps for WP-D to reconcile.
+- PostgreSQL savepoint/FK behavior does not prove a deadlock-free wait graph. Migration 0016's generated DDL/catalog, FK deferral, unique-index waits and commit-time behavior remain qualification gates.
+- **Physical Design Freeze: NO. WP-C implementation: not authorized. WP-D/WP-E: not started. Global Implementation Authorization: NO-GO.** No code, migration, SQL, test, CI, workflow, command or deployment was changed or run.
+
+---
+
+**Roadmap effect:** owner-approved WP-C/WP-D transaction/savepoint architecture reconciliation; implementation remains separately gated. Before Physical Design Freeze, retain the LOG-934 qualification gates: exact WP-D call graph and outermost transaction proof, READ COMMITTED setup/fail-closed behavior, A0-U/A0-M/B lock acquisition, nested Mission helper compatibility, migration 0016 FK/unique-index DDL and commit waits, idempotency-race savepoint, and rollback/commit-failure semantics. Do not start WP-C implementation or WP-D runtime tests from this entry; separate authorization remains required.
+
+---
+
 ## LOG-933 — WP-C decisions D-12 (U-8 resolved) and D-13 (shared snapshot serialization) recorded (2026-12-16)
 
 Base `main` @ `21639532c9af5cc1eb19498c79735c6480d897f9` (PR #81 merged). Authoritative documents: `LOG-931_WP_C_PHYSICAL_DESIGN.md` (§6.5, §10.1, §13, §11 items 12–13) and `LOG-929_STORES_READINESS_READ_PORT_CONTRACT_DESIGN.md` (§9.1, §14.4). **Documentation only; these are design decisions, not implementation status.**
