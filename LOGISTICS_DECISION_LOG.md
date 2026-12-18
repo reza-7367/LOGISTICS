@@ -1,3 +1,17 @@
+## LOG-938-R3 — R-1 resolved with findings; readiness gates separated (2026-12-18)
+
+Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §15 (R-1, gate definitions) and §9.1 (T-01..T-14 classification). PR #86 (open, not merged).
+
+- **R-1:** architecture review completed (partitioned; stated plainly in §15.1). No approved decision contradicted; three documentary tensions recorded as architect confirmations **AR-1** (actor FK vs architecture ≈1071), **AR-2** (read-only non-locking read port under locks vs ≈2432), **AR-3** (phase labels for the planning replay lookup/finalization). `LOGISTICS_ARCHITECTURE.md` unchanged.
+- **Gates separated:** **A** Design Readiness for Bounded Implementation (no runtime evidence required), **B** Physical Design Freeze (requires real evidence), **C** Implementation Authorization (independent, explicit, per package). Non-circular ladder: A → C(BASE/QA-1) → C(WP-C slice, acceptance T-10) → B(WP-C) → C(WP-D slice) → B(WP-D).
+- **Code fact corrected:** `Shipment.Meta.ordering = ["created_at","pk"]`, so the legacy lock query is implicitly ordered by `(created_at, pk)`; AD-3 makes it `pk`.
+- **Assessment (not an authorization):** WP-C meets the Design-Readiness criteria conditional on AR-1; WP-D does not yet (PO-1, PO-2, AR-2, AR-3).
+- **Unchanged:** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6, D-1..D-18, O-01..O-12, U-1..U-9.
+
+**Documentation only; no implementation authorization.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. Open: PO-1, PO-2, AR-1..AR-3, G-06 and T-01..T-14 (none executed). No code, model, migration, SQL, setting, test, Django command, CI or workflow ran.
+
+---
+
 ## LOG-938-R2 — owner decisions AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 recorded (2026-12-18)
 
 Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §14. Base `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`; PR #86 (open, not merged).

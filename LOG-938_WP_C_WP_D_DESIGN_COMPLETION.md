@@ -3,7 +3,7 @@
 Date: 2026-12-17
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`
 Branch: `cloud/log-938-wpc-wpd-design-completion`
-Revision: **R2 (LOG-938-R2, owner decisions recorded, 2026-12-18)** on top of **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log) and §14 (owner decisions). R1 changes this document only; no approved decision is changed.
+Revision: **R3 (LOG-938-R3, R-1 resolved and readiness gates separated, 2026-12-18)** on top of **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (owner decisions) and §15 (R-1 and gate definitions). R1 changes this document only; no approved decision is changed.
 Nature: **documentation only.** No application code, model, migration, SQL, setting, test, CI run, workflow, Django command or runtime operation was changed or executed.
 
 > **This document is not an implementation authorization.** Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO**. WP-C implementation is **not authorized**. WP-D and WP-E are **not started**. Implementation progress remains **40%**; design work does not increase it.
@@ -31,7 +31,7 @@ Each row is labelled; **[code@HEAD]** = read directly at `5f71930…`, **[cited:
 | # | Fact | Where |
 |---|---|---|
 | B-1 | `create_mission_with_manifest(*, idempotency_key, shipment_references)` is decorated `@transaction.atomic`; it has no actor parameter and no authorization check. | **[code@HEAD]** `logistics/missions/services.py` |
-| B-2 | It validates the key (strip, 1..128) and the refs (non-empty, unique), looks up `Mission.objects.filter(idempotency_key=key).first()` **before** locking Shipments, then runs `Shipment.objects.select_for_update().filter(reference__in=refs)` with **no explicit `order_by`**. The lock order is therefore not stated by the code. | same |
+| B-2 | It validates the key (strip, 1..128) and the refs (non-empty, unique), looks up `Mission.objects.filter(idempotency_key=key).first()` **before** locking Shipments, then runs `Shipment.objects.select_for_update().filter(reference__in=refs)` with **no explicit `order_by`**. R3 addition **[code@HEAD]**: `Shipment.Meta.ordering = ["created_at", "pk"]` (`logistics/shipments/models.py:44`), so the queryset is implicitly ordered by `(created_at, pk)`, **not** by `pk` (the emitted SQL was not observed; `LOGISTICS_ARCHITECTURE.md` ≈3314 states the same). The lock order is therefore implicit and differs from the canonical ascending-PK order. | same |
 | B-3 | On a legacy replay it still acquires the Shipment row locks (the query above runs before `if old: return _replay(...)`), compares `manifest_sha256` and `manifest_snapshot`, and returns `created=False`. | same |
 | B-4 | New creation: `assert_shipment_not_revoked` per Shipment (non-locking), active-state membership scan over `PREPARED/OFFERED/ASSIGNED` Missions with a custody-lineage exception, then a **nested** `transaction.atomic()` that creates `Mission(idempotency_key=key)`, `MissionManifestRevision(revision=1, …)`, items, and seals the revision. | same |
 | B-5 | `except IntegrityError` wraps the whole nested block and catches **every** integrity error; on any one it re-queries the global key and returns `_replay(winner, …)` or raises a generic `ValidationError`. It does not identify which constraint failed. | same |
@@ -44,7 +44,7 @@ Each row is labelled; **[code@HEAD]** = read directly at `5f71930…`, **[cited:
 | B-12 | **[code@HEAD]** (directory listings and grep at this commit) Not present: `logistics/missions/planning.py`, `planning_models.py`, `logistics/shipments/snapshot_serialization.py`, any Stores Readiness Read Port, migration `0016`. `_bytes` in missions/services and `_canonical_snapshot` / `_assert_json_value` in shipments/services are private. | repo tree ; callers of `create_mission_with_manifest` outside its own module are **tests only** (`orders/tests.py`), no production caller. Direct-call compatibility for those tests matters for §5. |
 | B-13 | **[code@HEAD]** `stores/services.py` takes `User.objects.select_for_update()` at lines 321 and 375 and `select_for_update(no_key=True)` at 508 (grep). **[cited: LOG-936/LOG-895]** the surrounding lock *order* of those writers was not re-derived here. A0-U must be qualified against it, not assumed compatible. | grep + citation |
 
-**Document facts (R1: re-read).** `LOGISTICS_ARCHITECTURE.md` (4148 lines) was **not read in full**; R1 read the LOG-934 overlay (lines 30–44), the A0-U/A0-M/B phase table (2360–2378), the capability list (≈2272) with the statement “Mission planning must add explicit ordering” (≈2380), the `MISSION_PLAN_CREATE` crosswalk row (2384) and grepped for `A0-U`, `READ COMMITTED`, `savepoint`, `get_latest_store_readiness`. Those parts are consistent with D-14..D-17; no conflict found **in the parts read**. `logistics/shipments/services.py` `_assert_json_value`/`_canonical_snapshot` (lines 27–57) and `resolve_or_create_shipment` SI-2 use (≈127) were read directly **[code@HEAD]**. The approved state is in LOG-931 (WP-C physical design, D-1..D-13), LOG-934/LOG-935 (D-14..D-17, transaction model), LOG-937 (D-18, WP-D execution draft, gaps G-02..G-09). `LOGISTICS_ARCHITECTURE.md` is untouched and no conflict with it was found (see §10 R-1).
+**Document facts (R1: re-read).** `LOGISTICS_ARCHITECTURE.md` (4148 lines) was **not read in full by R1** (superseded: the R3 partitioned full review is described in §15.1); R1 read the LOG-934 overlay (lines 30–44), the A0-U/A0-M/B phase table (2360–2378), the capability list (≈2272) with the statement “Mission planning must add explicit ordering” (≈2380), the `MISSION_PLAN_CREATE` crosswalk row (2384) and grepped for `A0-U`, `READ COMMITTED`, `savepoint`, `get_latest_store_readiness`. Those parts are consistent with D-14..D-17; no conflict found **in the parts read**. `logistics/shipments/services.py` `_assert_json_value`/`_canonical_snapshot` (lines 27–57) and `resolve_or_create_shipment` SI-2 use (≈127) were read directly **[code@HEAD]**. The approved state is in LOG-931 (WP-C physical design, D-1..D-13), LOG-934/LOG-935 (D-14..D-17, transaction model), LOG-937 (D-18, WP-D execution draft, gaps G-02..G-09). `LOGISTICS_ARCHITECTURE.md` is untouched and no conflict with it was found (see §10 R-1).
 
 ---
 
@@ -190,7 +190,7 @@ Key points:
 
 - **A0-U (D-9)** locks the actor `User` row, followed by A0-M (Membership). Both are acquired **before** the savepoint and are retained after savepoint rollback. The membership/permission decision is made on the locked rows; a deactivated/revoked actor is `Forbidden` (not audited).
 - **Replay-key lookup (D-15/D-18)** is two-phase (below). It runs after A0 so that the actor is locked when the actor-scoped key is read.
-- **B (D-15):** Shipment locks are taken in **ascending primary-key order** via `select_for_update().filter(pk__in=ids).order_by("pk")`; the manifest/request order is preserved separately for `position`, evidence and fingerprint. A missing row after the non-locking resolve (deleted between resolve and lock) ⇒ conflict. This directly resolves B-2 for the operator path without changing the legacy helper (§5).
+- **B (D-15):** Shipment locks are taken in **ascending primary-key order** via `select_for_update().filter(pk__in=ids).order_by("pk")` — the explicit `order_by("pk")` is mandatory because it overrides `Shipment.Meta.ordering` (`created_at, pk`); the query uses no `select_related`/joins (so no joined rows are locked; cf. architecture ≈1912 `of=("self",)` rule); the manifest/request order is preserved separately for `position`, evidence and fingerprint. A missing row after the non-locking resolve (deleted between resolve and lock) ⇒ conflict. This directly resolves B-2 for the operator path without changing the legacy helper (§5).
 - **Replay (D-18):**
   1. Preliminary lookup of a candidate `CREATED` Record by `(locked actor, client key)`; no result is returned yet.
   2. After B, exact verification: fingerprint (version-matched), ordered Shipment set and per-Shipment snapshot hashes equal. Match ⇒ `Replayed` (no new Record; no readiness call; no revocation check — a same-key replay is a no-op, as in B-4).
@@ -282,7 +282,8 @@ A transaction-neutral primitive, e.g. `_create_prepared_mission(*, shipments_in_
 ### 5.3 Resolving the lock ambiguity and the nested atomic
 
 - The primitive takes Shipments already locked in pk order; it never re-queries them, so B-2 (unordered) cannot affect the operator path.
-- The legacy public helper keeps its unordered lock query unchanged by this design. **R1 correction:** the earlier text called hardening it “not required”. LOG-936 §4 item 5 **[cited]** records that the helper's unordered `select_for_update` “must be corrected or constrained so the target cannot be reached through a direct unordered writer”, and `LOGISTICS_ARCHITECTURE.md` (≈2380, **[code@HEAD]** doc) states “Mission planning must add explicit ordering”; LOG-934 (line ≈126) in turn requires a bounded compatibility review before altering global Mission behaviour. Options: (a) add `order_by("pk")` to the legacy query (source reading: results are re-keyed by `reference`, so returned data is unchanged and only lock acquisition order changes — to be shown by T-12); (b) constrain the helper to non-production callers by contract. **Decided (AD-3, §14): option (a), add `order_by("pk")`**, only after a bounded compatibility review and only with separate authorization; no code is changed now. Existing direct callers are tests in `orders/tests.py`.
+- The legacy public helper keeps its unordered lock query unchanged by this design. **R1 correction:** the earlier text called hardening it “not required”. LOG-936 §4 item 5 **[cited]** records that the helper's unordered `select_for_update` “must be corrected or constrained so the target cannot be reached through a direct unordered writer”, and `LOGISTICS_ARCHITECTURE.md` (≈2380, **[code@HEAD]** doc) states “Mission planning must add explicit ordering”; LOG-934 (line ≈126) in turn requires a bounded compatibility review before altering global Mission behaviour. Options: (a) add `order_by("pk")` to the legacy query (source reading: results are re-keyed by `reference`, so returned data is unchanged and only lock acquisition order changes — to be shown by T-12); (b) constrain the helper to non-production callers by contract. **R3 note:** the current implicit order is `(created_at, pk)` (B-2), so option (a) changes lock acquisition from `(created_at, pk)` to `pk`; the returned data is unaffected because rows are re-keyed by `reference`. **Decided (AD-3, §14): option (a), add `order_by("pk")`**, only after a bounded compatibility review and only with separate authorization; no code is changed now. Existing direct callers are tests in `orders/tests.py`.
+- **WP-D must never call the public `create_mission_with_manifest`.** It is a public transaction root with its own lock query; `LOGISTICS_ARCHITECTURE.md` ≈2427/2689 forbid helpers from calling public transaction roots or running `select_for_update`, and ≈2801 states a nested atomic block does not make such a call safe. Only the transaction-neutral primitive is called, with already-locked Shipments.
 - No `atomic` inside the primitive: it executes within the WP-D savepoint. This removes the nested-atomic incompatibility (B-4/B-5) for WP-D.
 
 ### 5.4 Unique race and the operator path (R1)
@@ -405,7 +406,34 @@ Common rules for every consumed source: read-only; Logistics must not query Stor
 | T-13 | Outer commit failure | fault-inject at COMMIT | whole transaction lost, `InfrastructureFailure`, no partial Record | runtime |
 | T-14 | D-13 serializer byte-identity | corpus of snapshots incl. unicode/NaN rejection | byte-identical output and SHA-256 vs current private functions | runtime (unit) |
 
-Each gate’s result is recorded with its evidence class; none is waived for design freeze except those marked post-authorization in §8.
+Each gate’s result is recorded with its evidence class; none is waived. **R3:** timing and evidence class of every gate are defined in §9.1; the earlier sentence “except those marked post-authorization in §8” is superseded by §9.1.
+
+### 9.1 Classification of T-01..T-14 by evidence needed and timing (R3; nothing is executed)
+
+Timing classes (a non-circular ladder; see §15.2):
+- **QA-1** — runtime evidence on a **scratch PostgreSQL** using **existing** schema/tables or throwaway tables, produced by a **separately authorized, bounded qualification package** that leaves **no production code, model or migration** in the repository. Obtainable *before* any implementation authorization and *before* Physical Design Freeze.
+- **BASE** — baseline characterization of **existing** code (existing models/tables), obtainable before any code change; the “after” comparison belongs to the package that changes the code.
+- **ACC-C** — acceptance evidence of a separately authorized **WP-C** slice (needs migration 0016 and real tables).
+- **ACC-D** — acceptance evidence of a separately authorized **WP-D** slice (needs WP-C schema, the primitive and the service; the readiness/eligibility/VendorOrder sources are exercised through **consumer-side test doubles of the consumption contracts**, so no other domain is touched).
+
+| ID | Static review alone sufficient? | Needs real WP-C model/migration? | Needs PostgreSQL / concurrent connections? | Timing |
+|---|---|---|---|---|
+| T-01 | No (guard logic reviewable; Django/psycopg behaviour must be observed) | No | PostgreSQL, 1 connection | QA-1; re-observed in ACC-D |
+| T-02 | No | No | PostgreSQL, 1 session + a sibling session for role/default setting | QA-1; re-observed in ACC-D |
+| T-03 | No | **Yes** | PostgreSQL, 1 connection | ACC-D |
+| T-04 | No | No (existing User/Membership) | **2 connections** | QA-1; re-observed in ACC-D |
+| T-05 | No | No (existing Shipment); WP-D’s own ordering in ACC-D | **2 connections** | QA-1 (lock retention after savepoint rollback, pk order on a prototype query); ACC-D (the real query) |
+| T-06 | No | No (existing writers as black boxes); finalization edges in ACC-D | **≥2 connections** | QA-1; repeat in ACC-D |
+| T-07 | No | **Yes** (Record) | PostgreSQL, 1–2 connections | ACC-D |
+| T-08 | No | **Split:** T-08a no; T-08b yes | **T-08a** 1 connection (does psycopg 3 / Django expose `diag.constraint_name` for a **named partial unique index** on a throwaway table?); **T-08b** 2 connections | **T-08a: QA-1; T-08b: ACC-D** (needs the real index and the whole-outer-rollback path) |
+| T-09 | No | **Yes** | PostgreSQL, 1 connection | ACC-D (consumer-side doubles for Port outcomes/errors) |
+| T-10 | **Partly** (generated SQL text is statically inspectable once generated) | **Yes** (migration 0016) | PostgreSQL catalog + FK-deferral observation; 1 connection | **ACC-C**; prerequisite for WP-C Physical Design Freeze |
+| T-11 | No | No (existing Shipment writers); real flow in ACC-D | **2 connections** | QA-1; repeat in ACC-D |
+| T-12 | Partly (source reading) | No | PostgreSQL (existing tables) | **BASE** before the AD-3 change; “after” comparison in the package that changes the helper |
+| T-13 | No | No (existing tables with a deferred FK); real flow in ACC-D | PostgreSQL, 1 connection with fault injection at COMMIT | QA-1; re-observed in ACC-D |
+| T-14 | Partly | No | none beyond a Python unit corpus | **BASE** on the existing private functions; “after” comparison in the extraction package |
+
+**Which gates are preconditions of which status** (definitions in §15.2): *Design Readiness* requires **no** runtime evidence. *WP-C Physical Design Freeze* requires T-10 (ACC-C) and the applicable QA-1 results (T-02, T-05, T-08a). *WP-D Physical Design Freeze* requires QA-1 (T-01, T-02, T-04, T-05, T-06, T-11, T-13, T-08a), the BASE results (T-12, T-14) and WP-C’s freeze; T-03, T-07, T-08b and T-09 are **acceptance** gates of the WP-D slice, not preconditions of its freeze. **T-08 and T-10 specifically:** T-10 cannot exist before migration 0016, so it is an acceptance gate of a bounded WP-C authorization (not a condition for granting that authorization); T-08 is split so the part that can be learned without the real schema (T-08a) is not forced to wait for it.
 
 ---
 
@@ -415,7 +443,10 @@ Each gate’s result is recorded with its evidence class; none is waived for des
 |---|---|---|
 | **PO-1** | Logistics admission policy: which Store eligibility result(s), as published by the owning domain, make a Store admissible for planning (G-02) | Policy of Logistics only; **not** authorization to change Stores. |
 | **PO-2** | Logistics admission policy: which VendorOrder operational state(s) are admissible (G-03) | Policy of Logistics only; **not** authorization to change Orders. |
-| R-1 | Confirm no `LOGISTICS_ARCHITECTURE.md` change is needed (none proposed; architecture read partially, §1) | — |
+| **R-1** | **RESOLVED in R3 (§15.1) with recorded findings.** Full architecture review completed; no approved decision is contradicted; three documentary tensions are recorded as architect confirmations AR-1..AR-3 (below). `LOGISTICS_ARCHITECTURE.md` is **not** changed in R3. | Documentation clarification requests; not reopening any decision. |
+| **AR-1** | Confirm that architecture ≈1071 (“no direct FK … on … Accounts/Identity … is approved”) does not forbid the identity FK `MissionPlanningRecord.actor → AUTH_USER_MODEL (PROTECT)`. | Precedent in source: `LogisticsOperationsMembership.user` and `LogisticsOperationsRecoveryAudit.actor`; ≈2012 describes existing actor FKs. Relevant to **WP-C**. |
+| **AR-2** | Confirm a narrow carve-out to architecture ≈2432 (“no … cross-module service call executes while holding Logistics domain locks”) for read-only, non-locking, in-process owning-domain read ports (§15.1 conditions). | Relevant to **WP-D**; already contemplated by U-9, D-12 and LOG-937 §7.3. |
+| **AR-3** | Register the `MISSION_PLAN_CREATE` refinement of phase labels (§15.1): unlocked replay-key read after A0-M; manifest creation as new rows; finalization as a J-type append with prelocked identities. | Labels only; D-15 order unchanged. |
 
 **Decided in R2 (§14):** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6. **Withdrawn in R1:** PO-5, PO-3, PO-4b.
 
@@ -427,15 +458,18 @@ No approved decision (D-1..D-18, O-01..O-12, U-1..U-9; SI-1 withdrawn) is change
 
 ## 11. Implementation Readiness Assessment
 
-| Item | Assessment |
-|---|---|
-| WP-C Physical Design Freeze | **NOT READY.** Persistence design is complete and consistent with D-1..D-13/D-18; remaining: T-10 SQL/catalog inspection and T-08 evidence (post-authorization). The owner decisions needed for the persistence design are recorded (§14). Persistence-only freeze could be proposed independent of G-02/G-03 if the architect splits it; **freeze status stays NO until the owner says otherwise.** |
-| WP-D Physical Design Freeze | **NOT READY.** Open: PO-1, PO-2 (admission policy), G-06 mechanism qualification, T-08/T-10 evidence (AD-1/AD-2/AD-3/PO-4/PO-6 are decided); consumption contracts §8.3-B/C not yet specified by their owners; the Readiness Port must exist for WP-D to be run (external precondition). |
-| WP-E | Not started; HTTP mapping to follow D-10. |
-| Global Implementation Authorization | **NO-GO** (unchanged). |
-| Progress | **40%** (unchanged). |
+Three distinct gates (full definitions §15.2): **A — Design Readiness for Bounded Implementation**, **B — Physical Design Freeze**, **C — Implementation Authorization**. None implies another.
 
-Recommended Logistics-only order (nothing started): decisions PO-1/PO-2 → explicit authorization of Logistics-side qualification (T-01, T-02, T-06) → WP-C → D-13 serializer extraction and C1 primitive → WP-D → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
+| Item | A — Design Readiness (assessment) | B — Physical Design Freeze | C — Implementation Authorization |
+|---|---|---|---|
+| WP-C (persistence) | **Meets the criteria for an authorization decision, conditional on architect confirmation AR-1.** Persistence design complete and consistent with D-1..D-13/D-18; no open owner decision affects persistence. This is an assessment, not an authorization. | **NO** — needs T-10 (ACC-C) and QA-1 results T-02/T-05/T-08a | **NO** — not authorized |
+| WP-D (service) | **NOT yet.** Open: PO-1, PO-2 (Logistics admission policy), AR-2 (Port-under-locks carve-out), AR-3 (phase labels), and consumption contracts §8.3-B/C not yet specified by their owners (WP-D can still be designed against test doubles, but the admission policy is undecided). | **NO** | **NO** |
+| WP-E (HTTP) | Contract decided (PO-6); not started | **NO** | **NO** |
+| Global | — | — | **NO-GO** (unchanged) |
+
+Progress: **40%** (unchanged). Runtime-evidence gaps (G-06, T-01..T-14) are **not** Design-Readiness conditions; they are freeze/acceptance conditions (§9.1).
+
+Recommended Logistics-only order (nothing started): PO-1/PO-2 and AR-1..AR-3 → (separate authorizations, each bounded) QA-1 qualification package and BASE characterizations → WP-C slice (acceptance T-10) → WP-C freeze → D-13 serializer extraction and C1 primitive → WP-D slice (acceptance T-03/T-07/T-08b/T-09) → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
 
 ---
 
@@ -455,6 +489,7 @@ Documentation only. No code, model, migration, SQL, setting, test, Django comman
 | 4 Evidence labels / re-read | §0, §1 (B-1..B-13 relabelled), §5.3 | Distinguished [code@HEAD] from [cited]; re-read shipments/services, Architecture sections, LOG-931 §6.3/§10, LOG-937 §§7–9; Architecture read partially (stated). Found tests-only callers and the LOG-936 requirement on the unordered helper query. |
 | 5 Decisions | §5.2, §10 | PO-5 withdrawn; PO-1/PO-2 reduced to Logistics admission policy; PO-3 replaced by AD-3 (the former “optional” label contradicted LOG-936 §4 item 5). |
 | R2 owner decisions | §3.3, §4.4, §5.3, §7, §8.1, §8.2, §10, §11, new §14 | Recorded AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 as owner-approved; removed them from open decisions; PO-1/PO-2 stay open. Documentation only. |
+| R3 R-1 and gate separation | §1 B-2, §3.3, §5.3, §9.1, §10, §11, new §15 | Completed the architecture review (partitioned, §15.1); recorded AR-1..AR-3; corrected the lock-order fact (`Meta.ordering`); separated Design Readiness / Freeze / Authorization; classified T-01..T-14 into a non-circular evidence ladder. Documentation only. |
 
 Nothing was implemented, and no approved decision was changed. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
 
@@ -484,3 +519,35 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
   For a commit whose outcome is unknown: the response makes no definitive claim about persistence; the client retries with the same actor, same Idempotency Key and same request; if the earlier commit succeeded the retry returns a replay, otherwise it may create; the same key with different content remains a conflict. This is a WP-E contract and does not authorize starting WP-E.
 
 **Still open:** PO-1, PO-2, G-06, Migration 0016 qualification, unique-race/diagnostics qualification, gates T-01..T-14. No Stores/Orders/Accounts work is defined.
+
+---
+
+## 15. R-1 resolution and gate definitions (LOG-938-R3, 2026-12-18)
+
+**Documentation only; no implementation authorization.** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6, D-1..D-18, O-01..O-12 and U-1..U-9 are not reopened or changed.
+
+### 15.1 R-1 — result of the architecture review
+
+**How the review was done (stated plainly).** `LOGISTICS_ARCHITECTURE.md` is 4148 lines / ≈508 KB. It was reviewed in four line-partitioned passes (1–1040, 1041–2080, 2081–3120, 3121–4148) by delegated read-only reviewers who each read their whole range; I read lines 1–60 and 2360–2390 earlier myself and, for R3, **re-read directly every line they cited** as conflict/gap (≈1071, 2012, 2262, 2279, 2413, 2427, 2432, 2487, 2516, 2542, 2544, 2601, 2643, 2659, 2689, 2698, 2801, 2867, 2960, 3314, 3325, 3446, 918, 924, 950). The remaining text was **not** read line-by-line by me; reviewer reports are model output and are treated as leads, verified where they matter. The other required references were read as follows: LOG-931, LOG-934, LOG-936, LOG-937 and LOG-938 directly (LOG-931 §§3–8, 10; LOG-936 §4–5 and call-graph sections; LOG-937 in full earlier); `LOGISTICS_DECISION_LOG.md` (≈609 KB), `LOGISTICS_ROADMAP.md` (≈390 KB) and `LOGISTICS_IMPLEMENTATION_STATUS.md` (≈400 KB) were read at their current-entry sections (D-12..D-18, the LOG-929..LOG-938 entries and document heads) plus targeted grep, **not** in full.
+
+**Outcome.** No statement contradicts the approved transaction/lock/idempotency/ambiguity decisions: the `MISSION_PLAN_CREATE` row (≈2384) already records A0-U → A0-M → replay-key lookup → B → exact replay verification / savepoint → finalization; ≈2643/2659/3314/3325 already record the unordered Shipment lock query and the `order_by("pk")` correction; ≈2689/2427 require helpers not to be public transaction roots, which the transaction-neutral primitive satisfies; the “Physical Design Freeze NO / Implementation Authorization NO-GO” lines are consistent with this document. **Three documentary tensions** remain and are recorded (not resolved by editing the architecture):
+
+| ID | Architecture reference | Tension | Source-level precedent / reasoning | Needed |
+|---|---|---|---|---|
+| **AR-1** | ≈1071: “no direct FK or migration dependency on Orders, Stores/Product, Accounts/Identity or Notification is approved” | `MissionPlanningRecord.actor` is an FK to `AUTH_USER_MODEL` | **[code@HEAD]** `logistics/operations/models.py`: `LogisticsOperationsMembership.user = OneToOneField(AUTH_USER_MODEL, PROTECT)` (lines 16–20) and `LogisticsOperationsRecoveryAudit.actor = ForeignKey(AUTH_USER_MODEL, PROTECT)` (52–55); ≈2012 describes `CourierReceipt` referencing the Accounts actor. The line is a domain-coupling clarification that states no physical design follows from it. | Architect confirmation that actor-identity FKs to `AUTH_USER_MODEL` are not what ≈1071 forbids. |
+| **AR-2** | ≈2432: “No network, object-storage, user callback, or cross-module service call executes while holding Logistics domain locks”; ≈2262 flags provider work under locks; ≈2867 “no assumption that read-only validation means lock-free” | WP-D calls the Readiness Port (and the §8.3 eligibility/VendorOrder reads) after B is locked | U-9/D-12/LOG-937 §7.3 already contemplate the call. A non-locking in-process read is not network I/O, but ≈2432 has no carve-out. | Architect approval of a narrow carve-out, conditions: read-only; takes no row locks; no network/object-storage/callback; same DB connection and the caller’s isolation; typed errors; no writes; unavailability fails closed. Mutable-state staleness remains covered by O-12 and Pickup/Handover controls (D-12). |
+| **AR-3** | ≈2516 (J), ≈2542 (phase list with C1R), ≈2544 (“idempotency rows belong to their domain phase”; A0-R only for signed commands), ≈2279 (each capability needs a permission predicate and lock-set) | No phase label for the planning replay-key lookup and Record/Evidence finalization; permission predicate not stated there | Permission predicate is **already decided** in LOG-928 (`DISPATCH_MANAGE`, O-11; **[code@HEAD]** `logistics/operations/services.py` grants it to admin/operator/supervisor). Proposal: replay-key lookup = unlocked read after A0-M (serialization by A0-U, ≈2544 “preflight may read a replay hint”); Mission/Revision/Items = new-row inserts; finalization = J-type append with prelocked identities. | Registration of these labels in the crosswalk. D-15 order is not changed. |
+
+**Recorded as historical/benign (no action):** ≈2601 “Shipment PK order exists” is stale and contradicted by ≈2643/2659/3314 (unmarked); ≈3446 “global order OPEN” for User/Membership is addressed by the A0 phase table (≈2360–2378); ≈950 (isolation “unselected”) is scoped to an earlier target; ≈918 “quarantined” does not select a storage; retention statements (≈1387–1389, 1645) concern OP-18 evidence, whereas D-5 is a Planning-specific owner decision and the Planning rows carry no personal data (LOG-937 §9); ≈1090 “stop plan” is outside the Mission/Manifest creation scope; ≈2209/2667/2750 (no DB-enforced immutability claimed) agrees with D-4; ≈3345 T9 does not cover concurrent planners, which T-04/T-08/T-11 here do.
+
+**R-1 status:** **resolved with findings recorded**; `LOGISTICS_ARCHITECTURE.md` is **unchanged**. AR-1..AR-3 are architect confirmations, listed in §10; they change no ownership of Stores, Orders, Accounts, Geo or Notifications.
+
+### 15.2 The three gates
+
+- **A — Design Readiness for Bounded Implementation.** The design is complete enough to make an informed decision about authorizing **one bounded, independent** implementation package: (i) every field/contract of that package is specified and traced to a decision; (ii) no open owner decision changes that package’s contents; (iii) documentary tensions affecting it are recorded with a proposed resolution; (iv) its evidence needs and their timing are defined (§9.1). It does **not** mean PostgreSQL behaviour is proven or that any concurrency test passed. **No runtime evidence is required for A.**
+- **B — Physical Design Freeze.** The physical design and the contracts that depend on it are confirmed against **real evidence**: generated SQL, constraints, indexes, FK deferral/catalog behaviour and the QA-1/ACC evidence assigned to it in §9.1. Freeze is declared only after that evidence exists. Absence of evidence never counts as confirmation.
+- **C — Implementation Authorization.** An independent, explicit, scoped authorization for one named package (including a bounded qualification package QA-1, a BASE characterization, or a WP slice). Neither A nor B authorizes code, migrations, tests or CI. Each of QA-1/BASE/WP-C/WP-D needs its own authorization.
+
+**Non-circular ladder.** A (documents only) → C for BASE and QA-1 (evidence on existing code/scratch DB; no production code) → C for the WP-C slice (acceptance T-10) → B for WP-C → C for the WP-D slice (acceptance T-03/T-07/T-08b/T-09) → B for WP-D. No gate requires evidence that can only exist after the authorization it is meant to justify.
+
+**Status (unchanged):** WP-C Physical Design Freeze **NO**; WP-D **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. Open: PO-1, PO-2, AR-1, AR-2, AR-3, G-06 (QA-1), T-01..T-14 (§9.1).
