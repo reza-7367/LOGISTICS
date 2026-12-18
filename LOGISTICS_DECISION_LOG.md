@@ -1,3 +1,19 @@
+## LOG-938-R2 — owner decisions AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 recorded (2026-12-18)
+
+Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §14. Base `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`; PR #86 (open, not merged).
+
+- **AD-1:** unique race → whole outer transaction rolls back; no replay in the damaged transaction; only constraint `log_mpr_actor_key_created_uniq` ⇒ `ConcurrentPlanningConflict` (HTTP 503, retry same key); everything else `InfrastructureFailure`; replay only in a new request; savepoint extension **rejected**. D-15/D-16 unchanged.
+- **AD-2a:** per Shipment in manifest order SI-2 → SI-3 → canonical ref; any audited local failure ⇒ no Port call; then G-1, G-2, G-3, Port, G-5.
+- **AD-2b:** any auditable ambiguous Port result ⇒ `REJECTED_AMBIGUOUS`, record code from first ambiguous result in manifest order; Evidence keeps each Shipment's genuine outcome; ordinary outcomes never become ambiguity; `ReadinessSourceUnavailable` unchanged.
+- **AD-3:** add `order_by("pk")` to the legacy `create_mission_with_manifest` Shipment lock query after a bounded compatibility review; observable behaviour unchanged; characterization (T-12) needs separate authorization.
+- **PO-4:** Shipment-major G-09 reconciliation with LOG-931 §6.3 approved.
+- **PO-6:** WP-E HTTP contract 201/200/409/409/400/503/503; unknown commit outcome → no definitive persistence claim, client retries same actor/key/request.
+- **Unchanged:** D-1..D-18, O-01..O-12, U-1..U-9. Still open: PO-1, PO-2, G-06 and the qualification gates.
+
+**Documentation only; no implementation authorization.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; implementation progress **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran. `LOGISTICS_ARCHITECTURE.md` unchanged.
+
+---
+
 ## LOG-938 — WP-C / WP-D design completion (2026-12-17)
 
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`. Canonical document: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md`.

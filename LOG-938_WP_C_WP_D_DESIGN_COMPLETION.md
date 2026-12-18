@@ -3,7 +3,7 @@
 Date: 2026-12-17
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`
 Branch: `cloud/log-938-wpc-wpd-design-completion`
-Revision: **R1 (LOG-938-R1, architecture-review corrections, 2026-12-17)** — see §13 for the section-by-section revision log. R1 changes this document only; no approved decision is changed.
+Revision: **R2 (LOG-938-R2, owner decisions recorded, 2026-12-18)** on top of **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log) and §14 (owner decisions). R1 changes this document only; no approved decision is changed.
 Nature: **documentation only.** No application code, model, migration, SQL, setting, test, CI run, workflow, Django command or runtime operation was changed or executed.
 
 > **This document is not an implementation authorization.** Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO**. WP-C implementation is **not authorized**. WP-D and WP-E are **not started**. Implementation progress remains **40%**; design work does not increase it.
@@ -195,7 +195,7 @@ Key points:
   1. Preliminary lookup of a candidate `CREATED` Record by `(locked actor, client key)`; no result is returned yet.
   2. After B, exact verification: fingerprint (version-matched), ordered Shipment set and per-Shipment snapshot hashes equal. Match ⇒ `Replayed` (no new Record; no readiness call; no revocation check — a same-key replay is a no-op, as in B-4).
   3. A key hit with changed fingerprint/set/order/snapshot ⇒ ordinary idempotency `Conflict` — **not** an O-10 audit row and **no** Planning Record.
-- **Admission + C1 (inside the savepoint):** audited local checks (per Shipment in manifest order: SI-2 → SI-3 → canonical refs; LOG-931 §6.3) with the non-audited gate order of LOG-937 §7.1 (G-1, G-2, G-3, Port, G-5) → C1 primitive. The relative position of G-1 versus the audited local checks is **open (AD-2, §8.1)**; LOG-937 §7.1 is a draft, not a decision.
+- **Admission + C1 (inside the savepoint) — order fixed by AD-2a (§14):** per Shipment in manifest order SI-2 → SI-3 → canonical ref (LOG-931 §6.3); if any audited local check fails, the Port is not called for the batch; if all pass: G-1, then G-2, then G-3, then the Readiness Port, then G-5 → C1 primitive.
 - **Success finalization:** after the savepoint is released, insert the `CREATED` Record then Evidence (ascending Shipment PK) directly in the outer transaction; any failure aborts the whole outer transaction (AT-2).
 - **Rejection classification (D-16, O-10):** only the six enumerated ambiguous-source-data classes (`UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH`, `ReadinessSourceInconsistent` with exact per-Authorization codes, SI-2, SI-3, noncanonical ref) are audited. `NOT_READY`, `NOT_RECORDED`, `AUTHORIZATION_NOT_ACTIVE`, invalid input, revoked, custody, active-membership and key conflicts are **not** audited and roll back the whole outer transaction. `ReadinessSourceUnavailable` and any unclassified `IntegrityError` abort the outer transaction (→ 503).
 - **Audited rejection:** roll back the savepoint, then, still in the outer transaction and holding A0/B locks, insert the `REJECTED_AMBIGUOUS` Record (`store_ref` NULL, D-8; `mission` NULL) and then Evidence in ascending Shipment PK order from the **in-memory** observations captured before rollback; then outer commit; only after commit does WP-D return `RejectedAmbiguous` (WP-E → 409).
@@ -243,21 +243,21 @@ I-8 No second path (middleware, global setting, legacy helper wrapper) may bypas
 
 **Problem found in review.** The earlier text proposed a “narrow child savepoint around the Record INSERT, then re-run exact replay in the same transaction”. Under D-15 the Mission/Manifest rows are created in the *earlier* admission/C1 savepoint, which has already been released into the outer transaction when the Record is inserted. Rolling back only the child savepoint would leave the loser's Mission/Manifest pending in the outer transaction, and an in-transaction “replay” would then commit an orphan Mission with no Planning Record. LOG-931 §10 item 6 (“handled in a nested savepoint, then the winner is re-read”) and LOG-937 §8 item 4 (“narrowly scoped child savepoint”) are **proposals/inference text** that are ambiguous on this point; they are not owner decisions, and under the D-15 boundary they are **not adopted** as written.
 
-**Adopted design (does not change D-15 or D-16):**
+**Adopted design — owner-approved as AD-1 (§14); does not change D-15 or D-16:**
 1. Normal case: two requests with the same `(actor, key)` are serialized by A0-U on the same actor row. The second proceeds only after the first commits or aborts, then (READ COMMITTED, statement-level snapshots) sees the winner's committed `CREATED` Record in its own preliminary lookup and follows the ordinary two-phase replay path. The unique index is **not reached**.
 2. The partial unique index is a defensive backstop that fires only if A0-U serialization was bypassed.
 3. If the `CREATED` Record INSERT raises `IntegrityError`: **no continuation in that transaction.** The exception propagates through the outermost `atomic`, which rolls back everything: the loser's Mission, ManifestRevision, ManifestItems, Record and Evidence. Nothing from the loser can commit (AT-1/AT-2).
 4. **After** the outer transaction has exited, WP-D inspects the exception. If the driver diagnostics name exactly `log_mpr_actor_key_created_uniq` (psycopg 3: `exc.__cause__.diag.constraint_name`; presence and value **[unqualified]**, gate T-08) the domain result is a retryable `ConcurrentPlanningConflict`; any other constraint, a missing diagnostic or any other `IntegrityError` is the generic infrastructure/unclassified failure (503). **No bare `except IntegrityError` that continues, and no conversion of `IntegrityError` into a replay or into ambiguity.**
 5. **Exact Replay occurs only in a new transaction** (client retry with the same key; an internal single retry is *not* proposed), which starts with A0-U, so the loser's effects are completely gone before replay is evaluated.
-6. HTTP mapping of `ConcurrentPlanningConflict` is WP-E's; D-10 has no dedicated class. Default proposal: 503 with retry-same-key semantics, because the event means the serialization invariant was bypassed. Flagged in AD-1.
+6. HTTP mapping of `ConcurrentPlanningConflict` is WP-E's; D-10 has no dedicated class. **Decided (AD-1/PO-6, §14): HTTP 503 with a retry-same-key instruction.**
 
-**Alternative that would change the approved boundary (NOT adopted; architect decision AD-1, §10):** extend the savepoint (or nest a child savepoint inside it) so it contains admission + C1 **and** the `CREATED` finalization. A unique violation could then roll back the loser's creation and re-verify replay in the same transaction, without a client retry. Cost: it changes D-15's savepoint contents (“admission + C1” → “admission + C1 + success finalization”) and the rollback boundary of D-16; locks first taken inside it (FK `KEY SHARE`, index entries) would be released on rollback while A0/B stay. This must not be done without an explicit decision.
+**Alternative that would change the approved boundary (REJECTED by owner decision AD-1, §14):** extend the savepoint (or nest a child savepoint inside it) so it contains admission + C1 **and** the `CREATED` finalization. A unique violation could then roll back the loser's creation and re-verify replay in the same transaction, without a client retry. Cost: it changes D-15's savepoint contents (“admission + C1” → “admission + C1 + success finalization”) and the rollback boundary of D-16; locks first taken inside it (FK `KEY SHARE`, index entries) would be released on rollback while A0/B stay. This must not be done without an explicit decision.
 
 Note: the legacy `Mission.idempotency_key` unique constraint has no explicit name (B-6), so it cannot be classified by name until catalog inspection; the operator path never depends on it (§3.4).
 
 ### 4.5 Outer commit failure
 
-If `COMMIT` raises (including deferred FK violation, serialization/connection error): the entire transaction is lost; nothing is returned as an audited rejection and nothing is reported as persisted; WP-D raises `InfrastructureFailure` (503). A committed outcome is ambiguous to the client only if the connection dies *during* COMMIT; the response contract for that case is a **409/503 ambiguity** handled by client replay with the same key (D-18), because a `CREATED` Record would make the replay exact. Whether the client can tell the two apart is a WP-E contract question (§10 PO-6).
+If `COMMIT` raises (including deferred FK violation, serialization/connection error): the entire transaction is lost; nothing is returned as an audited rejection and nothing is reported as persisted; WP-D raises `InfrastructureFailure` (503). A committed outcome is ambiguous to the client only if the connection dies *during* COMMIT; **per owner decision PO-6 (§14)** the response is 503 with no definitive claim about persistence, and the client retries with the same actor, key and request: an earlier successful commit then yields an exact replay (200), otherwise the retry may create (201).
 
 ---
 
@@ -282,7 +282,7 @@ A transaction-neutral primitive, e.g. `_create_prepared_mission(*, shipments_in_
 ### 5.3 Resolving the lock ambiguity and the nested atomic
 
 - The primitive takes Shipments already locked in pk order; it never re-queries them, so B-2 (unordered) cannot affect the operator path.
-- The legacy public helper keeps its unordered lock query unchanged by this design. **R1 correction:** the earlier text called hardening it “not required”. LOG-936 §4 item 5 **[cited]** records that the helper's unordered `select_for_update` “must be corrected or constrained so the target cannot be reached through a direct unordered writer”, and `LOGISTICS_ARCHITECTURE.md` (≈2380, **[code@HEAD]** doc) states “Mission planning must add explicit ordering”; LOG-934 (line ≈126) in turn requires a bounded compatibility review before altering global Mission behaviour. Options: (a) add `order_by("pk")` to the legacy query (source reading: results are re-keyed by `reference`, so returned data is unchanged and only lock acquisition order changes — to be shown by T-12); (b) constrain the helper to non-production callers by contract. The choice is **AD-3** (§10); it is not made here. Existing direct callers are tests in `orders/tests.py`.
+- The legacy public helper keeps its unordered lock query unchanged by this design. **R1 correction:** the earlier text called hardening it “not required”. LOG-936 §4 item 5 **[cited]** records that the helper's unordered `select_for_update` “must be corrected or constrained so the target cannot be reached through a direct unordered writer”, and `LOGISTICS_ARCHITECTURE.md` (≈2380, **[code@HEAD]** doc) states “Mission planning must add explicit ordering”; LOG-934 (line ≈126) in turn requires a bounded compatibility review before altering global Mission behaviour. Options: (a) add `order_by("pk")` to the legacy query (source reading: results are re-keyed by `reference`, so returned data is unchanged and only lock acquisition order changes — to be shown by T-12); (b) constrain the helper to non-production callers by contract. **Decided (AD-3, §14): option (a), add `order_by("pk")`**, only after a bounded compatibility review and only with separate authorization; no code is changed now. Existing direct callers are tests in `orders/tests.py`.
 - No `atomic` inside the primitive: it executes within the WP-D savepoint. This removes the nested-atomic incompatibility (B-4/B-5) for WP-D.
 
 ### 5.4 Unique race and the operator path (R1)
@@ -313,18 +313,18 @@ Every row is a **design intent** to be proved by the gate in the last column; no
 | F-2 | Nested / non-autocommit / non-PostgreSQL entry | — | not started | nothing | `InfrastructureFailure` | 503 | T-01 |
 | F-3 | Isolation not READ COMMITTED after setup | — | aborted | nothing | `InfrastructureFailure` | 503 | T-02 |
 | F-4 | Actor inactive / no membership / no permission (on locked rows) | — | rolled back | nothing | `Forbidden` | (WP-E) | T-04 |
-| F-5 | Same-key hit, exact match | — | committed read-only (or rolled back; no writes) | nothing new | `Replayed` | (WP-E 200/201 mapping open) | T-07 |
+| F-5 | Same-key hit, exact match | — | committed read-only (or rolled back; no writes) | nothing new | `Replayed` | 200 (PO-6) | T-07 |
 | F-6 | Same-key hit, changed fingerprint/set/order/snapshot | — | rolled back | nothing (no audit) | `Conflict(idempotency)` | 409 | T-07 |
 | F-7 | Unknown Shipment / locked set ≠ resolved set | — | rolled back | nothing | `Conflict` | 409 | T-05 |
 | F-8 | Admission failure not in the audited classes (G-1, G-2, G-3, G-5, `NOT_READY`, `NOT_RECORDED`, `AUTHORIZATION_NOT_ACTIVE`) | rolled back | rolled back | nothing | `Conflict` | 409 | T-09 |
 | F-9 | Audited ambiguity (UNKNOWN_AUTH, IDENTITY_MISMATCH, source-inconsistent, SI-2, SI-3, noncanonical ref) | rolled back | **kept**, rejected Record+Evidence inserted, then committed | Record (`REJECTED_AMBIGUOUS`) + Evidence | `RejectedAmbiguous` after commit | 409 | T-09 |
 | F-10 | `ReadinessSourceUnavailable` | rolled back | rolled back | nothing | `InfrastructureFailure` | 503 | T-09 |
 | F-11 | Unclassified `IntegrityError` anywhere | rolled back | rolled back | nothing | `InfrastructureFailure` | 503 | T-08 | Unique race + atomicity + classification | two sessions, same `(actor,key)`; A0-U serialization bypassed by a test hook only to force the index | loser's transaction aborts entirely; constraint name `log_mpr_actor_key_created_uniq` in diagnostics; **zero** Missions/Manifests of the loser remain; **no Mission without a Planning Record** among `op-plan-%` keys; no bare catch; replay succeeds only in a new transaction; also the normal (non-hooked) concurrent case yields replay with no index hit | runtime + catalog + anti-join query (`Mission` LEFT JOIN record IS NULL = 0) |
-| F-12 | Unique index `log_mpr_actor_key_created_uniq` fires on the `CREATED` Record INSERT (backstop; A0-U serialization bypassed) | already released (no child savepoint, AT-3) | **whole outer transaction rolled back**, including the loser's Mission/Manifest | nothing from the loser | `ConcurrentPlanningConflict` (exact name) or generic failure; replay only in a **new** transaction | proposal 503/retry (AD-1) | T-08 |
+| F-12 | Unique index `log_mpr_actor_key_created_uniq` fires on the `CREATED` Record INSERT (backstop; A0-U serialization bypassed) | already released (no child savepoint, AT-3) | **whole outer transaction rolled back**, including the loser's Mission/Manifest | nothing from the loser | `ConcurrentPlanningConflict` (exact name) or generic failure; replay only in a **new** transaction | 503 + retry same key (AD-1/PO-6) | T-08 |
 | F-12b | Any other failure of Record/Evidence INSERT after C1 succeeded | already released | whole outer transaction rolled back (AT-2) | nothing | `InfrastructureFailure` | 503 | T-08 |
 | F-13 | Deferred FK violation at COMMIT | — | commit fails, whole transaction lost | nothing | `InfrastructureFailure` | 503 | T-10 |
 | F-14 | COMMIT fails / connection lost mid-commit | — | outcome uncertain to caller | none or full (atomically) | `InfrastructureFailure` (ambiguous); client replays with same key | 503 | T-13 |
-| F-15 | Success | released | committed | Mission/Revision/Items + `CREATED` Record + Evidence | `Created` | (WP-E) | T-03/T-10 |
+| F-15 | Success | released | committed | Mission/Revision/Items + `CREATED` Record + Evidence | `Created` | 201 (PO-6) | T-03/T-10 |
 
 Guarantee derived from PostgreSQL transaction semantics (documented, not observed): a commit is all-or-nothing; the Record/Evidence of a rejected ambiguity and the success rows are never half-written. Evidence-vs-Record contradiction safety depends on §8 G-09.
 
@@ -345,9 +345,9 @@ Classes: **L** = Logistics-internal design/implementation matter; **C** = Logist
 | **G-04** Readiness Port available | Not for the design (contract approved: LOG-929, U-1..U-9, Q-13). | Contract: yes. | **C.** An external precondition for running/qualifying WP-D; no work is planned or scheduled here. | n/a (precondition). |
 | **G-05** D-13 shared serializer | No (D-13 approved). | **Yes (D-13).** | **L.** Logistics-internal refactor; byte-identity gate T-14. | After authorization. |
 | **G-06** D-12 mechanism | Yes (§3.2 unqualified). | Requirement yes; mechanism no. | **L + Q.** | Qualification needs explicit authorization. |
-| **G-07** Neutral C1 + unique race | Design closed in R1 (§5, §4.4) pending architect acceptance of AD-1/AD-3. | Direction: D-18, LOG-937 §8. | **L.** | After authorization (T-08, T-12). |
+| **G-07** Neutral C1 + unique race | Design closed in R1 and owner-approved in R2 (AD-1, AD-3, §14); implementation qualification remains. | Direction: D-18, LOG-937 §8. | **L.** | After authorization (T-08, T-12). |
 | **G-08** WP-C models/migration/SQL | Design closed (§2, §6); inspection is post-authorization. | Design: D-1..D-13. | **L + Q.** | After authorization (T-10). |
-| **G-09** Multi-failure precedence | Reconciled to LOG-931 §6.3 in §8.2; two residual points need the architect (AD-2). | Mostly: LOG-931 §6.3 + D-11. | **L.** | Before freeze. |
+| **G-09** Multi-failure precedence | **Resolved on paper:** reconciled to LOG-931 §6.3 (§8.2) and owner decisions PO-4, AD-2a, AD-2b (§14). | Mostly: LOG-931 §6.3 + D-11. | **L.** | Before freeze. |
 
 ### 8.2 G-09 — reconciliation with LOG-931 §6.3 and D-11
 
@@ -368,9 +368,7 @@ Both are deterministic, but only shipment-major matches the approved text. **R1 
 3. If the Port returns per-Shipment outcomes: the record code is taken from the **first ambiguous outcome in manifest order** (`UNKNOWN_AUTHORIZATION` or `IDENTITY_MISMATCH`, whichever occurs first by position). The earlier “unknown first” rule and the combined-code question (former PO-4b) are withdrawn: LOG-931 §6.3 specifies manifest order, and the D-6 catalog has no combined code.
 4. `ReadinessSourceUnavailable`: no record, no evidence, 503 (unchanged).
 
-**Residual points for the architect (AD-2; no approved decision is changed by raising them).**
-- **AD-2a — non-audited gates versus audited local checks.** LOG-931 §6.3 does not mention G-1 (single Store) or the other non-audited gates; LOG-937 §7.1 (a draft, **not** a decision) lists G-1 *before* SI-2/SI-3/canonical. Effect: a batch with a snapshot defect **and** two Stores would produce a non-audited 409 under the LOG-937 order but an audited rejection if audited local checks run first. Recommendation: run the per-Shipment audited local checks first, then G-1, G-2, G-3, the Port, G-5. This is a proposal to amend a draft, not an approved decision.
-- **AD-2b — ambiguity versus ordinary Port outcomes.** If one Shipment is `UNKNOWN_AUTHORIZATION`/`IDENTITY_MISMATCH` and another is `NOT_READY`, `NOT_RECORDED` or `AUTHORIZATION_NOT_ACTIVE`, D-16 audits the ambiguity, and LOG-931's evidence shape allows `EVALUATED` rows beside it; but this combination is not spelled out. Recommendation: audit the rejection (ambiguity wins) with the other Shipments' genuinely returned outcomes in Evidence.
+**Residual points — decided in R2 (§14).** AD-2a fixes the order: per-Shipment audited local checks first (no Port call on any failure), then G-1, G-2, G-3, the Port, G-5. AD-2b: any ambiguous Port outcome makes the batch `REJECTED_AMBIGUOUS` (record code = first ambiguous outcome in manifest order) while each Shipment's Evidence keeps its own genuine outcome; ordinary outcomes are never converted to ambiguity.
 
 ### 8.3 Consumption contracts (Logistics' need only; no cross-module work planned)
 
@@ -411,22 +409,19 @@ Each gate’s result is recorded with its evidence class; none is waived for des
 
 ---
 
-## 10. Remaining Owner / Architect Decisions (R1 revised)
+## 10. Remaining open decisions (after R2)
 
 | ID | Decision needed | Scope note |
 |---|---|---|
 | **PO-1** | Logistics admission policy: which Store eligibility result(s), as published by the owning domain, make a Store admissible for planning (G-02) | Policy of Logistics only; **not** authorization to change Stores. |
 | **PO-2** | Logistics admission policy: which VendorOrder operational state(s) are admissible (G-03) | Policy of Logistics only; **not** authorization to change Orders. |
-| **PO-4** | Approve the R1 G-09 reconciliation of §8.2 (shipment-major, manifest-order record code). It follows LOG-931 §6.3, so approval is a confirmation unless the architect prefers otherwise | PO-4b withdrawn. |
-| **PO-6** | Replay HTTP mapping (200 vs 201) and the client contract for an ambiguous commit outcome | WP-E contract. |
-| **AD-1** | Unique-race boundary (§4.4): confirm the adopted design (whole outer rollback, replay only in a new transaction), **or** approve changing the D-15/D-16 savepoint boundary to include success finalization; also the HTTP class of `ConcurrentPlanningConflict` | Changing the boundary would alter approved D-15/D-16 and must not be done without a decision. |
-| **AD-2** | AD-2a (G-1 versus audited local checks order) and AD-2b (ambiguity versus ordinary outcomes) of §8.2 | Amends draft LOG-937 §7.1 only. |
-| **AD-3** | Legacy `create_mission_with_manifest` unordered lock query: (a) order by `pk` or (b) constrain to non-production callers, after a bounded compatibility review (LOG-936 §4 item 5, LOG-934) | Replaces the former “optional PO-3”. |
-| R-1 | Confirm no `LOGISTICS_ARCHITECTURE.md` change is needed (none proposed); the architecture file was read partially (§1) | — |
+| R-1 | Confirm no `LOGISTICS_ARCHITECTURE.md` change is needed (none proposed; architecture read partially, §1) | — |
 
-**Withdrawn:** PO-5 (no proven semantic conflict between the two serializers, §5.2); PO-3 (superseded by AD-3); PO-4b (§8.2).
+**Decided in R2 (§14):** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6. **Withdrawn in R1:** PO-5, PO-3, PO-4b.
 
-No approved decision (D-1..D-18, O-01..O-12, U-1..U-9; SI-1 withdrawn) is changed. D-12's transaction-owner wording remains narrowly superseded by D-14 as already recorded.
+**Open qualification (not decisions):** G-06 (transaction mechanism / READ COMMITTED), Migration 0016 SQL/catalog (T-10), real unique-race and constraint-diagnostic behaviour (T-08), and gates T-01..T-14. No work in Stores, Orders or Accounts is defined.
+
+No approved decision (D-1..D-18, O-01..O-12, U-1..U-9; SI-1 withdrawn) is changed.
 
 ---
 
@@ -434,13 +429,13 @@ No approved decision (D-1..D-18, O-01..O-12, U-1..U-9; SI-1 withdrawn) is change
 
 | Item | Assessment |
 |---|---|
-| WP-C Physical Design Freeze | **NOT READY.** Persistence design is complete and consistent with D-1..D-13/D-18; remaining: architect review of AD-1 (atomicity boundary) and T-10 SQL/catalog inspection (post-authorization). Persistence-only freeze could be proposed independent of G-02/G-03 if the architect splits it; **freeze status stays NO until the owner says otherwise.** |
-| WP-D Physical Design Freeze | **NOT READY.** Open: PO-1, PO-2 (admission policy), AD-1, AD-2, AD-3, G-06 mechanism qualification; consumption contracts §8.3-B/C not yet specified by their owners; the Readiness Port must exist for WP-D to be run (external precondition). |
+| WP-C Physical Design Freeze | **NOT READY.** Persistence design is complete and consistent with D-1..D-13/D-18; remaining: T-10 SQL/catalog inspection and T-08 evidence (post-authorization). The owner decisions needed for the persistence design are recorded (§14). Persistence-only freeze could be proposed independent of G-02/G-03 if the architect splits it; **freeze status stays NO until the owner says otherwise.** |
+| WP-D Physical Design Freeze | **NOT READY.** Open: PO-1, PO-2 (admission policy), G-06 mechanism qualification, T-08/T-10 evidence (AD-1/AD-2/AD-3/PO-4/PO-6 are decided); consumption contracts §8.3-B/C not yet specified by their owners; the Readiness Port must exist for WP-D to be run (external precondition). |
 | WP-E | Not started; HTTP mapping to follow D-10. |
 | Global Implementation Authorization | **NO-GO** (unchanged). |
 | Progress | **40%** (unchanged). |
 
-Recommended Logistics-only order (nothing started): decisions PO-1/PO-2/PO-4/PO-6, AD-1/AD-2/AD-3 → explicit authorization of Logistics-side qualification (T-01, T-02, T-06) → WP-C → D-13 serializer extraction and C1 primitive → WP-D → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
+Recommended Logistics-only order (nothing started): decisions PO-1/PO-2 → explicit authorization of Logistics-side qualification (T-01, T-02, T-06) → WP-C → D-13 serializer extraction and C1 primitive → WP-D → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
 
 ---
 
@@ -459,5 +454,33 @@ Documentation only. No code, model, migration, SQL, setting, test, Django comman
 | 3 Scope | §8 (restructured), §8.3, §9 T-06, §11, tracking docs | Removed implementation planning for Stores/Orders/Accounts; only consumption contracts remain; unavailability = fail closed. |
 | 4 Evidence labels / re-read | §0, §1 (B-1..B-13 relabelled), §5.3 | Distinguished [code@HEAD] from [cited]; re-read shipments/services, Architecture sections, LOG-931 §6.3/§10, LOG-937 §§7–9; Architecture read partially (stated). Found tests-only callers and the LOG-936 requirement on the unordered helper query. |
 | 5 Decisions | §5.2, §10 | PO-5 withdrawn; PO-1/PO-2 reduced to Logistics admission policy; PO-3 replaced by AD-3 (the former “optional” label contradicted LOG-936 §4 item 5). |
+| R2 owner decisions | §3.3, §4.4, §5.3, §7, §8.1, §8.2, §10, §11, new §14 | Recorded AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 as owner-approved; removed them from open decisions; PO-1/PO-2 stay open. Documentation only. |
 
 Nothing was implemented, and no approved decision was changed. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
+
+---
+
+## 14. Owner decisions recorded in LOG-938-R2 (2026-12-18)
+
+**Documentation only; these decisions give no implementation authorization.** D-1..D-18, O-01..O-12 and U-1..U-9 are unchanged. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
+
+- **AD-1 — Unique race and atomicity [owner-approved].** R1 design approved; D-15/D-16 unchanged. On `IntegrityError` while inserting the `CREATED` Planning Record the exception passes through the outer transaction; the whole outer transaction rolls back (Mission, Manifest, Record, Evidence of the losing request). No replay in the damaged transaction. Constraint inspection only after complete rollback; only exactly `log_mpr_actor_key_created_uniq` classifies as `ConcurrentPlanningConflict`; unknown constraint, missing diagnostic or any other `IntegrityError` is `InfrastructureFailure`. `ConcurrentPlanningConflict` → HTTP 503 with retry of the same Idempotency Key. Replay only in a new request/transaction. Extending the savepoint to include success finalization is **rejected**.
+- **AD-2a — evaluation order [owner-approved].** Per Shipment in manifest order: SI-2, SI-3, canonical reference. Any audited local failure ⇒ no Port call for the batch. If all pass: G-1, G-2, G-3, then the Readiness Port, then G-5. Preserves LOG-931 §6.3 priority; amends the evaluation-order part of draft LOG-937 §7.1.
+- **AD-2b — ambiguity versus ordinary outcomes [owner-approved].** At least one auditable ambiguous Port result ⇒ batch `REJECTED_AMBIGUOUS`; record code from the first ambiguous result in manifest order; each Shipment's Evidence keeps its own genuine result; `NOT_READY`, `NOT_RECORDED`, `AUTHORIZATION_NOT_ACTIVE` are never converted to ambiguity; nothing is fabricated, dropped or relabelled; `ReadinessSourceUnavailable` stays `InfrastructureFailure` with no audit.
+- **AD-3 — legacy helper lock order [owner-approved].** Option (a): add `order_by("pk")` to the Shipment lock query of `create_mission_with_manifest`, after a bounded compatibility review. Observable behaviour (returned Shipment set, replay, Manifest, `created`) must not change; only lock acquisition order becomes explicit and deterministic. A limited characterization test (T-12) needs separate authorization. **No code is changed now.**
+- **PO-4 — G-09 [owner-approved].** R1 reconciliation with LOG-931 §6.3 approved: Shipment-major; internal order SI-2, SI-3, canonical reference; manifest order selects the record-level reason; independent correct Evidence per Shipment; batch-major and unknown-first rules withdrawn.
+- **PO-6 — HTTP replay and commit outcome (WP-E contract) [owner-approved].**
+
+| Outcome | HTTP |
+|---|---:|
+| New Mission created | 201 |
+| Exact replay | 200 |
+| Idempotency conflict | 409 |
+| Audited ambiguous rejection after commit | 409 |
+| Invalid request | 400 |
+| `InfrastructureFailure` | 503 |
+| `ConcurrentPlanningConflict` | 503 |
+
+  For a commit whose outcome is unknown: the response makes no definitive claim about persistence; the client retries with the same actor, same Idempotency Key and same request; if the earlier commit succeeded the retry returns a replay, otherwise it may create; the same key with different content remains a conflict. This is a WP-E contract and does not authorize starting WP-E.
+
+**Still open:** PO-1, PO-2, G-06, Migration 0016 qualification, unique-race/diagnostics qualification, gates T-01..T-14. No Stores/Orders/Accounts work is defined.

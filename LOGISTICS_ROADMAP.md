@@ -1,3 +1,13 @@
+## LOG-938-R2 — owner decisions AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 recorded (2026-12-18)
+
+Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §14. Base `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`; PR #86 (open, not merged).
+
+AD-1, AD-2a, AD-2b, AD-3, PO-4 and PO-6 are decided and removed from the open-decision list. **Still open:** PO-1, PO-2 (Logistics admission policy), G-06 mechanism qualification, Migration 0016 SQL/catalog qualification, unique-race/constraint-diagnostic qualification, gates T-01..T-14. No Stores/Orders/Accounts work is defined.
+
+**Documentation only; no implementation authorization.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; implementation progress **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran. `LOGISTICS_ARCHITECTURE.md` unchanged.
+
+---
+
 ## LOG-938 — WP-C / WP-D design completion (2026-12-17)
 
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`. Canonical document: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md`.
