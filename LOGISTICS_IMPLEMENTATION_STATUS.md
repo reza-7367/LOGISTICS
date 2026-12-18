@@ -1,7 +1,7 @@
 ## LOG-938 — WP-C / WP-D design completion (2026-12-17)
 
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`. Canonical document: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md`.
-Current-code facts re-verified at the base commit: `create_mission_with_manifest` is `@transaction.atomic` with an unordered Shipment lock query, nested `atomic` and a broad `IntegrityError` handler; no actor locks, no Planning models, no Readiness Port, no shared serializer, no migration 0016 (migrations live in `logistics/migrations/`, last `0015`). Nothing was implemented; progress unchanged at 40%.
+Current-code facts re-verified at the base commit: `create_mission_with_manifest` is `@transaction.atomic` with an unordered Shipment lock query, nested `atomic` and a broad `IntegrityError` handler; no actor locks, no Planning models, no Readiness Port, no shared serializer, no migration 0016 (migrations live in `logistics/migrations/`, last `0015`). Additional R1 facts **[code@HEAD]**: callers of `create_mission_with_manifest` outside its module are tests only (`orders/tests.py`); `stores/services.py` takes `User` `select_for_update` at lines 321/375 and `no_key=True` at 508. Nothing was implemented; progress unchanged at 40%.
 **Documentation only.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**; WP-D/WP-E not started; implementation progress remains **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran. Note: `LOG-930_WP_C_READINESS_AND_DECISION_RECONCILIATION.md` named in the work order does not exist; `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` was used.
 
 ---
