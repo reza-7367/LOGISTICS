@@ -4157,3 +4157,10 @@ The bounded source audit at [LOG-916_POST_LOG915_ORDER_STORE_LOCK_GRAPH_AUDIT.md
 ## LOG-917 — Manual-only lifecycle workflow policy
 
 The LOG-915 PostgreSQL workflow's automatic `push` / `pull_request` triggers conflicted with the binding `AGENTS.md` / LOG-857 manual-only policy. LOG-917 retains `workflow_dispatch` only. Historical PR-triggered run [49089174005](https://github.com/reza-7367/LOGISTICS/actions/runs/49089174005) remains exact-commit evidence; its Store/delete concurrency tests cover the helper-level interleaving, not a real Checkout view wait graph or production configuration. Full record: [LOG-917_LOG915_WORKFLOW_POLICY_RECONCILIATION.md](LOG-917_LOG915_WORKFLOW_POLICY_RECONCILIATION.md).
+
+
+## LOG-939 — Owner-approved PO-1 Store eligibility admission policy (2026-12-19)
+
+Mission Planning consumes Store eligibility only through the Store-owned closed typed contract and accepts only its one explicit positive eligibility result. Logistics must not infer eligibility from Store internals (`is_active`, `lifecycle_status`, membership, hours, or combinations of facts). All ordinary non-positive or non-acceptable results are non-audited business conflicts; unavailable/unclassified source failures abort the outer transaction without audit and map to InfrastructureFailure/503.
+
+Store eligibility and LOG-929 readiness are independent gates; both must be positive. The observation is point-in-time and does not replace downstream Pickup/Handover checks. The exact source value/port contract is an external integration prerequisite, not a Stores implementation task. Persistence of the stable eligibility basis in Logistics evidence remains open. See [LOG-939](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md). No implementation authorization is implied.
