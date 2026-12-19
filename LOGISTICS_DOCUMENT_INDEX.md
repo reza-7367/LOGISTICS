@@ -787,3 +787,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 - LOG-921 C4/S.3 is a proven bounded deadlock result; remediation is deferred unless a direct, reproducible Logistics blocker is demonstrated.
 - Keep Logistics-owned concurrency, Recovery, Pickup/Custody, DeliveryProof, Geo/tracking, returns/exceptions and eventual staging/pilot qualification in the active roadmap.
 - See the matching LOG-922 sections in the Decision Log, Roadmap, Implementation Status, Cloud Handoff, and LOG-921 evidence proposal for the scope boundary and execution order.
+
+
+## LOG-939 — PO-1 Store eligibility admission policy (2026-12-19)
+
+- [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md) — owner-approved Logistics Mission Planning admission policy: explicit positive Store eligibility only; independent conjunction with LOG-929 readiness; ordinary non-positive results are non-audited conflicts; source failures roll back the outer transaction and map to 503. No Stores implementation or change is authorized. The exact Store-owned source contract remains an integration prerequisite; persistence of the stable eligibility basis remains open.
+- PO-1 is resolved in LOG-938 §17 and recorded in the Decision Log, Architecture, Roadmap and Implementation Status.
