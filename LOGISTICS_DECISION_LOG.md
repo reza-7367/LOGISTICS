@@ -3965,3 +3965,14 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - This decision changes project priority and scope only. It does not declare Accounts/Stores risk fixed, does not alter application behavior, and does not grant test, SQL, database, workflow-dispatch, production, or deployment authorization.
 
 **Priority order:** (1) establish the end-to-end order-to-delivery path; (2) close Recovery, Pickup/Custody and DeliveryProof integrity gaps; (3) complete Geo/tracking integration; (4) implement returns and operational exceptions; (5) qualify staging, deployment and a controlled pilot.
+
+
+## LOG-939 / PO-1 — Store eligibility admission policy (2026-12-19)
+
+**Owner-approved Logistics decision.** Mission Planning accepts Store eligibility only when the Store-owned closed typed contract returns its one explicit positive result, semantically meaning that the Store is currently eligible to serve the planned Mission. The exact enum/code is not invented here; the authoritative source contract remains an integration prerequisite.
+
+Every ordinary non-positive result—including ineligible, unknown Store, missing/invalid/duplicate/out-of-scope result—is a normal non-audited admission conflict (409). Logistics must not infer eligibility from Store internals or combine `is_active`, `lifecycle_status`, membership, hours, or other Store-owned facts.
+
+Store eligibility and LOG-929 readiness are independent predicates; both must be positive (`StoreEligible` AND `ReadinessOutcome == READY`). Source unavailable or unclassified errors abort/roll back the entire WP-D outer transaction, write no audit record/evidence, and map to InfrastructureFailure/503; they must not be translated into a business rejection. Eligibility is a point-in-time observation, not a continuing guarantee; downstream Pickup/Handover checks remain.
+
+Whether the stable eligibility basis must be persisted in `MissionPlanningEvidence` remains a separate open Logistics evidence-design question. This decision does not change Stores, Orders, Accounts, D-1..D-18, AR-1..AR-3, the LOG-929 readiness contract, transaction boundaries, or implementation authorization. Full decision: [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
