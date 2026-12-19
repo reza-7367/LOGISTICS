@@ -3,7 +3,7 @@
 Date: 2026-12-17
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`
 Branch: `cloud/log-938-wpc-wpd-design-completion`
-Revision: **R6 (LOG-938-R6, PO-2 owner decision recorded and reconciled, 2026-12-19)** on top of **R4 (AR-1..AR-3 owner decisions, 2026-12-19)**, **R3 (R-1 resolved and readiness gates separated, 2026-12-18)**, **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (R2 owner decisions), §15 (R-1 and gate definitions), §16 (R4 owner decisions), §17 (PO-1) and §18 (PO-2). R6 records the owner-approved PO-2 policy and reconciles the current status across Logistics documents; no existing approved decision or transaction boundary is changed.
+Revision: **R7 (LOG-938-R7, LOG-941 Store eligibility evidence decision recorded and reconciled, 2026-12-19)** on top of **R4 (AR-1..AR-3 owner decisions, 2026-12-19)**, **R3 (R-1 resolved and readiness gates separated, 2026-12-18)**, **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (R2 owner decisions), §15 (R-1 and gate definitions), §16 (R4 owner decisions), §17 (PO-1), §18 (PO-2) and §19 (LOG-941-D1). R7 records the owner-approved Store eligibility observation persistence decision and reconciles current schema/status references; no existing admission policy or transaction boundary is changed.
 Nature: **documentation only.** No application code, model, migration, SQL, setting, test, CI run, workflow, Django command or runtime operation was changed or executed.
 
 > **This document is not an implementation authorization.** Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO**. WP-C implementation is **not authorized**. WP-D and WP-E are **not started**. Implementation progress remains **40%**; design work does not increase it.
@@ -50,7 +50,7 @@ Each row is labelled; **[code@HEAD]** = read directly at `5f71930…`, **[cited:
 
 ## 2. WP-C Physical Design
 
-WP-C owns **persistence schema and migration only** (D-14). The authoritative field-level specification is LOG-931 §§3–8; this section restates it as the consolidated target and ties every field/constraint to the decision that requires it. No new field has been added; every deviation from LOG-931 is called out in §2.4.
+WP-C owns **persistence schema and migration only** (D-14). The authoritative field-level specification is LOG-931 §§3–8 as amended by LOG-941-D1; this section restates it as the consolidated target and ties every field/constraint to the decision that requires it. The Store eligibility observation fields are the sole additive schema-design decision in R7 and are traced to LOG-941; no implementation or physical freeze is implied.
 
 ### 2.1 `MissionPlanningRecord` — table `logistics_missionplanningrecord` **[decision + proposal]**
 
@@ -65,6 +65,12 @@ Module `logistics/missions/planning_models.py`, imported by the `logistics/model
 | `outcome` | `CharField(24)`: `CREATED` / `REJECTED_AMBIGUOUS` | — | O-10 audit; D-16 |
 | `mission` | `OneToOneField(Mission, null=True, related_name="planning_record")` | `PROTECT` | CREATED ⇒ mission linked; D-1 (legacy Missions may have none) |
 | `store_ref` | `CharField(64, null=True)` | — | D-8: NULL on every rejected record; NOT NULL on CREATED |
+| `store_eligibility_evaluation` | `CharField(24)`: `NOT_EVALUATED` / `EVALUATED_POSITIVE` | — | LOG-941-D1: explicit observation state |
+| `store_eligibility_store_ref` | `CharField(64, null=True)` | — | Canonical Store input to actual positive observation; separate from D-8 `store_ref` |
+| `store_eligibility_result_code` | bounded `CharField`, nullable by state | — | Exact positive result code from Store contract; opaque to Logistics |
+| `store_eligibility_basis_code` | bounded `CharField`, nullable by state | — | Stable Store-owned basis code |
+| `store_eligibility_contract_version` | bounded `CharField`, nullable by state | — | Version defining result/basis semantics |
+| `store_eligibility_observed_at` | `DateTimeField(null=True)` | — | Logistics observation time, not source evaluation time |
 | `request_correlation` | `UUIDField(unique, editable=False)`, no default (caller supplies) | — | one per invocation |
 | `request_fingerprint` | `CharField(64)`, lowercase hex | — | D-3 |
 | `request_fingerprint_version` | `PositiveSmallIntegerField(default=1)` | — | D-3 |
@@ -341,8 +347,8 @@ Classes: **L** = Logistics-internal design/implementation matter; **C** = Logist
 
 | Gap | Blocks Logistics Physical Design Freeze? | Already answered by recorded decisions? | Class / decision needed | When |
 |---|---|---|---|---|
-| **G-02** Store eligibility predicate | Yes, for the admission rule Logistics applies. | **Policy: yes (PO-1). Source contract: no.** | **C.** Logistics needs a Store eligibility fact (§8.3-B); the exact Store-owned source contract remains an external prerequisite. No work is planned in Stores. | Before WP-D freeze. |
-| **G-03** VendorOrder allowed status | Yes, for the same reason. | No. | **C + P.** Logistics needs a VendorOrder operational fact via a non-locking read (§8.3-C). **PO-2** decides only which states Logistics treats as admissible. Not a request to change Orders. | Decision before freeze. |
+| **G-02** Store eligibility predicate and evidence | Yes, for the admission rule and its audit provenance. | **Policy: yes (PO-1); Logistics persistence: yes (LOG-941-D1); source contract: no.** | **C.** Logistics consumes the Store-owned eligibility fact and persists its positive observation at Record level. The exact Store-owned source contract remains an external prerequisite. No work is planned in Stores. | Before WP-D freeze. |
+| **G-03** VendorOrder allowed status | Yes, for the same reason. | **Policy: yes (PO-2). Source contract: no.** | **C.** Logistics needs a VendorOrder operational fact via a non-locking read (§8.3-C); only `processing` is admissible under PO-2. Not a request to change Orders. | Before WP-D freeze. |
 | **G-04** Readiness Port available | Not for the design (contract approved: LOG-929, U-1..U-9, Q-13). | Contract: yes. | **C.** An external precondition for running/qualifying WP-D; no work is planned or scheduled here. | n/a (precondition). |
 | **G-05** D-13 shared serializer | No (D-13 approved). | **Yes (D-13).** | **L.** Logistics-internal refactor; byte-identity gate T-14. | After authorization. |
 | **G-06** D-12 mechanism | Yes (§3.2 unqualified). | Requirement yes; mechanism no. | **L + Q.** | Qualification needs explicit authorization. |
@@ -377,9 +383,9 @@ Common rules for every consumed source: read-only; Logistics must not query Stor
 
 **A. Store readiness — `get_latest_store_readiness` (LOG-929, approved contract).** Needed data: current readiness of the Store for a Shipment's authorization. Inputs: stable Authorization UUID plus the Shipment's exact VendorOrder ref, Store ref and generation claims; batch ≤ 100 (WP-D ≤ 20), canonical positive-decimal refs. Outputs (input-ordered): `READY`, `NOT_READY`, `NOT_RECORDED`, `AUTHORIZATION_NOT_ACTIVE`, `UNKNOWN_AUTHORIZATION`, `IDENTITY_MISMATCH` (with revision/recorded-at/verified store ref where the contract defines them). Errors: `ReadinessSourceInconsistent` (audited, exact per-Authorization codes), `ReadinessSourceUnavailable` (infrastructure). Only `READY` admits.
 
-**B. Store eligibility fact (G-02) — source contract still not specified.** Needed data: whether the Store is currently eligible to be served by a planned Mission, expressed as a Store-published fact (Logistics does not combine `is_active` and `lifecycle_status` itself). Input: Store ref (canonical). Output: a closed typed eligibility result plus its stable basis, or a typed “unknown Store”. Errors: unavailable ⇒ infrastructure (above). **Logistics policy (PO-1, owner-approved):** only the contract's one explicit positive eligibility result is admissible; every ordinary non-positive or non-acceptable result is a non-audited 409. The exact source value/port remains an external prerequisite; this decision does not authorize Stores work.
+**B. Store eligibility fact (G-02) — source contract still not specified.** Needed data: whether the Store is currently eligible to be served by a planned Mission, expressed as a Store-published fact (Logistics does not combine `is_active` and `lifecycle_status` itself). Input: canonical Store ref. Output: a closed typed eligibility result plus its stable basis, or a typed “unknown Store”. Errors: unavailable ⇒ infrastructure (above). **Logistics policy (PO-1, owner-approved):** only the contract's one explicit positive eligibility result is admissible; every ordinary non-positive or non-acceptable result is a non-audited 409. **Persistence (LOG-941-D1):** persist the positive result code, stable basis, contract version, canonical subject Store ref and Logistics observation time once on `MissionPlanningRecord`; do not duplicate it in Shipment Evidence. The exact source value/port remains an external prerequisite; this does not authorize Stores work.
 
-**C. VendorOrder operational state (G-03) — needed by Logistics, not yet specified.** Needed data: the VendorOrder's current operational state for the Shipment's source VendorOrder. Input: stable Authorization UUID or VendorOrder ref, as the contract defines. Output: a closed typed state or typed “unknown”. Constraint from the architecture: it must be a **non-locking** read; the existing Orders fulfillment port locks the Authorization row and does not return VendorOrder status, so a late locking read after B must not be used (LOG-937 §7.2 **[cited]**). Logistics-side: a non-admissible state is an ordinary **non-audited** 409; the admissible states are PO-2.
+**C. VendorOrder operational state (G-03) — source contract still not specified.** Needed data: the VendorOrder's current operational state for the Shipment's source VendorOrder. Input: stable Authorization UUID or VendorOrder ref, as the contract defines. Output: a closed typed state or typed “unknown”. Constraint from the architecture: it must be a **non-locking** read; the existing Orders fulfillment port locks the Authorization row and does not return VendorOrder status, so a late locking read after B must not be used (LOG-937 §7.2 **[cited]**). Logistics-side: only `processing` is admissible under owner-approved PO-2; a non-admissible state is an ordinary **non-audited** 409.
 
 **D. Accounts actor.** Logistics locks the actor `User` row with the ordinary ORM in A0-U and re-reads active state. No Accounts contract change is requested.
 
@@ -442,7 +448,7 @@ Timing classes (a non-circular ladder; see §15.2):
 | ID | Decision needed | Scope note |
 |---|---|---|
 | **PO-1** | **RESOLVED / OWNER-APPROVED (2026-12-19).** Only the explicit positive eligibility result from the Store-owned closed typed contract is admissible; ordinary non-positive/non-acceptable results are non-audited conflicts. See LOG-939. | Logistics policy only; no Stores change or implementation authorized. |
-| **PO-2** | Logistics admission policy: which VendorOrder operational state(s) are admissible (G-03) | Policy of Logistics only; **not** authorization to change Orders. |
+| **PO-2** | **RESOLVED / OWNER-APPROVED (2026-12-19).** Only `processing` is admissible, conditional on the consumed Orders contract's semantic guarantee. See LOG-940. | Logistics policy only; no Orders change or implementation authorized. |
 | **R-1** | **CLOSED.** Resolved in R3 (§15.1); the three tensions it recorded were decided in R4 as AR-1..AR-3 (§16) and the architecture file was updated accordingly. | — |
 
 **Decided in R2 (§14):** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6. **Decided in R4 (§16):** AR-1, AR-2, AR-3. **Withdrawn in R1:** PO-5, PO-3, PO-4b.
@@ -460,13 +466,13 @@ Three distinct gates (full definitions §15.2): **A — Design Readiness for Bou
 | Item | A — Design Readiness (assessment) | B — Physical Design Freeze | C — Implementation Authorization |
 |---|---|---|---|
 | WP-C (persistence) | **Meets the criteria for an authorization decision** (AR-1 decided in R4). Persistence design complete and consistent with D-1..D-13/D-18; no open owner decision affects persistence. This is an assessment, not an authorization. | **NO** — needs T-10 (ACC-C) and QA-1 results T-02/T-05/T-08a | **NO** — not authorized |
-| WP-D (service) | **NOT yet.** PO-2 (VendorOrder admission policy) remains open; the exact Store eligibility and VendorOrder source contracts §8.3-B/C remain external prerequisites not specified by their owners. PO-1 is resolved; AR-2 and AR-3 are decided. | **NO** | **NO** |
+| WP-D (service) | **NOT yet.** PO-1, PO-2 and LOG-941-D1 are resolved; however, the exact Store eligibility and VendorOrder source contracts §8.3-B/C remain external prerequisites not specified by their owners. AR-2 and AR-3 are decided. | **NO** | **NO** |
 | WP-E (HTTP) | Contract decided (PO-6); not started | **NO** | **NO** |
 | Global | — | — | **NO-GO** (unchanged) |
 
 Progress: **40%** (unchanged). Runtime-evidence gaps (G-06, T-01..T-14) are **not** Design-Readiness conditions; they are freeze/acceptance conditions (§9.1).
 
-Recommended Logistics-only order (nothing started): PO-2 → (separate authorizations, each bounded) QA-1 qualification package and BASE characterizations → WP-C slice (acceptance T-10) → WP-C freeze → D-13 serializer extraction and C1 primitive → WP-D slice (acceptance T-03/T-07/T-08b/T-09) → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
+Recommended Logistics-only order (nothing started): (separate authorizations, each bounded) QA-1 qualification package and BASE characterizations → WP-C slice (acceptance T-10, including LOG-941 fields) → WP-C freeze → D-13 serializer extraction and C1 primitive → WP-D slice (acceptance T-03/T-07/T-08b/T-09, consuming the exact Store/Orders contracts) → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
 
 ---
 
@@ -488,7 +494,9 @@ Documentation only. No code, model, migration, SQL, setting, test, Django comman
 | R2 owner decisions | §3.3, §4.4, §5.3, §7, §8.1, §8.2, §10, §11, new §14 | Recorded AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 as owner-approved; removed them from open decisions; PO-1/PO-2 stay open. Documentation only. |
 | R3 R-1 and gate separation | §1 B-2, §3.3, §5.3, §9.1, §10, §11, new §15 | Completed the architecture review (partitioned, §15.1); recorded AR-1..AR-3; corrected the lock-order fact (`Meta.ordering`); separated Design Readiness / Freeze / Authorization; classified T-01..T-14 into a non-circular evidence ladder. Documentation only. |
 | R4 AR-1..AR-3 | §10, §11, §15, new §16, `LOGISTICS_ARCHITECTURE.md` (3 targeted insertions) | Recorded owner decisions on the actor-identity FK exception, the read-port-under-locks exception and the Mission Planning phase labels MP-R0 / C1-C1R / J-MP; removed AR-1..AR-3 from the open list; no code or other decision touched. |
-| R5 PO-1 | §§8.1, 8.3-B, 10, 11, 12, new §17 and tracking documents | Resolved Store eligibility admission policy; retained the exact Store-owned source contract and Evidence-basis persistence as open prerequisites/questions; no external module implementation authorized. |
+| R5 PO-1 | §§8.1, 8.3-B, 10, 11, 12, new §17 and tracking documents | Resolved Store eligibility admission policy; retained the exact Store-owned source contract as an external prerequisite; evidence persistence was subsequently resolved by LOG-941-D1. No external module implementation authorized. |
+| R6 PO-2 | §§8.1, 8.3-C, 10, 11, 12, new §18 and tracking documents | Resolved the VendorOrder admission policy as Logistics-only; exact Orders contract and non-locking source port remain external prerequisites. No Orders work authorized. |
+| R7 LOG-941-D1 | §§2.1, 8.1, 8.3-B, 10–12, new §19; LOG-930, LOG-931 and tracking documents | Approved Record-level persistence of positive Store eligibility result/basis with explicit evaluation state; preserves D-8 and avoids Evidence duplication. Documentation only; source contract remains external. |
 
 Nothing was implemented, and no approved decision was changed. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
 
@@ -517,7 +525,7 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
 
   For a commit whose outcome is unknown: the response makes no definitive claim about persistence; the client retries with the same actor, same Idempotency Key and same request; if the earlier commit succeeded the retry returns a replay, otherwise it may create; the same key with different content remains a conflict. This is a WP-E contract and does not authorize starting WP-E.
 
-**Still open:** PO-2, G-06, Migration 0016 qualification, unique-race/diagnostics qualification, gates T-01..T-14. No Stores/Orders/Accounts work is defined.
+**Still open:** G-06, Migration 0016 SQL/catalog qualification, unique-race/constraint diagnostics qualification, and gates T-01..T-14. PO-1 and PO-2 policies and LOG-941-D1 persistence are resolved; exact Store/Orders source contracts remain external prerequisites. No Stores/Orders/Accounts work is defined.
 
 ---
 
@@ -549,7 +557,7 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
 
 **Non-circular ladder.** A (documents only) → C for BASE and QA-1 (evidence on existing code/scratch DB; no production code) → C for the WP-C slice (acceptance T-10) → B for WP-C → C for the WP-D slice (acceptance T-03/T-07/T-08b/T-09) → B for WP-D. No gate requires evidence that can only exist after the authorization it is meant to justify.
 
-**Status (unchanged):** WP-C Physical Design Freeze **NO**; WP-D **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. Open: PO-2, G-06 (QA-1), T-01..T-14 (§9.1). (AR-1..AR-3 were decided in R4, §16.)
+**Historical R3 status snapshot (superseded by R6/R7):** at R3, WP-C Physical Design Freeze was **NO**; WP-D **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. At that point PO-2 was still open. Current status is recorded in §§10–12 and §§17–19.
 
 ---
 
@@ -569,7 +577,7 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
 
   This is the formal naming of the sequence already used in §3.3 (“preliminary replay-key lookup” = MP-R0; “finalization” = J-MP). No order or boundary changed.
 
-**Still open:** PO-2, G-06, Migration 0016 qualification, unique-race/diagnostics qualification, gates T-01..T-14 (§9.1). **Gates:** Design Readiness (assessment, not authorization) — WP-C meets the criteria, WP-D does not yet (PO-2 and external source-contract prerequisites); Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
+**Historical R4 status snapshot (superseded by R6/R7):** PO-2 was still open at R4. The current open items and gate assessment are stated in §§10–12 and §§17–19. Physical Design Freeze remains **NO**; Global Implementation Authorization remains **NO-GO**; WP-C/WP-D/WP-E are not authorized or started; progress **40%**.
 
 
 ## 17. PO-1 — Store eligibility admission policy (owner-approved, 2026-12-19)
@@ -580,7 +588,7 @@ Logistics accepts Store eligibility only on the one explicit positive result def
 
 Store eligibility and LOG-929 readiness are independent; both must be positive (`StoreEligible` and `ReadinessOutcome == READY`). Source unavailability or unclassified errors abort the complete WP-D outer transaction, write no audit, and map to InfrastructureFailure/503. The result is point-in-time only; downstream Pickup/Handover checks remain.
 
-The exact source enum/value and source-port implementation are not invented or implemented by this decision. The Store-owned contract remains an integration prerequisite. Whether its stable basis must be persisted in `MissionPlanningEvidence` remains a separate open Logistics evidence-design question. No Stores/Orders/Accounts changes or WP-C/WP-D implementation authorization follows. Existing D-1..D-18, AR-1..AR-3 and transaction boundaries are unchanged.
+The exact source enum/value and source-port implementation are not invented or implemented by PO-1. The Store-owned contract remains an integration prerequisite. The separate persistence question is now resolved by LOG-941-D1: the positive observation is stored once on `MissionPlanningRecord`, not in `MissionPlanningEvidence`. No Stores/Orders/Accounts changes or WP-C/WP-D implementation authorization follows. Existing D-1..D-18, AR-1..AR-3 and transaction boundaries are unchanged.
 
 
 ## PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
@@ -603,3 +611,16 @@ The state name alone is insufficient. If the Orders contract cannot guarantee th
 Source unavailable or unclassified errors abort the complete WP-D outer transaction, write no audit, and map to 503. The result is point-in-time; Pickup/Handover controls remain independent. No Orders work or implementation authorization follows.
 
 Authoritative policy: [LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md](LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md).
+
+
+## 19. LOG-941-D1 — Store eligibility observation persistence (owner-approved, 2026-12-19)
+
+**LOG-941-D1 is OWNER-APPROVED.** The positive Store eligibility observation required by PO-1 is persisted once at the `MissionPlanningRecord` decision level; it is not duplicated in per-Shipment `MissionPlanningEvidence`.
+
+The Record design adds a closed evaluation state (`NOT_EVALUATED` / `EVALUATED_POSITIVE`), the canonical Store ref that was the subject of the actual positive read, the exact opaque positive result code, stable basis code, contract version and Logistics observation timestamp. `NOT_EVALUATED` requires all observation fields NULL; `EVALUATED_POSITIVE` requires all of them. A CREATED record requires a positive observation. A REJECTED_AMBIGUOUS record may preserve a positive observation already received before the later ambiguity; if eligibility was not reached, it records NOT_EVALUATED.
+
+**D-8 is unchanged:** `MissionPlanningRecord.store_ref` remains NULL for every rejected record. `store_eligibility_store_ref` is a separate provenance field identifying the subject of an actual positive Store eligibility read; it does not certify the rejected overall planning decision. Ordinary non-positive eligibility outcomes remain non-audited conflicts under PO-1; source failures still roll back the outer transaction with no audit.
+
+Authoritative decision: [LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md). The exact Store-owned source contract and its result/basis vocabulary remain external integration prerequisites. Proposed physical field lengths must be checked against that contract before freeze.
+
+This is documentation/design only. No code, model, migration, SQL, test, Django command, CI, workflow, deployment or runtime operation was changed or executed. No Stores/Orders/Accounts work is authorized. Physical Design Freeze remains **NO**; Global Implementation Authorization remains **NO-GO**; implementation progress remains **40%**.
