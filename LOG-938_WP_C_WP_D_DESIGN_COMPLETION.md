@@ -465,7 +465,7 @@ Three distinct gates (full definitions §15.2): **A — Design Readiness for Bou
 
 | Item | A — Design Readiness (assessment) | B — Physical Design Freeze | C — Implementation Authorization |
 |---|---|---|---|
-| WP-C (persistence) | **Meets the criteria for an authorization decision** (AR-1 decided in R4). Persistence design complete and consistent with D-1..D-13/D-18; no open owner decision affects persistence. This is an assessment, not an authorization. | **NO** — needs T-10 (ACC-C) and QA-1 results T-02/T-05/T-08a | **NO** — not authorized |
+| WP-C (persistence) | **Meets the criteria for an authorization decision** (AR-1 decided in R4). Persistence design complete and consistent with D-1..D-13/D-18 and LOG-941-D1; no open owner decision affects the approved field design. Exact source-contract compatibility and physical lengths remain freeze prerequisites. This is an assessment, not an authorization. | **NO** — needs T-10 (ACC-C) and QA-1 results T-02/T-05/T-08a | **NO** — not authorized |
 | WP-D (service) | **NOT yet.** PO-1, PO-2 and LOG-941-D1 are resolved; however, the exact Store eligibility and VendorOrder source contracts §8.3-B/C remain external prerequisites not specified by their owners. AR-2 and AR-3 are decided. | **NO** | **NO** |
 | WP-E (HTTP) | Contract decided (PO-6); not started | **NO** | **NO** |
 | Global | — | — | **NO-GO** (unchanged) |
