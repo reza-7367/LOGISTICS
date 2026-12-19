@@ -1,3 +1,11 @@
+## LOG-941-D1 — Store eligibility observation persistence (2026-12-19)
+
+Owner-approved Logistics decision: persist the explicit positive Store eligibility observation once on `MissionPlanningRecord`, not in per-Shipment `MissionPlanningEvidence`. Store the evaluation state (`NOT_EVALUATED` / `EVALUATED_POSITIVE`), canonical subject Store ref, opaque positive result code, stable basis code, contract version and Logistics observation timestamp. A CREATED record requires a positive observation; a REJECTED_AMBIGUOUS record preserves it only if actually observed before the later ambiguity. D-8 is unchanged: `store_ref` remains NULL on rejected records; the separate subject-ref field is provenance for the positive source observation. Ordinary non-positive results remain non-audited conflicts; source failures roll back without audit. Exact Store source contract remains an external prerequisite; no Stores work or implementation authorization is implied.
+
+Canonical decision: [LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md). Consolidated design: LOG-931 and LOG-938 §19. Documentation only; no code, migration, tests, CI or runtime operation.
+
+---
+
 ## LOG-938-R4 — owner architecture decisions AR-1, AR-2, AR-3 recorded (2026-12-19)
 
 Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §16; architecture text updated in `LOGISTICS_ARCHITECTURE.md` (limited insertions + overlay). PR #86 (open, not merged).
@@ -2666,7 +2674,7 @@ Next execution priorities: (1) canonical end-to-end order-to-delivery acceptance
 
 **PO-1: RESOLVED / OWNER-APPROVED (policy only).** Mission Planning admission requires the explicit positive Store eligibility result from the Store-owned typed contract, independently of LOG-929 readiness; both predicates must be positive. Ordinary non-positive results are non-audited conflicts. Source unavailable/unclassified errors roll back the outer transaction with no audit and map to 503. No Store internals are read or combined by Logistics.
 
-This closes the policy question only. The exact source contract remains an external integration prerequisite, and persistence of its stable basis in Logistics evidence remains open. No Stores change, WP-C/WP-D implementation, test, CI, or global authorization is implied. See [LOG-939](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
+This closes the admission-policy and evidence-location decisions. The exact Store source contract remains an external integration prerequisite. LOG-941-D1 stores the positive observation once on `MissionPlanningRecord` (not in Shipment Evidence) while preserving D-8. No Stores change, WP-C/WP-D implementation, test, CI, or global authorization is implied. See [LOG-939](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
 
 
 ## PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
