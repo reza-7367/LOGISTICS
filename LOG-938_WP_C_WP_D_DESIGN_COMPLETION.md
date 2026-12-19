@@ -591,17 +591,6 @@ Store eligibility and LOG-929 readiness are independent; both must be positive (
 The exact source enum/value and source-port implementation are not invented or implemented by PO-1. The Store-owned contract remains an integration prerequisite. The separate persistence question is now resolved by LOG-941-D1: the positive observation is stored once on `MissionPlanningRecord`, not in `MissionPlanningEvidence`. No Stores/Orders/Accounts changes or WP-C/WP-D implementation authorization follows. Existing D-1..D-18, AR-1..AR-3 and transaction boundaries are unchanged.
 
 
-## PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
-
-**PO-2 is RESOLVED / OWNER-APPROVED as a Logistics policy only.** Mission Planning accepts only `processing`, and only when the consumed Orders contract guarantees that it means the Store has accepted the order and preparation has begun, before dispatch. `pending`, `shipped`, `completed`, `cancelled`, and ordinary unknown/missing/invalid/non-positive results are non-audited admission conflicts (409).
-
-The state name alone is not sufficient. If the Orders contract cannot guarantee the required semantics, Logistics must fail closed; it must not infer acceptance from timestamps, labels, or Orders internals. The required typed VendorOrder operational-state source must be read-only, non-locking, same-connection/same-isolation and satisfy AR-2. The existing locking fulfillment authorization port is not a substitute and must not be called after phase B locks.
-
-Source unavailable or unclassified errors abort the complete WP-D outer transaction, write no audit, and map to 503. This is a point-in-time observation; Pickup/Handover controls remain independent. No Orders work or implementation authorization is implied.
-
-Authoritative policy: [LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md](LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md). PO-2 policy is closed; the exact Orders-owned source contract and non-locking port remain external integration prerequisites.
-
-
 ## 18. PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
 
 PO-2 is **RESOLVED / OWNER-APPROVED as a Logistics policy only**. Mission Planning accepts only `processing`, provided the consumed Orders contract guarantees that this means the Store has accepted the order and preparation has begun, before dispatch. `pending`, `shipped`, `completed`, `cancelled`, and ordinary unknown/missing/invalid/non-positive results are non-audited admission conflicts (409).
