@@ -3,7 +3,7 @@
 Date: 2026-12-17
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`
 Branch: `cloud/log-938-wpc-wpd-design-completion`
-Revision: **R3 (LOG-938-R3, R-1 resolved and readiness gates separated, 2026-12-18)** on top of **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (owner decisions) and §15 (R-1 and gate definitions). R1 changes this document only; no approved decision is changed.
+Revision: **R4 (LOG-938-R4, owner decisions AR-1..AR-3 recorded, 2026-12-19)** on top of **R3 (R-1 resolved and readiness gates separated, 2026-12-18)**,  **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (owner decisions), §15 (R-1 and gate definitions) and §16 (AR-1..AR-3 decisions). R1 changes this document only; no approved decision is changed.
 Nature: **documentation only.** No application code, model, migration, SQL, setting, test, CI run, workflow, Django command or runtime operation was changed or executed.
 
 > **This document is not an implementation authorization.** Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO**. WP-C implementation is **not authorized**. WP-D and WP-E are **not started**. Implementation progress remains **40%**; design work does not increase it.
@@ -443,12 +443,9 @@ Timing classes (a non-circular ladder; see §15.2):
 |---|---|---|
 | **PO-1** | Logistics admission policy: which Store eligibility result(s), as published by the owning domain, make a Store admissible for planning (G-02) | Policy of Logistics only; **not** authorization to change Stores. |
 | **PO-2** | Logistics admission policy: which VendorOrder operational state(s) are admissible (G-03) | Policy of Logistics only; **not** authorization to change Orders. |
-| **R-1** | **RESOLVED in R3 (§15.1) with recorded findings.** Full architecture review completed; no approved decision is contradicted; three documentary tensions are recorded as architect confirmations AR-1..AR-3 (below). `LOGISTICS_ARCHITECTURE.md` is **not** changed in R3. | Documentation clarification requests; not reopening any decision. |
-| **AR-1** | Confirm that architecture ≈1071 (“no direct FK … on … Accounts/Identity … is approved”) does not forbid the identity FK `MissionPlanningRecord.actor → AUTH_USER_MODEL (PROTECT)`. | Precedent in source: `LogisticsOperationsMembership.user` and `LogisticsOperationsRecoveryAudit.actor`; ≈2012 describes existing actor FKs. Relevant to **WP-C**. |
-| **AR-2** | Confirm a narrow carve-out to architecture ≈2432 (“no … cross-module service call executes while holding Logistics domain locks”) for read-only, non-locking, in-process owning-domain read ports (§15.1 conditions). | Relevant to **WP-D**; already contemplated by U-9, D-12 and LOG-937 §7.3. |
-| **AR-3** | Register the `MISSION_PLAN_CREATE` refinement of phase labels (§15.1): unlocked replay-key read after A0-M; manifest creation as new rows; finalization as a J-type append with prelocked identities. | Labels only; D-15 order unchanged. |
+| **R-1** | **CLOSED.** Resolved in R3 (§15.1); the three tensions it recorded were decided in R4 as AR-1..AR-3 (§16) and the architecture file was updated accordingly. | — |
 
-**Decided in R2 (§14):** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6. **Withdrawn in R1:** PO-5, PO-3, PO-4b.
+**Decided in R2 (§14):** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6. **Decided in R4 (§16):** AR-1, AR-2, AR-3. **Withdrawn in R1:** PO-5, PO-3, PO-4b.
 
 **Open qualification (not decisions):** G-06 (transaction mechanism / READ COMMITTED), Migration 0016 SQL/catalog (T-10), real unique-race and constraint-diagnostic behaviour (T-08), and gates T-01..T-14. No work in Stores, Orders or Accounts is defined.
 
@@ -462,14 +459,14 @@ Three distinct gates (full definitions §15.2): **A — Design Readiness for Bou
 
 | Item | A — Design Readiness (assessment) | B — Physical Design Freeze | C — Implementation Authorization |
 |---|---|---|---|
-| WP-C (persistence) | **Meets the criteria for an authorization decision, conditional on architect confirmation AR-1.** Persistence design complete and consistent with D-1..D-13/D-18; no open owner decision affects persistence. This is an assessment, not an authorization. | **NO** — needs T-10 (ACC-C) and QA-1 results T-02/T-05/T-08a | **NO** — not authorized |
-| WP-D (service) | **NOT yet.** Open: PO-1, PO-2 (Logistics admission policy), AR-2 (Port-under-locks carve-out), AR-3 (phase labels), and consumption contracts §8.3-B/C not yet specified by their owners (WP-D can still be designed against test doubles, but the admission policy is undecided). | **NO** | **NO** |
+| WP-C (persistence) | **Meets the criteria for an authorization decision** (AR-1 decided in R4). Persistence design complete and consistent with D-1..D-13/D-18; no open owner decision affects persistence. This is an assessment, not an authorization. | **NO** — needs T-10 (ACC-C) and QA-1 results T-02/T-05/T-08a | **NO** — not authorized |
+| WP-D (service) | **NOT yet.** Open: PO-1, PO-2 (Logistics admission policy) and the consumption contracts §8.3-B/C not yet specified by their owners (WP-D can still be designed against test doubles, but the admission policy is undecided). AR-2 and AR-3 are decided (R4). | **NO** | **NO** |
 | WP-E (HTTP) | Contract decided (PO-6); not started | **NO** | **NO** |
 | Global | — | — | **NO-GO** (unchanged) |
 
 Progress: **40%** (unchanged). Runtime-evidence gaps (G-06, T-01..T-14) are **not** Design-Readiness conditions; they are freeze/acceptance conditions (§9.1).
 
-Recommended Logistics-only order (nothing started): PO-1/PO-2 and AR-1..AR-3 → (separate authorizations, each bounded) QA-1 qualification package and BASE characterizations → WP-C slice (acceptance T-10) → WP-C freeze → D-13 serializer extraction and C1 primitive → WP-D slice (acceptance T-03/T-07/T-08b/T-09) → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
+Recommended Logistics-only order (nothing started): PO-1/PO-2 → (separate authorizations, each bounded) QA-1 qualification package and BASE characterizations → WP-C slice (acceptance T-10) → WP-C freeze → D-13 serializer extraction and C1 primitive → WP-D slice (acceptance T-03/T-07/T-08b/T-09) → WP-E. Each is its own authorized work package. **External preconditions** that WP-D consumes (Readiness Port, Store eligibility fact, VendorOrder state; §8.3) are recorded as contracts only; no work in the owning domains is planned or scheduled by this document.
 
 ---
 
@@ -490,6 +487,7 @@ Documentation only. No code, model, migration, SQL, setting, test, Django comman
 | 5 Decisions | §5.2, §10 | PO-5 withdrawn; PO-1/PO-2 reduced to Logistics admission policy; PO-3 replaced by AD-3 (the former “optional” label contradicted LOG-936 §4 item 5). |
 | R2 owner decisions | §3.3, §4.4, §5.3, §7, §8.1, §8.2, §10, §11, new §14 | Recorded AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 as owner-approved; removed them from open decisions; PO-1/PO-2 stay open. Documentation only. |
 | R3 R-1 and gate separation | §1 B-2, §3.3, §5.3, §9.1, §10, §11, new §15 | Completed the architecture review (partitioned, §15.1); recorded AR-1..AR-3; corrected the lock-order fact (`Meta.ordering`); separated Design Readiness / Freeze / Authorization; classified T-01..T-14 into a non-circular evidence ladder. Documentation only. |
+| R4 AR-1..AR-3 | §10, §11, §15, new §16, `LOGISTICS_ARCHITECTURE.md` (3 targeted insertions) | Recorded owner decisions on the actor-identity FK exception, the read-port-under-locks exception and the Mission Planning phase labels MP-R0 / C1-C1R / J-MP; removed AR-1..AR-3 from the open list; no code or other decision touched. |
 
 Nothing was implemented, and no approved decision was changed. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
 
@@ -540,7 +538,7 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
 
 **Recorded as historical/benign (no action):** ≈2601 “Shipment PK order exists” is stale and contradicted by ≈2643/2659/3314 (unmarked); ≈3446 “global order OPEN” for User/Membership is addressed by the A0 phase table (≈2360–2378); ≈950 (isolation “unselected”) is scoped to an earlier target; ≈918 “quarantined” does not select a storage; retention statements (≈1387–1389, 1645) concern OP-18 evidence, whereas D-5 is a Planning-specific owner decision and the Planning rows carry no personal data (LOG-937 §9); ≈1090 “stop plan” is outside the Mission/Manifest creation scope; ≈2209/2667/2750 (no DB-enforced immutability claimed) agrees with D-4; ≈3345 T9 does not cover concurrent planners, which T-04/T-08/T-11 here do.
 
-**R-1 status:** **resolved with findings recorded**; `LOGISTICS_ARCHITECTURE.md` is **unchanged**. AR-1..AR-3 are architect confirmations, listed in §10; they change no ownership of Stores, Orders, Accounts, Geo or Notifications.
+**R-1 status (R3):** resolved with findings recorded; `LOGISTICS_ARCHITECTURE.md` was unchanged **in R3**. In R4 the three findings were decided (§16) and the architecture file was updated. AR-1..AR-3 were architect confirmations; they change no ownership of Stores, Orders, Accounts, Geo or Notifications.
 
 ### 15.2 The three gates
 
@@ -550,4 +548,24 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
 
 **Non-circular ladder.** A (documents only) → C for BASE and QA-1 (evidence on existing code/scratch DB; no production code) → C for the WP-C slice (acceptance T-10) → B for WP-C → C for the WP-D slice (acceptance T-03/T-07/T-08b/T-09) → B for WP-D. No gate requires evidence that can only exist after the authorization it is meant to justify.
 
-**Status (unchanged):** WP-C Physical Design Freeze **NO**; WP-D **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. Open: PO-1, PO-2, AR-1, AR-2, AR-3, G-06 (QA-1), T-01..T-14 (§9.1).
+**Status (unchanged):** WP-C Physical Design Freeze **NO**; WP-D **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. Open: PO-1, PO-2, G-06 (QA-1), T-01..T-14 (§9.1). (AR-1..AR-3 were decided in R4, §16.)
+
+---
+
+## 16. Owner architecture decisions recorded in LOG-938-R4 (2026-12-19)
+
+**Documentation only; no implementation authorization.** D-1..D-18, O-01..O-12, U-1..U-9, AD-1, AD-2a, AD-2b, AD-3, PO-4 and PO-6 are unchanged. The text added to `LOGISTICS_ARCHITECTURE.md` is limited to: the exception sentence in the cross-app facts clarification (≈1071), the exception sentence in transaction-boundary rule 8 (≈2432), the updated `MISSION_PLAN_CREATE` crosswalk row (≈2384) and one overlay section before the LOG-934 overlay.
+
+- **AR-1 — Actor identity FK [owner-approved].** An FK to `AUTH_USER_MODEL` is permitted **only** to record the acting user's identity in Logistics audit and operational records; `on_delete=PROTECT` is mandatory. It is **not** a permission for FKs to Membership, Profile, Permission or any other internal Accounts model. Identity, authentication and account-state ownership stay with Accounts; no data-ownership change. Applied here: `MissionPlanningRecord.actor` (§2.1) conforms; no other FK to Accounts is introduced.
+- **AR-2 — Read ports under Logistics locks [owner-approved].** Permitted only if the port: (1) is strictly read-only; (2) acquires no new row lock; (3) has no write or side effect; (4) performs no network, object-storage or external callback; (5) runs on the caller's connection and isolation; (6) raises typed, classifiable errors; (7) fails closed when the source is unavailable; (8) does not hide any lock-set/scope expansion. The result is an observation at evaluation time, not a lasting guarantee of Store readiness or order state; Pickup/Handover controls remain. **Scope limits:** no work is defined for Stores, Orders or Accounts; the Store-eligibility and VendorOrder contracts (§8.3-B/C) stay under PO-1/PO-2 and are **not** declared approved. Applied here: §3.3 and §8.3 are consistent (the Readiness Port satisfies all eight conditions by its LOG-929 contract; satisfaction by the other two sources is yet to be shown when their contracts exist).
+- **AR-3 — Mission Planning phase crosswalk [owner-approved].**
+
+| Phase | Placement | Rule |
+|---|---|---|
+| **MP-R0** — preliminary replay candidate read | after A0-M, before B | unlocked read only; declares no definitive replay; the definitive check happens after full B locking and exact request matching; **not** A0-R; creates no reservation |
+| **C1 / C1R** — Mission and Manifest creation | inside the D-15 savepoint | insertion per the approved D-15/D-16 boundary, unchanged |
+| **J-MP** — Mission Planning audit finalization | after savepoint release or rollback, in the outer transaction | insert Planning Record then Evidence as the audit-append phase; parent identities already locked/created; Evidence in ascending Shipment PK order; `position` keeps manifest order; an independent, limited subtype that does not alter the meaning of the existing Recovery phase J |
+
+  This is the formal naming of the sequence already used in §3.3 (“preliminary replay-key lookup” = MP-R0; “finalization” = J-MP). No order or boundary changed.
+
+**Still open:** PO-1, PO-2, G-06, Migration 0016 qualification, unique-race/diagnostics qualification, gates T-01..T-14 (§9.1). **Gates:** Design Readiness (assessment, not authorization) — WP-C meets the criteria, WP-D does not yet (PO-1/PO-2, contracts); Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
