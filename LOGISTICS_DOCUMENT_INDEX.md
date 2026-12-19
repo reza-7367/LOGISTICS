@@ -791,7 +791,7 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 ## LOG-939 — PO-1 Store eligibility admission policy (2026-12-19)
 
-- [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md) — owner-approved Logistics Mission Planning admission policy: explicit positive Store eligibility only; independent conjunction with LOG-929 readiness; ordinary non-positive results are non-audited conflicts; source failures roll back the outer transaction and map to 503. No Stores implementation or change is authorized. The exact Store-owned source contract remains an integration prerequisite; persistence of the stable eligibility basis remains open.
+- [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md) — owner-approved Logistics Mission Planning admission policy: explicit positive Store eligibility only; independent conjunction with LOG-929 readiness; ordinary non-positive results are non-audited conflicts; source failures roll back the outer transaction and map to 503. No Stores implementation or change is authorized. The exact Store-owned source contract remains an integration prerequisite. LOG-941-D1 separately resolves persistence of the positive observation on MissionPlanningRecord.
 - PO-1 is resolved in LOG-938 §17 and recorded in the Decision Log, Architecture, Roadmap and Implementation Status.
 
 
