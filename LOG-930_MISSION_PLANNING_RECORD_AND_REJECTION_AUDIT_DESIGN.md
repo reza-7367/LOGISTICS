@@ -18,12 +18,12 @@ Evidence classes used below: **[code]** read from current source on `main`; **[i
 | ID | Preserved as |
 |---|---|
 | O-01 / LOG-929 | Stores-owned Readiness Read Port: `get_latest_store_readiness(queries)`, outcomes `READY, NOT_READY, NOT_RECORDED, UNKNOWN_AUTHORIZATION, IDENTITY_MISMATCH, AUTHORIZATION_NOT_ACTIVE`; exceptions `ReadinessPortInputError`, `ReadinessSourceInconsistent`, `ReadinessSourceUnavailable`. `store_ref` is returned only after identity validation. Not implemented. |
-| O-02 | Independent append-only Planning Record: operator attribution, Store identity, per-Shipment readiness evidence. |
+| O-02 | Independent append-only Planning Record: operator attribution, decision-level Store eligibility observation, Store identity and per-Shipment readiness evidence. LOG-941-D1 defines the eligibility observation fields; Evidence remains Shipment-level. |
 | O-03 | `A0-U → A0-M → B → C1`; authority and user state rechecked under lock in the future orchestration transaction. |
 | O-05 | Authorization UUID is the cross-domain identity reference. |
 | O-08 | Actor-scoped idempotency is the target; existing global Mission behaviour is unchanged without compatibility analysis (§7). |
 | O-10 | Ambiguous/inconsistent data is rejected **and recorded**; automatic correction prohibited. |
-| WP-D requirement | Current Store active status and VendorOrder operational status are validated independently through their owning domains. The Planning Record **does not** certify them. |
+| WP-D requirement | Store eligibility, VendorOrder operational status and readiness are independent predicates consumed through their owning contracts. LOG-941-D1 records only the positive Store eligibility observation; it does not replace the source contract or certify VendorOrder state. |
 
 ## 2. Current code facts (all **[code]**, `main` @ `7f0eadc…`)
 
@@ -49,7 +49,13 @@ All models are Logistics-owned, in the existing `logistics` app. No cross-domain
 | `actor_role` | CharField(32) | Role snapshot at decision time, read under the A0-U/A0-M locks (values of `LogisticsOperationsMembership.Role`; no new role invented here). |
 | `outcome` | CharField(24): `CREATED` / `REJECTED_AMBIGUOUS` | Closed set; other business rejections are never recorded here (§5.2). |
 | `mission` | OneToOne `Mission`, `PROTECT`, `null=True`, `related_name="planning_record"` | OneToOne gives "one record per Mission" via a unique index; PostgreSQL permits many NULLs, so it does not limit rejected rows. |
-| `store_ref` | CharField(64), `null=True` | Single Store established by the decision. Rule: set for `CREATED` (all Shipments share one `source_store_ref` and readiness identity was verified); for `REJECTED_AMBIGUOUS` set only if one Store is established from the Shipments' own immutable `source_store_ref` **and** no `IDENTITY_MISMATCH`/`ReadinessSourceInconsistent` concerns that identity; otherwise `NULL`. Never populated from an unverified Stores value. |
+| `store_ref` | CharField(64), `null=True` | Per D-8/LOG-931, NULL for every `REJECTED_AMBIGUOUS` record and NOT NULL for `CREATED`. |
+| `store_eligibility_evaluation` | CharField(24): `NOT_EVALUATED` / `EVALUATED_POSITIVE` | LOG-941-D1; decision-level state of the Store eligibility read. |
+| `store_eligibility_store_ref` | CharField(64), nullable by state | Canonical Store input to the actual positive eligibility observation; separate from D-8 `store_ref`. |
+| `store_eligibility_result_code` | bounded opaque code, nullable by state | Exact Store-owned positive result code. |
+| `store_eligibility_basis_code` | bounded opaque code, nullable by state | Stable Store-owned basis code. |
+| `store_eligibility_contract_version` | bounded opaque version, nullable by state | Version defining result/basis semantics. |
+| `store_eligibility_observed_at` | DateTime, nullable by state | Logistics observation time. |
 | `request_correlation` | UUID, **unique** | Supplied by the orchestration entry (one per invocation); two invocations never share a value; a rejected attempt is never overwritten. |
 | `request_fingerprint` | CharField(64) | SHA-256 of canonical JSON `{"schema":"pinmarket.logistics.mission-planning-request/v1","shipment_references":[ordered refs]}`. Excludes actor and key (they are columns). Order-sensitive. |
 | `client_idempotency_key` | CharField(128) | Operator client key (strip, 1..128, same rule as the service). Stored on rejected rows for diagnostics but **not reserved** by them. |
@@ -57,6 +63,7 @@ All models are Logistics-owned, in the existing `logistics` app. No cross-domain
 | `created_at` | DateTime `auto_now_add` | |
 
 Constraints:
+- LOG-941-D1: `NOT_EVALUATED` ⇒ all five eligibility observation fields NULL; `EVALUATED_POSITIVE` ⇒ all five non-NULL; `CREATED` requires `EVALUATED_POSITIVE` and the eligibility Store ref equals `store_ref`. A `REJECTED_AMBIGUOUS` row may preserve a positive observation already received before the ambiguity, while `store_ref` remains NULL under D-8.
 - `CheckConstraint log_mpr_outcome_shape`: `(outcome='CREATED' AND mission IS NOT NULL AND rejection_reason_code IS NULL) OR (outcome='REJECTED_AMBIGUOUS' AND mission IS NULL AND rejection_reason_code IS NOT NULL)`.
 - `UniqueConstraint(actor, client_idempotency_key, condition=Q(outcome='CREATED'))` — only successful decisions reserve the key.
 - `UniqueConstraint(request_correlation)`.
@@ -242,7 +249,7 @@ Orchestration order: `A0-U → A0-M → [replay lookup] → B (Shipments ascendi
 - Migration drift check and PostgreSQL migration test are implementation-package requirements and are **not** run here.
 
 ## 10. Scope boundaries respected
-No change to Orders, Stores, Accounts, membership policy, Pickup, Custody, Handoff, Offer; no Store/VendorOrder FK; no Read Port implementation; no eligibility change; no new app; no case-management; O-09, O-12, WP-D, WP-E untouched.
+No change to Orders, Stores, Accounts, membership policy, Pickup, Custody, Handoff, Offer; no Store/VendorOrder FK; no Read Port or Store eligibility source-contract implementation; no eligibility-policy change; no new app; no case-management; O-09, O-12, WP-D, WP-E untouched. LOG-941-D1 is a Logistics persistence design only.
 
 ## 11. Acceptance criteria for a future, separately authorized WP-C implementation (**[proposal]**)
 1. Two models and one additive migration `0016`, nothing else changed.
@@ -266,9 +273,13 @@ No change to Orders, Stores, Accounts, membership policy, Pickup, Custody, Hando
 | Q-9 | Who writes the generated internal Mission key and the guard against the service's replay path. | Orchestration; fail closed on `created=False`. |
 | Q-10 | Extra length/non-empty check constraints. | Add in physical design. |
 | Q-11 | HTTP code for an audited ambiguity rejection (O-06 mapping). | WP-D. |
+| Q-12 | Store eligibility positive result/basis persistence location. | **RESOLVED by LOG-941-D1:** one observation on MissionPlanningRecord, never duplicated per Shipment; D-8 preserved. |
 
 ## 13. Current implementation status
 Nothing in this document is implemented: no models, no migration, no service, no route. `Mission`, `create_mission_with_manifest` and `Shipment` are unchanged. WP-C implementation is not authorized; WP-D/WP-E not started.
 
 ## 14. Verification record
 Documentation only. No code, migration, SQL, test, Django command, CI, GitHub Actions workflow or deployment was run or changed. Evidence is source reading of `main` @ `7f0eadc…` and documented PostgreSQL semantics (not executed here).
+
+
+**Current design reconciliation (2026-12-19):** LOG-941-D1 is the owner-approved authority for Store eligibility observation persistence and supersedes any earlier open question about whether the basis belongs in `MissionPlanningEvidence`. The approved location is `MissionPlanningRecord`; D-8 remains unchanged. See [LOG-941](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md) and the consolidated physical design in LOG-931.
