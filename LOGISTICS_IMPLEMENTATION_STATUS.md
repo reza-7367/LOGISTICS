@@ -2660,3 +2660,10 @@ The owner approved a Logistics-first project focus. LOGISTICS is to prioritize t
 LOG-921 C4/S.3 remains a proven deadlock for its exact controlled UserAdmin-delete/ownership-transfer schedule, but remediation is deferred and is not part of the current Logistics delivery plan unless a concrete direct Logistics blocker is reproduced. Logistics-owned lock/concurrency correctness and cross-domain effects on Logistics remain in scope.
 
 Next execution priorities: (1) canonical end-to-end order-to-delivery acceptance flow; (2) Recovery and Logistics-owned concurrency; (3) Pickup/Custody lineage; (4) DeliveryProof/recipient confirmation; (5) Geo/GPS/tracking; (6) returns and operational exceptions; (7) staging/deployment/pilot qualification. Existing authorization gates remain unchanged: no tests, SQL, Django commands, workflow dispatches or production/deployment operations without separate exact-scope approval.
+
+
+## LOG-939 — PO-1 decision status (2026-12-19)
+
+**PO-1: RESOLVED / OWNER-APPROVED (policy only).** Mission Planning admission requires the explicit positive Store eligibility result from the Store-owned typed contract, independently of LOG-929 readiness; both predicates must be positive. Ordinary non-positive results are non-audited conflicts. Source unavailable/unclassified errors roll back the outer transaction with no audit and map to 503. No Store internals are read or combined by Logistics.
+
+This closes the policy question only. The exact source contract remains an external integration prerequisite, and persistence of its stable basis in Logistics evidence remains open. No Stores change, WP-C/WP-D implementation, test, CI, or global authorization is implied. See [LOG-939](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
