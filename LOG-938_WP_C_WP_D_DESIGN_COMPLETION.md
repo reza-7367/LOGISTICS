@@ -3,7 +3,7 @@
 Date: 2026-12-17
 Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`
 Branch: `cloud/log-938-wpc-wpd-design-completion`
-Revision: **R5 (LOG-938-R5, PO-1 owner decision recorded and reconciled, 2026-12-19)** on top of **R3 (R-1 resolved and readiness gates separated, 2026-12-18)**,  **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (owner decisions), §15 (R-1 and gate definitions) and §16 (AR-1..AR-3 decisions). R1 changes this document only; no approved decision is changed.
+Revision: **R5 (LOG-938-R5, PO-1 owner decision recorded and reconciled, 2026-12-19)** on top of **R4 (AR-1..AR-3 owner decisions, 2026-12-19)**, **R3 (R-1 resolved and readiness gates separated, 2026-12-18)**, **R2 (owner decisions, 2026-12-18)** and **R1 (architecture-review corrections, 2026-12-17)** — see §13 (revision log), §14 (R2 owner decisions), §15 (R-1 and gate definitions), §16 (R4 owner decisions) and §17 (PO-1). R5 records the owner-approved PO-1 policy and reconciles the current status across Logistics documents; no existing approved decision or transaction boundary is changed.
 Nature: **documentation only.** No application code, model, migration, SQL, setting, test, CI run, workflow, Django command or runtime operation was changed or executed.
 
 > **This document is not an implementation authorization.** Physical Design Freeze = **NO**. Global Implementation Authorization = **NO-GO**. WP-C implementation is **not authorized**. WP-D and WP-E are **not started**. Implementation progress remains **40%**; design work does not increase it.
