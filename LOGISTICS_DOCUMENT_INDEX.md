@@ -3,11 +3,11 @@
 Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §16; architecture text updated in `LOGISTICS_ARCHITECTURE.md` (limited insertions + overlay). PR #86 (open, not merged).
 
 - **AR-1:** FK to `AUTH_USER_MODEL` allowed only to record the acting user's identity in Logistics audit/operational records, `on_delete=PROTECT`; no FK to Membership/Profile/Permission or other internal Accounts models; Accounts ownership unchanged.
-- **AR-2:** owning-domain internal read ports may be called under Logistics locks only if read-only, no new row lock, no write/side effect, no network/object-storage/external callback, same connection and caller isolation, typed errors, fail-closed on unavailability, no hidden lock-set expansion; result is an evaluation-time observation, not a lasting guarantee; Pickup/Handover controls remain. No work in other domains; PO-1 policy is owner-approved; the exact Store-owned source contract remains an external prerequisite; PO-2 policy remains open.
+- **AR-2:** owning-domain internal read ports may be called under Logistics locks only if read-only, no new row lock, no write/side effect, no network/object-storage/external callback, same connection and caller isolation, typed errors, fail-closed on unavailability, no hidden lock-set expansion; result is an evaluation-time observation, not a lasting guarantee; Pickup/Handover controls remain. No work in other domains; PO-1 and PO-2 policies are owner-approved; the exact Store-owned and Orders-owned source contracts remain external prerequisites.
 - **AR-3:** phases **MP-R0** (unlocked preliminary replay candidate read after A0-M, before B; not A0-R, no reservation), **C1/C1R** (inside the D-15 savepoint, boundary unchanged), **J-MP** (Planning Record + Evidence finalization; Evidence in ascending Shipment PK order; `position` keeps manifest order; independent subtype, Recovery J unchanged).
 - **Unchanged:** D-1..D-18, O-01..O-12, U-1..U-9, AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6.
 
-**Documentation only; no implementation authorization.** Open: PO-2, G-06, T-01..T-14 (none executed). Design Readiness (assessment): WP-C meets the criteria, WP-D not yet; Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran.
+**Documentation only; no implementation authorization.** PO-2 policy is resolved; open: G-06, T-01..T-14 (none executed). Design Readiness (assessment): WP-C meets the criteria, WP-D not yet; Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran.
 
 ---
 
@@ -793,3 +793,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md) — owner-approved Logistics Mission Planning admission policy: explicit positive Store eligibility only; independent conjunction with LOG-929 readiness; ordinary non-positive results are non-audited conflicts; source failures roll back the outer transaction and map to 503. No Stores implementation or change is authorized. The exact Store-owned source contract remains an integration prerequisite; persistence of the stable eligibility basis remains open.
 - PO-1 is resolved in LOG-938 §17 and recorded in the Decision Log, Architecture, Roadmap and Implementation Status.
+
+
+## LOG-940 — PO-2 VendorOrder operational-state admission policy (2026-12-19)
+
+- [LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md](LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md) — owner-approved Logistics policy: only `processing` is admissible, conditional on the Orders contract guaranteeing Store acceptance and preparation started before dispatch; all other ordinary states/results are non-audited conflicts; source failures roll back the outer transaction and map to 503.
+- PO-2 is resolved in LOG-938 §18 and recorded in the Decision Log, Roadmap, Architecture and Implementation Status. The exact Orders-owned contract and non-locking read port remain external integration prerequisites; no Orders work is authorized.
