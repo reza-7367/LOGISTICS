@@ -3975,7 +3975,7 @@ Every ordinary non-positive result—including ineligible, unknown Store, missin
 
 Store eligibility and LOG-929 readiness are independent predicates; both must be positive (`StoreEligible` AND `ReadinessOutcome == READY`). Source unavailable or unclassified errors abort/roll back the entire WP-D outer transaction, write no audit record/evidence, and map to InfrastructureFailure/503; they must not be translated into a business rejection. Eligibility is a point-in-time observation, not a continuing guarantee; downstream Pickup/Handover checks remain.
 
-Whether the stable eligibility basis must be persisted in `MissionPlanningEvidence` remains a separate open Logistics evidence-design question. This decision does not change Stores, Orders, Accounts, D-1..D-18, AR-1..AR-3, the LOG-929 readiness contract, transaction boundaries, or implementation authorization. Full decision: [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
+LOG-941-D1 resolves the persistence question: the positive Store eligibility observation is stored once on `MissionPlanningRecord`, not duplicated in `MissionPlanningEvidence`. D-8 remains unchanged. See [LOG-941](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md). This decision does not change Stores, Orders, Accounts, D-1..D-18, AR-1..AR-3, the LOG-929 readiness contract, transaction boundaries, or implementation authorization. Full decision: [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
 
 
 ## PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
