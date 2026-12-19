@@ -1,3 +1,62 @@
+## LOG-941-D1 — Store eligibility observation persistence (2026-12-19)
+
+Owner-approved Logistics decision: persist the explicit positive Store eligibility observation once on `MissionPlanningRecord`, not in per-Shipment `MissionPlanningEvidence`. Store the evaluation state (`NOT_EVALUATED` / `EVALUATED_POSITIVE`), canonical subject Store ref, opaque positive result code, stable basis code, contract version and Logistics observation timestamp. A CREATED record requires a positive observation; a REJECTED_AMBIGUOUS record preserves it only if actually observed before the later ambiguity. D-8 is unchanged: `store_ref` remains NULL on rejected records; the separate subject-ref field is provenance for the positive source observation. Ordinary non-positive results remain non-audited conflicts; source failures roll back without audit. Exact Store source contract remains an external prerequisite; no Stores work or implementation authorization is implied.
+
+Canonical decision: [LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md). Consolidated design: LOG-931 and LOG-938 §19. Documentation only; no code, migration, tests, CI or runtime operation.
+
+---
+
+## LOG-938-R4 — owner architecture decisions AR-1, AR-2, AR-3 recorded (2026-12-19)
+
+Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §16; architecture text updated in `LOGISTICS_ARCHITECTURE.md` (limited insertions + overlay). PR #86 (open, not merged).
+
+- **AR-1:** FK to `AUTH_USER_MODEL` allowed only to record the acting user's identity in Logistics audit/operational records, `on_delete=PROTECT`; no FK to Membership/Profile/Permission or other internal Accounts models; Accounts ownership unchanged.
+- **AR-2:** owning-domain internal read ports may be called under Logistics locks only if read-only, no new row lock, no write/side effect, no network/object-storage/external callback, same connection and caller isolation, typed errors, fail-closed on unavailability, no hidden lock-set expansion; result is an evaluation-time observation, not a lasting guarantee; Pickup/Handover controls remain. No work in other domains; PO-1 and PO-2 policies are owner-approved; the exact Store-owned and Orders-owned source contracts remain external prerequisites.
+- **AR-3:** phases **MP-R0** (unlocked preliminary replay candidate read after A0-M, before B; not A0-R, no reservation), **C1/C1R** (inside the D-15 savepoint, boundary unchanged), **J-MP** (Planning Record + Evidence finalization; Evidence in ascending Shipment PK order; `position` keeps manifest order; independent subtype, Recovery J unchanged).
+- **Unchanged:** D-1..D-18, O-01..O-12, U-1..U-9, AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6.
+
+**Documentation only; no implementation authorization.** PO-2 policy is resolved; open: G-06, T-01..T-14 (none executed). Design Readiness (assessment): WP-C meets the criteria, WP-D not yet; Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran.
+
+---
+
+## LOG-938-R3 — R-1 resolved with findings; readiness gates separated (2026-12-18)
+
+Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §15 (R-1, gate definitions) and §9.1 (T-01..T-14 classification). PR #86 (open, not merged).
+
+- **R-1:** architecture review completed (partitioned; stated plainly in §15.1). No approved decision contradicted; three documentary tensions recorded as architect confirmations **AR-1** (actor FK vs architecture ≈1071), **AR-2** (read-only non-locking read port under locks vs ≈2432), **AR-3** (phase labels for the planning replay lookup/finalization). `LOGISTICS_ARCHITECTURE.md` unchanged.
+- **Gates separated:** **A** Design Readiness for Bounded Implementation (no runtime evidence required), **B** Physical Design Freeze (requires real evidence), **C** Implementation Authorization (independent, explicit, per package). Non-circular ladder: A → C(BASE/QA-1) → C(WP-C slice, acceptance T-10) → B(WP-C) → C(WP-D slice) → B(WP-D).
+- **Code fact corrected:** `Shipment.Meta.ordering = ["created_at","pk"]`, so the legacy lock query is implicitly ordered by `(created_at, pk)`; AD-3 makes it `pk`.
+- **Assessment (not an authorization):** WP-C meets the Design-Readiness criteria conditional on AR-1; WP-D does not yet (PO-1, PO-2, AR-2, AR-3).
+- **Unchanged:** AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6, D-1..D-18, O-01..O-12, U-1..U-9.
+
+**Documentation only; no implementation authorization.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**. Open: PO-1, PO-2, AR-1..AR-3, G-06 and T-01..T-14 (none executed). No code, model, migration, SQL, setting, test, Django command, CI or workflow ran.
+
+---
+
+## LOG-938-R2 — owner decisions AD-1, AD-2a, AD-2b, AD-3, PO-4, PO-6 recorded (2026-12-18)
+
+Canonical record: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md` §14. Base `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`; PR #86 (open, not merged).
+
+- **AD-1:** unique race → whole outer transaction rolls back; no replay in the damaged transaction; only constraint `log_mpr_actor_key_created_uniq` ⇒ `ConcurrentPlanningConflict` (HTTP 503, retry same key); everything else `InfrastructureFailure`; replay only in a new request; savepoint extension **rejected**. D-15/D-16 unchanged.
+- **AD-2a:** per Shipment in manifest order SI-2 → SI-3 → canonical ref; any audited local failure ⇒ no Port call; then G-1, G-2, G-3, Port, G-5.
+- **AD-2b:** any auditable ambiguous Port result ⇒ `REJECTED_AMBIGUOUS`, record code from first ambiguous result in manifest order; Evidence keeps each Shipment's genuine outcome; ordinary outcomes never become ambiguity; `ReadinessSourceUnavailable` unchanged.
+- **AD-3:** add `order_by("pk")` to the legacy `create_mission_with_manifest` Shipment lock query after a bounded compatibility review; observable behaviour unchanged; characterization (T-12) needs separate authorization.
+- **PO-4:** Shipment-major G-09 reconciliation with LOG-931 §6.3 approved.
+- **PO-6:** WP-E HTTP contract 201/200/409/409/400/503/503; unknown commit outcome → no definitive persistence claim, client retries same actor/key/request.
+- **Unchanged:** D-1..D-18, O-01..O-12, U-1..U-9. Still open: PO-1, PO-2, G-06 and the qualification gates.
+
+**Documentation only; no implementation authorization.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; implementation progress **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran. `LOGISTICS_ARCHITECTURE.md` unchanged.
+
+---
+
+## LOG-938 — WP-C / WP-D design completion (2026-12-17)
+
+Base: `main` @ `5f71930b04ebfe5956c6013b39c13675130789a8`. Canonical document: `LOG-938_WP_C_WP_D_DESIGN_COMPLETION.md`.
+**No new decision is approved by LOG-938.** D-1..D-18, O-01..O-12 and U-1..U-9 are unchanged. LOG-938 records *proposals* only (G-09 multi-failure precedence, C1 transaction-neutral primitive, unique-race classification, D-12 mechanism candidate) and Product Owner questions PO-1..PO-6; none is a decision until the owner approves it. **R1 (LOG-938-R1):** the unique-race proposal was corrected so that no Mission/Manifest of a losing request can commit (whole outer rollback; replay only in a new transaction); the alternative that would alter the D-15/D-16 savepoint boundary is raised as architect question AD-1 and is **not** adopted. G-09 was reconciled to LOG-931 §6.3 (shipment-major); PO-5 withdrawn; PO-1/PO-2 limited to Logistics admission policy; PO-3 replaced by AD-3.
+**Documentation only.** Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**; WP-D/WP-E not started; implementation progress remains **40%**. No code, model, migration, SQL, setting, test, Django command, CI or workflow ran. Note: `LOG-930_WP_C_READINESS_AND_DECISION_RECONCILIATION.md` named in the work order does not exist; `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` was used.
+
+---
+
 ## LOG-937 — D-18 Actor-scoped Mission Planning Idempotency approved (2026-12-17)
 
 Base: LOG-937 design review on `main` @ `c05443201cbb4870e9850b8a0bb494cc6e6e857c`; recorded on PR #84 after explicit owner approval.
@@ -3914,3 +3973,25 @@ Full evidence and lock-prefix inventory: [LOG-916_POST_LOG915_ORDER_STORE_LOCK_G
 - This decision changes project priority and scope only. It does not declare Accounts/Stores risk fixed, does not alter application behavior, and does not grant test, SQL, database, workflow-dispatch, production, or deployment authorization.
 
 **Priority order:** (1) establish the end-to-end order-to-delivery path; (2) close Recovery, Pickup/Custody and DeliveryProof integrity gaps; (3) complete Geo/tracking integration; (4) implement returns and operational exceptions; (5) qualify staging, deployment and a controlled pilot.
+
+
+## LOG-939 / PO-1 — Store eligibility admission policy (2026-12-19)
+
+**Owner-approved Logistics decision.** Mission Planning accepts Store eligibility only when the Store-owned closed typed contract returns its one explicit positive result, semantically meaning that the Store is currently eligible to serve the planned Mission. The exact enum/code is not invented here; the authoritative source contract remains an integration prerequisite.
+
+Every ordinary non-positive result—including ineligible, unknown Store, missing/invalid/duplicate/out-of-scope result—is a normal non-audited admission conflict (409). Logistics must not infer eligibility from Store internals or combine `is_active`, `lifecycle_status`, membership, hours, or other Store-owned facts.
+
+Store eligibility and LOG-929 readiness are independent predicates; both must be positive (`StoreEligible` AND `ReadinessOutcome == READY`). Source unavailable or unclassified errors abort/roll back the entire WP-D outer transaction, write no audit record/evidence, and map to InfrastructureFailure/503; they must not be translated into a business rejection. Eligibility is a point-in-time observation, not a continuing guarantee; downstream Pickup/Handover checks remain.
+
+LOG-941-D1 resolves the persistence question: the positive Store eligibility observation is stored once on `MissionPlanningRecord`, not duplicated in `MissionPlanningEvidence`. D-8 remains unchanged. See [LOG-941](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md). This decision does not change Stores, Orders, Accounts, D-1..D-18, AR-1..AR-3, the LOG-929 readiness contract, transaction boundaries, or implementation authorization. Full decision: [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
+
+
+## PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
+
+**PO-2 is RESOLVED / OWNER-APPROVED as a Logistics policy only.** Mission Planning accepts only `processing`, and only when the consumed Orders contract guarantees that it means the Store has accepted the order and preparation has begun, before dispatch. `pending`, `shipped`, `completed`, `cancelled`, and ordinary unknown/missing/invalid/non-positive results are non-audited admission conflicts (409).
+
+The state name alone is not sufficient. If the Orders contract cannot guarantee the required semantics, Logistics must fail closed; it must not infer acceptance from timestamps, labels, or Orders internals. The required typed VendorOrder operational-state source must be read-only, non-locking, same-connection/same-isolation and satisfy AR-2. The existing locking fulfillment authorization port is not a substitute and must not be called after phase B locks.
+
+Source unavailable or unclassified errors abort the complete WP-D outer transaction, write no audit, and map to 503. This is a point-in-time observation; Pickup/Handover controls remain independent. No Orders work or implementation authorization is implied.
+
+Authoritative policy: [LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md](LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md). PO-2 policy is closed; the exact Orders-owned source contract and non-locking port remain external integration prerequisites.
