@@ -248,7 +248,7 @@ All names are `<30` for indexes and `<63` otherwise (computed: longest index nam
 - **Reverse migration:** additive forward step; `migrate logistics 0015` drops both tables. **If any Planning Record or Evidence row exists, this destroys audit evidence and is not an ordinary rollback**; it requires separate explicit owner authorization and a preservation plan (export of both tables) first. Only reversing on empty tables carries no evidence loss.
 - Verification at implementation time (not run now): `makemigrations --check`, PostgreSQL migrate forward/back on an empty database; manual-only CI per policy.
 
-## 9. Q-1 … Q-11 (and new Q-12/Q-13)
+## 9. Q-1 … Q-11 (and new Q-12/Q-13/Q-14)
 
 | Q | Current code | Risk | Recommended answer | Alternatives (consequence) | Owner decision? |
 |---|---|---|---|---|---|
