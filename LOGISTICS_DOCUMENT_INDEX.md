@@ -158,7 +158,7 @@ Applied to `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (PR #
 ## LOG-930 — Mission Planning Record and Rejection Audit Design (2026-12-15)
 
 - **Canonical document:** `LOG-930_MISSION_PLANNING_RECORD_AND_REJECTION_AUDIT_DESIGN.md` (WP-C design preflight; proposal, nothing implemented).
-- Covers the Planning Record/Evidence schema, O-10 rejection persistence, O-08 compatibility analysis, append-only limits, migration `0016` plan, lock-order risks and open questions Q-1..Q-11.
+- Covers the Planning Record/Evidence schema, O-10 rejection persistence, O-08 compatibility analysis, append-only limits, migration `0016` plan, lock-order risks and open questions Q-1..Q-14, including the LOG-941-D1 Store eligibility observation fields.
 - Documentation only; no code, migration, SQL, test, CI or workflow ran.
 
 ---
