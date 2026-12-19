@@ -219,7 +219,8 @@ The Port reason-code contract is defined in `LOG-929_STORES_READINESS_READ_PORT_
 | Record | `log_mpr_store_canonical` | CHECK | `store_ref IS NULL OR store_ref ~ '^[1-9][0-9]*$'` (verified refs are canonical, U-7) |
 | Record | `log_mpr_store_eligibility_shape` | CHECK | `NOT_EVALUATED` ⇒ all five observation fields NULL; `EVALUATED_POSITIVE` ⇒ all five NOT NULL; CREATED additionally requires `store_eligibility_store_ref = store_ref` |
 | Record | `log_mpr_store_eligibility_enum` | CHECK | `store_eligibility_evaluation IN ('NOT_EVALUATED','EVALUATED_POSITIVE')` |
-| Record | `log_mpr_eligibility_store_canonical` | CHECK | `store_eligibility_store_ref IS NULL OR store_eligibility_store_ref ~ '^[1-9][0-9]* (30) | partial UNIQUE index | `(actor_id, client_idempotency_key) WHERE outcome='CREATED'` — a **unique index**, checked immediately (not deferrable) **[PG-doc]** |
+| Record | `log_mpr_eligibility_store_canonical` | CHECK | `store_eligibility_store_ref IS NULL OR (substring(store_eligibility_store_ref from '^[1-9][0-9]*') IS NOT NULL AND substring(store_eligibility_store_ref from '^[1-9][0-9]*') = store_eligibility_store_ref)` |
+| Record | `log_mpr_actor_key_created_uniq` (30) | partial UNIQUE index | `(actor_id, client_idempotency_key) WHERE outcome='CREATED'` — a **unique index**, checked immediately (not deferrable) **[PG-doc]** |
 | Record | `log_mpr_correlation_uniq` | UNIQUE | `request_correlation` |
 | Record | (implicit) | UNIQUE | `reference`; `mission_id` (OneToOne) |
 | Record | `log_mpr_actor_created_idx` | INDEX | `(actor_id, created_at)` — Django's automatic FK index on `actor_id` becomes redundant; optional `db_index=False` on the FK (minor) |
