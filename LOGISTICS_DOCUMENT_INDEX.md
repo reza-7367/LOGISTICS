@@ -799,3 +799,9 @@ Historical and superseded material is not promoted merely to preserve obsolete p
 
 - [LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md](LOG-940_PO2_VENDOR_ORDER_OPERATIONAL_STATE_ADMISSION_POLICY.md) — owner-approved Logistics policy: only `processing` is admissible, conditional on the Orders contract guaranteeing Store acceptance and preparation started before dispatch; all other ordinary states/results are non-audited conflicts; source failures roll back the outer transaction and map to 503.
 - PO-2 is resolved in LOG-938 §18 and recorded in the Decision Log, Roadmap, Architecture and Implementation Status. The exact Orders-owned contract and non-locking read port remain external integration prerequisites; no Orders work is authorized.
+
+
+## LOG-941 — Store eligibility observation persistence decision (2026-12-19)
+
+- [LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md) — owner-approved Logistics decision: persist the positive Store eligibility result/basis, contract version, canonical subject Store ref and Logistics observation time once on `MissionPlanningRecord`; never duplicate in per-Shipment Evidence. Explicit `NOT_EVALUATED` / `EVALUATED_POSITIVE` states; preserve a positive observation on a later ambiguity only if it was actually observed; D-8 remains unchanged. Exact Store source contract remains an external prerequisite; no Stores work or implementation authorization.
+- LOG-930, LOG-931 and LOG-938 §19 carry the reconciled design. Documentation only; no code, model, migration, SQL, test, CI or runtime work.
