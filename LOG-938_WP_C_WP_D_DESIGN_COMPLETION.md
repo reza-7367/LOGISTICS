@@ -569,3 +569,14 @@ Nothing was implemented, and no approved decision was changed. Physical Design F
   This is the formal naming of the sequence already used in §3.3 (“preliminary replay-key lookup” = MP-R0; “finalization” = J-MP). No order or boundary changed.
 
 **Still open:** PO-1, PO-2, G-06, Migration 0016 qualification, unique-race/diagnostics qualification, gates T-01..T-14 (§9.1). **Gates:** Design Readiness (assessment, not authorization) — WP-C meets the criteria, WP-D does not yet (PO-1/PO-2, contracts); Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C/WP-D/WP-E not authorized or started; progress **40%**.
+
+
+## 17. PO-1 — Store eligibility admission policy (owner-approved, 2026-12-19)
+
+PO-1 is **RESOLVED** by the owner. The authoritative decision is recorded in [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
+
+Logistics accepts Store eligibility only on the one explicit positive result defined by the Store-owned closed typed contract. All ordinary non-positive, unknown, missing, invalid, duplicate or out-of-scope results are normal non-audited admission conflicts (409). Logistics must not infer eligibility from Store internals or combine fields such as `is_active` and `lifecycle_status`.
+
+Store eligibility and LOG-929 readiness are independent; both must be positive (`StoreEligible` and `ReadinessOutcome == READY`). Source unavailability or unclassified errors abort the complete WP-D outer transaction, write no audit, and map to InfrastructureFailure/503. The result is point-in-time only; downstream Pickup/Handover checks remain.
+
+The exact source enum/value and source-port implementation are not invented or implemented by this decision. The Store-owned contract remains an integration prerequisite. Whether its stable basis must be persisted in `MissionPlanningEvidence` remains a separate open Logistics evidence-design question. No Stores/Orders/Accounts changes or WP-C/WP-D implementation authorization follows. Existing D-1..D-18, AR-1..AR-3 and transaction boundaries are unchanged.
