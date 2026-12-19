@@ -1,3 +1,11 @@
+## LOG-941-D1 — Store eligibility observation persistence (2026-12-19)
+
+Owner-approved Logistics decision: persist the explicit positive Store eligibility observation once on `MissionPlanningRecord`, not in per-Shipment `MissionPlanningEvidence`. Store the evaluation state (`NOT_EVALUATED` / `EVALUATED_POSITIVE`), canonical subject Store ref, opaque positive result code, stable basis code, contract version and Logistics observation timestamp. A CREATED record requires a positive observation; a REJECTED_AMBIGUOUS record preserves it only if actually observed before the later ambiguity. D-8 is unchanged: `store_ref` remains NULL on rejected records; the separate subject-ref field is provenance for the positive source observation. Ordinary non-positive results remain non-audited conflicts; source failures roll back without audit. Exact Store source contract remains an external prerequisite; no Stores work or implementation authorization is implied.
+
+Canonical decision: [LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md). Consolidated design: LOG-931 and LOG-938 §19. Documentation only; no code, migration, tests, CI or runtime operation.
+
+---
+
 # اصل حاکم بر تکمیل دامنه و یکپارچه‌سازی Logistics
 
 > **وضعیت: دستور جاری و الزام‌آور مالک پروژه؛ مقدم بر برنامه‌ها و پیشنهادهای تاریخی متعارض.**
@@ -4163,7 +4171,7 @@ The LOG-915 PostgreSQL workflow's automatic `push` / `pull_request` triggers con
 
 Mission Planning consumes Store eligibility only through the Store-owned closed typed contract and accepts only its one explicit positive eligibility result. Logistics must not infer eligibility from Store internals (`is_active`, `lifecycle_status`, membership, hours, or combinations of facts). All ordinary non-positive or non-acceptable results are non-audited business conflicts; unavailable/unclassified source failures abort the outer transaction without audit and map to InfrastructureFailure/503.
 
-Store eligibility and LOG-929 readiness are independent gates; both must be positive. The observation is point-in-time and does not replace downstream Pickup/Handover checks. The exact source value/port contract is an external integration prerequisite, not a Stores implementation task. Persistence of the stable eligibility basis in Logistics evidence remains open. See [LOG-939](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md). No implementation authorization is implied.
+Store eligibility and LOG-929 readiness are independent gates; both must be positive. The observation is point-in-time and does not replace downstream Pickup/Handover checks. The exact source value/port contract is an external integration prerequisite, not a Stores implementation task. LOG-941-D1 resolves evidence persistence: the positive observation is stored once on `MissionPlanningRecord`, not duplicated in `MissionPlanningEvidence`; D-8 remains unchanged. See [LOG-939](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md). No implementation authorization is implied.
 
 
 ## PO-2 — VendorOrder operational-state admission policy (owner-approved, 2026-12-19)
