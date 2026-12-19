@@ -44,7 +44,7 @@ A positive eligibility observation is not a permanent guarantee. Existing downst
 
 ## 5. Evidence and implementation boundary
 
-The Store contract's stable result/basis is required for a typed, explainable decision. Whether and how that eligibility observation and basis must be persisted in `MissionPlanningEvidence` is **not decided by PO-1**; it remains a separate Logistics evidence-design question and must not silently expand the approved schema.
+The Store contract's stable result/basis is required for a typed, explainable decision. PO-1 itself did not decide the persistence schema. That question was subsequently resolved by owner-approved LOG-941-D1: the positive eligibility observation is stored once on `MissionPlanningRecord`, not duplicated in per-Shipment `MissionPlanningEvidence`. The exact Store-owned result/basis vocabulary remains an external integration prerequisite; the approved persistence design does not authorize implementation or silently expand the schema beyond LOG-941-D1.
 
 This is a policy decision only. It does not authorize:
 - changes to Stores, Orders, Accounts, or any other external module;
