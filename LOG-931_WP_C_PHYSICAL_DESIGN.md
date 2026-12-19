@@ -76,7 +76,13 @@ Table `logistics_missionplanningrecord`. Owner: Logistics. Module `logistics/mis
 | `actor_role` | `CharField(32, choices=LogisticsOperationsMembership.Role)` | `varchar(32)` | NOT NULL, no blank | 4 values, ≤ 19 chars | Snapshot at decision time. DB `CHECK IN` the four roles (§4). |
 | `outcome` | `CharField(24, choices)` | `varchar(24)` | NOT NULL | `CREATED`, `REJECTED_AMBIGUOUS` (≤ 18) | DB `CHECK IN`. |
 | `mission` | `OneToOneField(Mission, PROTECT, null=True, related_name="planning_record")` | `bigint` unique FK | NULL allowed | — | PG unique index permits many NULLs. |
-| `store_ref` | `CharField(64, null=True)` | `varchar(64)` | NULL allowed | canonical positive decimal | **See §3.1.** |
+| `store_ref` | `CharField(64, null=True)` | `varchar(64)` | NULL allowed | canonical positive decimal | **See §3.1; D-8 remains unchanged.** |
+| `store_eligibility_evaluation` | `CharField(24, choices)` | `varchar(24)` | NOT NULL | `NOT_EVALUATED`, `EVALUATED_POSITIVE` | LOG-941-D1; decision-level Store observation. |
+| `store_eligibility_store_ref` | `CharField(64, null=True)` | `varchar(64)` | NULL by state | canonical positive decimal | Store input to the actual positive observation; separate from D-8 `store_ref`. |
+| `store_eligibility_result_code` | `CharField(64, null=True)` | `varchar(64)` | NULL by state | opaque Store-owned positive result code | Exact positive contract result; no Logistics-invented enum. |
+| `store_eligibility_basis_code` | `CharField(64, null=True)` | `varchar(64)` | NULL by state | opaque stable basis code | Store-owned, versioned semantics. |
+| `store_eligibility_contract_version` | `CharField(32, null=True)` | `varchar(32)` | NULL by state | opaque contract version | Must match the source contract. |
+| `store_eligibility_observed_at` | `DateTimeField(null=True)` | `timestamptz` | NULL by state | — | Logistics observation time, not source evaluation time. |
 | `request_correlation` | `UUIDField(unique=True, editable=False)` | `uuid` + unique | NOT NULL, **no default** (caller supplies) | — | One per invocation. |
 | `request_fingerprint` | `CharField(64)` | `varchar(64)` | NOT NULL | `^[0-9a-f]{64}$` | DB regex check. |
 | `request_fingerprint_version` | `PositiveSmallIntegerField(default=1)` | `smallint` | NOT NULL | ≥ 1 | New (Q-2). |
@@ -86,8 +92,18 @@ Table `logistics_missionplanningrecord`. Owner: Logistics. Module `logistics/mis
 
 ### 3.1 `store_ref` (Q-7) — recommended definition
 - **`CREATED`:** NOT NULL; equals the single `source_store_ref` shared by all resolved Shipments **and** the `verified_readiness_store_ref` of every evidence row (service-enforced; a cross-row equality cannot be a CHECK without a trigger).
-- **`REJECTED_AMBIGUOUS`:** **always NULL in V1.** Every audited rejection class (§6, including the non-canonical source reference) is by definition one where Store identity is not jointly established (identity mismatch, unknown authorization, inconsistent Stores source, inconsistent Shipment snapshot). The Shipments' own Store references remain queryable per row in `MissionPlanningEvidence.shipment_store_ref`. DB check: `outcome='CREATED' OR store_ref IS NULL`, and `outcome<>'CREATED' OR store_ref IS NOT NULL`.
-- Alternative (kept as option): populate for rejections when one Store is common to all Shipments' own refs. Rejected as default because it would place an unverified Store identity in a field named like verified evidence, contradicting LOG-929 clarification A.
+- **`REJECTED_AMBIGUOUS`:** **always NULL in V1** (D-8). The Shipments' own Store references remain queryable per row in `MissionPlanningEvidence.shipment_store_ref`. DB check: `outcome='CREATED' OR store_ref IS NULL`, and `outcome<>'CREATED' OR store_ref IS NOT NULL`.
+- **LOG-941-D1 does not relax D-8.** If a positive Store eligibility observation occurred before a later ambiguity, its subject is retained in the separate `store_eligibility_store_ref` field; this is provenance for that actual source observation, not a claim that the rejected planning decision established a valid overall Store identity. The field is NULL when eligibility was not evaluated.
+
+### 3.2 Store eligibility observation (LOG-941-D1, owner-approved)
+
+The five observation fields above are a single Record-level group; do not copy them into `MissionPlanningEvidence`. State shape:
+- `NOT_EVALUATED` ⇒ Store ref, result code, basis code, contract version and observed-at are all NULL.
+- `EVALUATED_POSITIVE` ⇒ all five are NOT NULL and refer to the same canonical Store input.
+- `CREATED` ⇒ `EVALUATED_POSITIVE` and `store_eligibility_store_ref = store_ref`.
+- `REJECTED_AMBIGUOUS` ⇒ either state is allowed; preserve a positive observation if it was actually received before the later ambiguity. `store_ref` itself remains NULL for every rejected record under D-8.
+
+The exact source result/basis/version vocabulary and physical maximum lengths must be validated against the eventual Store-owned contract before freeze. No raw payload or free text is stored. Full decision: [LOG-941](LOG-941_STORE_ELIGIBILITY_OBSERVATION_PERSISTENCE_DECISION.md).
 
 ## 4. Physical design — `MissionPlanningEvidence`
 
@@ -199,6 +215,8 @@ The Port reason-code contract is defined in `LOG-929_STORES_READINESS_READ_PORT_
 | Record | `log_mpr_key_length` | CHECK | `char_length(client_idempotency_key) BETWEEN 1 AND 128` |
 | Record | `log_mpr_fp_version_positive` | CHECK | `request_fingerprint_version >= 1` |
 | Record | `log_mpr_store_canonical` | CHECK | `store_ref IS NULL OR store_ref ~ '^[1-9][0-9]*$'` (verified refs are canonical, U-7) |
+| Record | `log_mpr_store_eligibility_shape` | CHECK | `NOT_EVALUATED` ⇒ all five observation fields NULL; `EVALUATED_POSITIVE` ⇒ all five NOT NULL; CREATED additionally requires `store_eligibility_store_ref = store_ref` |
+| Record | `log_mpr_store_eligibility_enum` | CHECK | `store_eligibility_evaluation IN ('NOT_EVALUATED','EVALUATED_POSITIVE')` |
 | Record | `log_mpr_actor_key_created_uniq` (30) | partial UNIQUE index | `(actor_id, client_idempotency_key) WHERE outcome='CREATED'` — a **unique index**, checked immediately (not deferrable) **[PG-doc]** |
 | Record | `log_mpr_correlation_uniq` | UNIQUE | `request_correlation` |
 | Record | (implicit) | UNIQUE | `reference`; `mission_id` (OneToOne) |
@@ -246,6 +264,7 @@ All names are `<30` for indexes and `<63` otherwise (computed: longest index nam
 | **Q-11** HTTP mapping | `dispatch_views` uses JSON `{"error"}` + 401/403/400 pattern (F-6); O-06 fixed 400/409/503 with stable codes. | Wrong mapping hides audit meaning. | Audited ambiguity → **409** with code `MISSION_PLANNING_AMBIGUOUS_DATA` and the Planning Record `reference` in the body (data, not a promise of review); `ReadinessSourceUnavailable`/commit failure → 503; ordinary invalid input → 400; idempotency-key reuse → 409 `IDEMPOTENCY_KEY_REUSED`. Response returned **after** commit, never an exception raised inside the atomic block. | 422 for ambiguity (conflicts with O-06 set). | Yes (confirm; final in WP-D) |
 | **Q-12** *(new)* Non-canonical Shipment refs (CORR-03) | F-4 vs LOG-929 input rules: `Shipment.source_vendor_order_ref` / `source_store_ref` accept any string; the Read Port requires `^[1-9][0-9]*$` and raises `ReadinessPortInputError` for anything else. | Data ambiguity would surface as a caller error, never be audited, or be swallowed. | **Source-data inconsistency, not operator input error.** Before any port call, WP-D evaluates, for each resolved Shipment in manifest order, whether `source_vendor_order_ref` and `source_store_ref` match the canonical rule (the generation is an integer ≥ 1 by DB check and the authorization identity is a typed UUID). A failure raises the dedicated `AmbiguousPlanningData` (§5 of LOG-930) with code `SHIPMENT_SOURCE_REF_NONCANONICAL`. **Evidence:** the failing Shipment's row has `readiness_evaluation=NOT_EVALUATED`, empty readiness columns, all mismatch flags FALSE and `diagnostic_code=SHIPMENT_SOURCE_REF_NONCANONICAL`; every other Shipment row is `NOT_EVALUATED` with an empty code. **The Readiness Port is not called at all for the batch** (so it is never called with the invalid reference, and no readiness result is fabricated or partially mixed with an inconsistent batch). The rejection is persisted by the approved O-10 design (savepoint rolled back, rejected record plus evidence written in the outer transaction from in-memory values, result returned, commit, then HTTP 409). Raw non-canonical strings are stored only in the Shipment-own columns `shipment_vendor_order_ref` / `shipment_store_ref` (identity references ≤ 64 chars), never in a verified-evidence column. | Treat as `ReadinessPortInputError` (unaudited 400/500): rejected, as the data issue is not the operator's input. | **Yes** (D-11: catalog entry, classification, pre-port behaviour) |
 | **Q-13** *(new)* Port reason-code contract | LOG-929 did not define the reason-code value set. | — | **RESOLVED — owner approved (2026-12-15):** five stable Port codes in LOG-929 §8.1; record stores the general `READINESS_SOURCE_INCONSISTENT`, evidence stores the exact Port code (§6). | — | Resolved. *(Supersedes the earlier "open / blocking precondition" row.)* |
+| **Q-14** Store eligibility basis persistence | PO-1 required a stable basis but did not decide its Logistics persistence location. | Positive basis could be lost or duplicated across Shipment rows. | **RESOLVED by LOG-941-D1:** persist the positive observation once on `MissionPlanningRecord`; do not duplicate it in Evidence; preserve D-8 with a separate subject Store ref. | — | Owner-approved 2026-12-19. |
 
 ## 10. Transaction and lock analysis (**[inference]**; not a proven graph; no test or SQL run)
 
@@ -289,7 +308,7 @@ All names are `<30` for indexes and `<63` otherwise (computed: longest index nam
 
 ## 12. Out of scope
 Changing Django `DATABASES` settings or any module's isolation level (D-12 is limited to the WP-C transaction); creating `snapshot_serialization.py` or moving `_canonical_snapshot` (D-13 is a design decision only).
-Models, migration, services, routes, views, tests; changes to `Mission`, `create_mission_with_manifest`, Orders, Stores, Accounts; the Readiness Read Port; Pickup/Custody/Handoff/Offer/eligibility; O-09; O-12; WP-D; WP-E; any trigger or SQL; `LOGISTICS_ARCHITECTURE.md` edits; CI/Actions; deployment.
+Models, migration, services, routes, views, tests; changes to `Mission`, `create_mission_with_manifest`, Orders, Stores, Accounts; the Readiness Read Port or Store eligibility source contract; Pickup/Custody/Handoff/Offer; O-09; O-12; WP-D; WP-E; any trigger or SQL; `LOGISTICS_ARCHITECTURE.md` edits; CI/Actions; deployment.
 
 ## 13. Owner decisions D-1..D-13 — **APPROVED** (D-1..D-11 on 2026-12-15; D-12, D-13 on 2026-12-16)
 
@@ -311,7 +330,7 @@ Models, migration, services, routes, views, tests; changes to `Mission`, `create
 | D-12 | **U-8 resolved.** The WP-C orchestration transaction uses PostgreSQL `READ COMMITTED`, limited to that transaction (no change to Django `DATABASES` or other modules); set before the first query; the transaction owns its start and **fails closed** if nested or if the level cannot be set first; mechanism defined in the WP-C implementation design (§10.1). It does not guarantee stable Store readiness; Offer-time and Pickup/Handover controls remain required. The Read Port stays read-only, non-locking, transaction-free and gives no isolation guarantee when used standalone. Approved 2026-12-16 (LOG-933). |
 | D-13 | Snapshot canonical serialization has **one shared internal implementation** (proposed `logistics/shipments/snapshot_serialization.py`), used by the current Shipment service and by WP-C SI-2; internal, not public API; semantics unchanged; SHA-256 over the same bytes; failure code `SHIPMENT_SNAPSHOT_HASH_MISMATCH`; SI-3 unchanged; no copied serializer in WP-C (§6.5). Approved 2026-12-16 (LOG-933). |
 
-**Resolved:** U-8 (D-12, LOG-933); Q-13 (LOG-929 §8.1). **No open design decision from this list remains;** implementation still requires separate authorization. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
+**Resolved:** U-8 (D-12, LOG-933); Q-13 (LOG-929 §8.1); Q-14 (LOG-941-D1). **No open design decision from this list remains;** implementation still requires separate authorization. Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
 
 ## 14. Verification record
-Documentation only. No code, migration, SQL, Django command, test, CI, workflow or deployment was run or changed. Evidence: source reading of `main` @ `2a43242…` and documented PostgreSQL/Django semantics (not executed). Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
+Documentation only. LOG-941-D1 adds a Record-level Store eligibility observation design; no code, migration, SQL, Django command, test, CI, workflow or deployment was run or changed. Evidence: source reading of `main` @ `2a43242…` and documented PostgreSQL/Django semantics (not executed). Physical Design Freeze **NO**; Global Implementation Authorization **NO-GO**; WP-C implementation **not authorized**.
