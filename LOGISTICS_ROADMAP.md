@@ -2860,3 +2860,8 @@ The owner has approved a Logistics-first focus. The remaining project plan is no
 6. Only after core acceptance, qualify staging, workers, observability, security, deployment and a limited pilot.
 
 This scope decision does not change architecture or production readiness gates. Physical Design Freeze remains NO; Global Implementation Authorization remains NO-GO outside separately approved narrow slices. Tests, SQL, Django commands and Actions runs remain manual-only and require fresh exact-scope owner approval.
+
+
+## LOG-939 — PO-1 resolved: Store eligibility admission policy (2026-12-19)
+
+PO-1 is owner-approved and closed. Mission Planning will accept only the Store-owned contract's explicit positive eligibility result; every ordinary non-positive/unknown/non-acceptable result is a non-audited conflict. Store eligibility is independent of LOG-929 readiness, and both must be positive. Unavailable or unclassified source errors roll back the complete WP-D transaction with no audit and map to 503. Logistics must not infer eligibility from Store internals. The exact Store-owned contract remains an integration prerequisite; no Stores work is authorized. Persistence of the stable eligibility basis in Logistics evidence remains an open design question. Full decision: [LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md](LOG-939_PO1_STORE_ELIGIBILITY_ADMISSION_POLICY.md).
